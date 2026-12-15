@@ -1,0 +1,225 @@
+#include "core/model/EventModel.h"
+#include "core/model/RunState.h"
+#include <algorithm>
+#include <sstream>
+#include <vector>
+
+namespace spire {
+
+namespace {
+std::vector<std::string> splitEffect(const std::string& s) {
+    std::vector<std::string> parts;
+    std::istringstream ss(s);
+    std::string tok;
+    while (std::getline(ss, tok, ':')) {
+        parts.push_back(tok);
+    }
+    return parts;
+}
+} // namespace
+
+bool EventModel::isChoiceAvailable(const RunState& run, const EventChoiceDef& choice) {
+    return run.player().gold >= choice.minGold;
+}
+
+EventExecutionResult EventModel::applyChoice(RunState& run, const EventChoiceDef& choice) {
+    EventExecutionResult res;
+    if (!isChoiceAvailable(run, choice)) {
+        res.completed = false;
+        res.summaryText = "金币不足，无法选择该项。";
+        return res;
+    }
+
+    const auto parts = splitEffect(choice.effect);
+    if (parts.empty()) return res;
+    const std::string& op = parts[0];
+
+    if (op == "leave") {
+        res.summaryText = "你转身离开了此地。";
+    } else if (op == "gain_max_hp" && parts.size() >= 2) {
+        const int amt = std::stoi(parts[1]);
+        run.player().increaseMaxHp(amt);
+        res.summaryText = "最大生命值提高了 " + std::to_string(amt) + " 点。";
+    } else if (op == "gain_gold" && parts.size() >= 2) {
+        const int amt = std::stoi(parts[1]);
+        run.player().gold += amt;
+        res.summaryText = "获得了 " + std::to_string(amt) + " 金币。";
+    } else if (op == "gain_relic") {
+        const std::string rid = run.grantRandomRelic(RelicTier::Common);
+        const auto* rdef = ContentDatabase::instance().findRelic(rid);
+        res.summaryText = std::string("获得了遗物：") + (rdef ? rdef->name : rid);
+    } else if (op == "upgrade_card") {
+        res.completed = false;
+        res.needsCardSelectionForUpgrade = true;
+        res.summaryText = "请选择一张牌进行升级。";
+    } else if (op == "remove_card") {
+        res.completed = false;
+        res.needsCardSelectionForRemove = true;
+        res.summaryText = "请选择一张牌从牌组中移除。";
+    } else if (op == "transform_card") {
+        res.completed = false;
+        res.needsCardSelectionForTransform = true;
+        res.summaryText = "请选择一张牌进行随机蜕变。";
+    } else if (op == "heal_percent" && parts.size() >= 2) {
+        const int pct = std::stoi(parts[1]);
+        const int amt = std::max(1, (run.player().maxHp() * pct) / 100);
+        const int healed = run.player().heal(amt);
+        res.summaryText = "回复了 " + std::to_string(healed) + " 点生命。";
+    } else if (op == "relic_and_curse" && parts.size() >= 2) {
+        const std::string rid = run.grantRandomRelic(RelicTier::Common);
+        run.addCardToMasterDeck(parts[1], false);
+        const auto* rdef = ContentDatabase::instance().findRelic(rid);
+        res.summaryText = std::string("获得遗物：") + (rdef ? rdef->name : rid) + "，但牌组加入了诅咒“受伤”。";
+    } else if (op == "pay_gold_heal" && parts.size() >= 3) {
+        const int cost = std::stoi(parts[1]);
+        const int pct = std::stoi(parts[2]);
+        run.player().gold -= cost;
+        const int healed = run.player().heal(std::max(1, (run.player().maxHp() * pct) / 100));
+        res.summaryText = "花费 " + std::to_string(cost) + " 金币，回复了 " + std::to_string(healed) + " 点生命。";
+    } else if (op == "pay_gold_remove" && parts.size() >= 2) {
+        const int cost = std::stoi(parts[1]);
+        run.player().gold -= cost;
+        res.completed = false;
+        res.needsCardSelectionForRemove = true;
+        res.summaryText = "花费 " + std::to_string(cost) + " 金币，请选择要移除的牌。";
+    } else if (op == "golden_idol_damage" && parts.size() >= 2) {
+        const int pct = std::stoi(parts[1]);
+        const int dmg = std::max(1, (run.player().maxHp() * pct) / 100);
+        run.grantRelic("golden_idol");
+        run.player().takeUnblockedHpLoss(dmg);
+        res.summaryText = "获得金神像！同时受到 " + std::to_string(dmg) + " 点陷阱伤害。";
+    } else if (op == "golden_idol_maxhp" && parts.size() >= 2) {
+        const int pct = std::stoi(parts[1]);
+        const int loss = std::max(1, (run.player().maxHp() * pct) / 100);
+        run.grantRelic("golden_idol");
+        run.player().decreaseMaxHp(loss);
+        res.summaryText = "获得金神像！同时永久减少了 " + std::to_string(loss) + " 点最大生命。";
+    } else if (op == "shining_light" && parts.size() >= 3) {
+        const int pct = std::stoi(parts[1]);
+        const int count = std::stoi(parts[2]);
+        const int dmg = std::max(1, (run.player().maxHp() * pct) / 100);
+        run.player().takeUnblockedHpLoss(dmg);
+        const int upgraded = run.upgradeRandomCards(count);
+        res.summaryText = "失去 " + std::to_string(dmg) + " 点生命，随机升级了 " + std::to_string(upgraded) + " 张牌。";
+    } else if (op == "scrap_ooze" && parts.size() >= 3) {
+        const int dmg = std::stoi(parts[1]);
+        const int prob = std::stoi(parts[2]);
+        run.player().takeUnblockedHpLoss(dmg);
+        if (run.rng().stream(RngChannel::Event).nextInt(0, 99) < prob) {
+            const std::string rid = run.grantRandomRelic(RelicTier::Common);
+            const auto* rdef = ContentDatabase::instance().findRelic(rid);
+            res.summaryText = std::string("忍受腐蚀，摸到了遗物：") + (rdef ? rdef->name : rid) + "！";
+        } else {
+            res.summaryText = "受到 " + std::to_string(dmg) + " 点伤害，但什么也没有摸到。";
+        }
+    } else if (op == "gain_colorless_card") {
+        const CardRarity rar = (parts.size() >= 2 && parts[1] == "Rare") ? CardRarity::Rare : CardRarity::Uncommon;
+        auto pool = ContentDatabase::instance().colorlessCardsByRarity(rar);
+        if (pool.empty()) {
+            pool = ContentDatabase::instance().colorlessCardsByRarity(CardRarity::Uncommon);
+        }
+        if (!pool.empty()) {
+            const CardDef* picked = pool[static_cast<std::size_t>(
+                run.rng().stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
+            run.addCardToMasterDeck(picked->id, false);
+            res.summaryText = "将无色秘典【" + picked->name + "】加入了你的牌组。";
+        }
+    } else if (op == "gain_random_card") {
+        const CardRarity rar = (parts.size() >= 2 && parts[1] == "Rare") ? CardRarity::Rare
+                             : (parts.size() >= 2 && parts[1] == "Uncommon") ? CardRarity::Uncommon
+                             : CardRarity::Common;
+        auto pool = ContentDatabase::instance().cardsByRarity(rar, run.player().characterClass);
+        if (!pool.empty()) {
+            const CardDef* picked = pool[static_cast<std::size_t>(
+                run.rng().stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
+            run.addCardToMasterDeck(picked->id, false);
+            res.summaryText = "将【" + picked->name + "】加入了你的牌组。";
+        }
+    } else if (op == "hp_loss_random_rare" && parts.size() >= 2) {
+        const int dmg = std::stoi(parts[1]);
+        run.player().takeUnblockedHpLoss(dmg);
+        auto pool = ContentDatabase::instance().cardsByRarity(CardRarity::Rare, run.player().characterClass);
+        if (pool.empty()) pool = ContentDatabase::instance().cardsByRarity(CardRarity::Uncommon, run.player().characterClass);
+        std::string cardTitle = "稀有卡牌";
+        if (!pool.empty()) {
+            const CardDef* picked = pool[static_cast<std::size_t>(
+                run.rng().stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
+            run.addCardToMasterDeck(picked->id, true);
+            cardTitle = picked->name + "+";
+        }
+        res.summaryText = "失去 " + std::to_string(dmg) + " 点生命，获得已升级的【" + cardTitle + "】！";
+    } else if (op == "pay_gold_relic" && parts.size() >= 2) {
+        const int cost = std::stoi(parts[1]);
+        const RelicTier tier = (parts.size() >= 3 && parts[2] == "Rare") ? RelicTier::Rare
+                             : (parts.size() >= 3 && parts[2] == "Uncommon") ? RelicTier::Uncommon
+                             : RelicTier::Common;
+        run.player().gold -= cost;
+        const std::string rid = run.grantRandomRelic(tier);
+        const auto* rdef = ContentDatabase::instance().findRelic(rid);
+        res.summaryText = "花费 " + std::to_string(cost) + " 金币，品茗并获得了遗物：【" + (rdef ? rdef->name : rid) + "】！";
+    } else if (op == "pay_gold_heal_upgrade" && parts.size() >= 3) {
+        const int cost = std::stoi(parts[1]);
+        const int healAmt = std::stoi(parts[2]);
+        run.player().gold -= cost;
+        const int healed = run.player().heal(healAmt);
+        const int upg = run.upgradeRandomCards(1);
+        res.summaryText = "花费 " + std::to_string(cost) + " 金币，回复了 " + std::to_string(healed) +
+                          " 点生命，并淬炼升级了 " + std::to_string(upg) + " 张牌。";
+    } else if (op == "hp_loss_leave" && parts.size() >= 2) {
+        const int dmg = std::stoi(parts[1]);
+        run.player().takeUnblockedHpLoss(dmg);
+        res.summaryText = "匆忙拒绝离开时踩空受创，失去了 " + std::to_string(dmg) + " 点生命。";
+    } else if (op == "heal_and_card" && parts.size() >= 2) {
+        const int healAmt = std::stoi(parts[1]);
+        const int healed = run.player().heal(healAmt);
+        auto pool = ContentDatabase::instance().cardsByRarity(CardRarity::Common, run.player().characterClass);
+        std::string cname = "卡牌";
+        if (!pool.empty()) {
+            const CardDef* picked = pool[static_cast<std::size_t>(
+                run.rng().stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
+            run.addCardToMasterDeck(picked->id, false);
+            cname = picked->name;
+        }
+        res.summaryText = "大快朵颐回复了 " + std::to_string(healed) + " 点生命，并获得【" + cname + "】！";
+    } else if (op == "hp_loss_specific_relic" && parts.size() >= 3) {
+        const int dmg = std::stoi(parts[1]);
+        const std::string& rid = parts[2];
+        run.player().takeUnblockedHpLoss(dmg);
+        run.grantRelic(rid);
+        const auto* rdef = ContentDatabase::instance().findRelic(rid);
+        res.summaryText = "承受了 " + std::to_string(dmg) + " 点伤害，获得了珍稀遗物：【" + (rdef ? rdef->name : rid) + "】！";
+    } else if (op == "hp_loss_relic_tier" && parts.size() >= 3) {
+        const int dmg = std::stoi(parts[1]);
+        const RelicTier tier = (parts[2] == "Rare") ? RelicTier::Rare
+                             : (parts[2] == "Uncommon") ? RelicTier::Uncommon
+                             : RelicTier::Common;
+        run.player().takeUnblockedHpLoss(dmg);
+        const std::string rid = run.grantRandomRelic(tier);
+        const auto* rdef = ContentDatabase::instance().findRelic(rid);
+        res.summaryText = "失去 " + std::to_string(dmg) + " 点生命，带走了遗物：【" + (rdef ? rdef->name : rid) + "】！";
+    } else if (op == "gold_and_heal" && parts.size() >= 3) {
+        const int g = std::stoi(parts[1]);
+        const int h = std::stoi(parts[2]);
+        run.player().gold += g;
+        const int healed = run.player().heal(h);
+        res.summaryText = "搜刮了 " + std::to_string(g) + " 金币，并回复了 " + std::to_string(healed) + " 点生命。";
+    } else if (op == "maxhp_loss_upgrade_random" && parts.size() >= 3) {
+        const int loss = std::stoi(parts[1]);
+        const int count = std::stoi(parts[2]);
+        run.player().decreaseMaxHp(loss);
+        const int done = run.upgradeRandomCards(count);
+        res.summaryText = "最大生命减少 " + std::to_string(loss) + " 点，从铭文中领悟并升级了 " + std::to_string(done) + " 张牌！";
+    } else if (op == "grant_specific_relic" && parts.size() >= 2) {
+        const std::string& rid = parts[1];
+        run.grantRelic(rid);
+        const auto* rdef = ContentDatabase::instance().findRelic(rid);
+        res.summaryText = "获得了特殊遗物：【" + (rdef ? rdef->name : rid) + "】！";
+    } else if (op == "heal_flat" && parts.size() >= 2) {
+        const int h = std::stoi(parts[1]);
+        const int healed = run.player().heal(h);
+        res.summaryText = "平静地歇息片刻，回复了 " + std::to_string(healed) + " 点生命。";
+    }
+    return res;
+}
+
+} // namespace spire

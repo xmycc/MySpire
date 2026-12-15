@@ -1,0 +1,232 @@
+#pragma once
+
+#include "core/generic/EventBus.h"
+#include "core/generic/Random.h"
+#include "core/generic/StateMachine.h"
+#include "core/generic/StrongId.h"
+#include "core/model/Card.h"
+#include "core/model/CombatEngine.h"
+#include "core/model/Combatant.h"
+#include "core/model/EventModel.h"
+#include "core/model/MapGenerator.h"
+#include "core/model/RewardGenerator.h"
+#include "core/model/ShopModel.h"
+#include "core/multiplayer/CoopCoordinator.h"
+#include "core/multiplayer/IMultiplayerTransport.h"
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace spire {
+
+struct RunStats {
+    int monstersSlain = 0;
+    int elitesSlain = 0;
+    int totalDamageDealt = 0;
+    int cardsPlayed = 0;
+    int goldEarned = 0;
+};
+
+struct SavedMonsterSpec {
+    std::string defId;
+    int maxHp = 30;
+};
+
+struct CombatEntrySnapshot {
+    bool valid = false;
+    int hp = 80;
+    int maxHp = 80;
+    int gold = 99;
+    std::vector<RelicInstance> relics;
+    std::vector<PotionInstance> potions;
+    bool isElite = false;
+    bool isBoss = false;
+    std::vector<SavedMonsterSpec> monsters;
+};
+
+/**
+ * @brief Top-level Slay the Spire run state & room/encounter coordinator.
+ */
+class RunState {
+public:
+    RunState();
+
+    void startNewRun(std::uint64_t seed, CharacterClass heroClass = CharacterClass::Ironclad);
+    void startNewCoopRun(std::uint64_t seed,
+                         const std::vector<CoopMemberSlot>& members,
+                         SessionMode mode = SessionMode::CoopHost,
+                         PlayerId localId = PlayerId(1));
+
+    // Multiplayer & Party helpers
+    SessionMode sessionMode() const noexcept { return sessionMode_; }
+    void setSessionMode(SessionMode m) noexcept { sessionMode_ = m; }
+    bool isMultiplayer() const noexcept { return !allies_.empty() || sessionMode_ != SessionMode::SinglePlayer; }
+    std::vector<Player*> partyPlayers();
+    std::vector<const Player*> partyPlayers() const;
+    Player* findPlayerById(PlayerId id);
+    const Player* findPlayerById(PlayerId id) const;
+    std::vector<Player>& allies() noexcept { return allies_; }
+    const std::vector<Player>& allies() const noexcept { return allies_; }
+    std::vector<std::vector<CardInstance>>& allyDecks() noexcept { return allyDecks_; }
+    const std::vector<std::vector<CardInstance>>& allyDecks() const noexcept { return allyDecks_; }
+    MapVoteSession& mapVote() noexcept { return mapVote_; }
+    TreasureRpsDraft& treasureDraft() noexcept { return treasureDraft_; }
+    IMultiplayerTransport* transport() noexcept { return transport_.get(); }
+    void setTransport(std::unique_ptr<IMultiplayerTransport> t) { transport_ = std::move(t); }
+    void addMemberDeckCard(PlayerId pid, const std::string& defId, bool upgraded = false);
+    bool grantPotionForPlayer(PlayerId pid, const std::string& potionId);
+    bool discardPotionForPlayer(PlayerId pid, int slot);
+    bool applyRestMend(PlayerId healerId, PlayerId targetAllyId);
+
+    // Map & Room flow
+    bool enterMapNode(MapNodeId nodeId);
+    void completeNeowAndOpenMap();
+    void completeNonCombatRoomAndOpenMap();
+    void finishCombat(bool victory);
+
+    // Deck & Inventory helpers
+    CardInstanceId addCardToMasterDeck(const std::string& defId, bool upgraded = false);
+    bool removeCardFromMasterDeck(CardInstanceId uid);
+    bool upgradeCardInMasterDeck(CardInstanceId uid);
+    bool transformCardInMasterDeck(CardInstanceId uid, std::string* outNewCardName = nullptr);
+    int upgradeRandomCards(int count);
+
+    void grantRelic(const std::string& relicId);
+    std::string pickUnownedRelicId(RelicTier preferredTier);
+    std::string grantRandomRelic(RelicTier preferredTier);
+    bool grantPotion(const std::string& potionId);
+    bool discardPotion(int slot);
+
+    // Rest site
+    int restHealAmount() const;
+    bool applyRestHeal();
+
+    // Accessors
+    RunPhase phase() const noexcept { return fsm_.currentState(); }
+    void setPhase(RunPhase p) { fsm_.transitionTo(p); }
+
+    Player& player() noexcept { return player_; }
+    const Player& player() const noexcept { return player_; }
+    TypedEventBus& bus() noexcept { return bus_; }
+    ScopedRng& rng() noexcept { return rng_; }
+    const ScopedRng& rng() const noexcept { return rng_; }
+
+    SpireMap& map() noexcept { return map_; }
+    const SpireMap& map() const noexcept { return map_; }
+    MapNodeId currentNodeId() const noexcept { return currentNodeId_; }
+    void setCurrentNodeId(MapNodeId id) noexcept { currentNodeId_ = id; }
+    int currentFloor() const noexcept { return currentFloor_; }
+    void setCurrentFloor(int f) noexcept { currentFloor_ = f; }
+    RoomType currentRoomType() const noexcept { return currentRoomType_; }
+    void setCurrentRoomType(RoomType t) noexcept { currentRoomType_ = t; }
+
+    std::vector<CardInstance>& masterDeck() noexcept { return masterDeck_; }
+    const std::vector<CardInstance>& masterDeck() const noexcept { return masterDeck_; }
+    IdGenerator<CardTag>& deckIdGen() noexcept { return deckIdGen_; }
+
+    CombatEngine* combat() noexcept { return combat_.get(); }
+    const CombatEngine* combat() const noexcept { return combat_.get(); }
+
+    CombatRewards& pendingRewards() noexcept { return pendingRewards_; }
+    const CombatRewards& pendingRewards() const noexcept { return pendingRewards_; }
+    ShopInventory& activeShop() noexcept { return activeShop_; }
+    const ShopInventory& activeShop() const noexcept { return activeShop_; }
+    const EventDef* activeEvent() const noexcept { return activeEvent_; }
+    void setActiveEvent(const EventDef* ev) noexcept {
+        activeEvent_ = ev;
+        activeEventId_ = ev ? ev->id : std::string();
+    }
+    const std::string& activeEventId() const noexcept { return activeEventId_; }
+    void setActiveEventId(const std::string& id) { activeEventId_ = id; }
+
+    CombatEntrySnapshot& combatSnapshot() noexcept { return combatSnapshot_; }
+    const CombatEntrySnapshot& combatSnapshot() const noexcept { return combatSnapshot_; }
+
+    bool isRestActionTaken() const noexcept { return restActionTaken_; }
+    void setRestActionTaken(bool taken) noexcept { restActionTaken_ = taken; }
+    bool isTreasureOpened() const noexcept { return treasureOpened_; }
+    void setTreasureOpened(bool opened) noexcept { treasureOpened_ = opened; }
+    bool isEventResolved() const noexcept { return eventResolved_; }
+    const std::string& eventSummary() const noexcept { return eventSummary_; }
+    void setEventResolved(bool resolved, std::string summary = "") {
+        eventResolved_ = resolved;
+        eventSummary_ = std::move(summary);
+    }
+
+    int normalFightCount() const noexcept { return normalFightCount_; }
+    void setNormalFightCount(int c) noexcept { normalFightCount_ = c; }
+    int eliteFightCount() const noexcept { return eliteFightCount_; }
+    void setEliteFightCount(int c) noexcept { eliteFightCount_ = c; }
+    const std::vector<int>& usedNormalEncounters() const noexcept { return usedNormalEncounters_; }
+    void setUsedNormalEncounters(std::vector<int> v) { usedNormalEncounters_ = std::move(v); }
+    const std::vector<int>& usedEliteEncounters() const noexcept { return usedEliteEncounters_; }
+    void setUsedEliteEncounters(std::vector<int> v) { usedEliteEncounters_ = std::move(v); }
+
+    bool prepareLoadedRoom();
+
+    RunStats& stats() noexcept { return stats_; }
+    const RunStats& stats() const noexcept { return stats_; }
+
+    int shopRemovalsUsed() const noexcept { return shopRemovalsUsed_; }
+    void setShopRemovalsUsed(int v) noexcept { shopRemovalsUsed_ = v; }
+    void incrementShopRemovals() noexcept { ++shopRemovalsUsed_; }
+
+    int cardRarityPityOffset() const noexcept { return cardRarityPity_; }
+    void bumpCardRarityPity(int delta) noexcept { cardRarityPity_ += delta; }
+    void resetCardRarityPity() noexcept { cardRarityPity_ = -5; }
+    void setCardRarityPity(int v) noexcept { cardRarityPity_ = v; }
+
+    int potionDropChance() const noexcept { return potionDropChance_; }
+    void adjustPotionDropChance(int delta) noexcept { potionDropChance_ += delta; }
+    void setPotionDropChance(int v) noexcept { potionDropChance_ = v; }
+
+    // Helper to build a combat encounter for tests or rooms
+    std::vector<Monster> buildEncounter(RoomType type, int floor, int preferredEncounterId = -1);
+    void startCustomCombat(std::vector<Monster> monsters, bool isElite = false, bool isBoss = false);
+
+private:
+    void setupStateMachine();
+    Monster makeMonster(const std::string& defId, std::uint32_t uidVal);
+
+    Player player_;
+    TypedEventBus bus_;
+    ScopedRng rng_;
+    GenericStateMachine<RunState, RunPhase> fsm_;
+
+    SpireMap map_;
+    MapNodeId currentNodeId_;
+    int currentFloor_ = 0;
+    RoomType currentRoomType_ = RoomType::Monster;
+
+    std::vector<CardInstance> masterDeck_;
+    IdGenerator<CardTag> deckIdGen_{1};
+
+    std::unique_ptr<CombatEngine> combat_;
+    CombatRewards pendingRewards_;
+    ShopInventory activeShop_;
+    const EventDef* activeEvent_ = nullptr;
+    std::string activeEventId_;
+    CombatEntrySnapshot combatSnapshot_;
+    bool restActionTaken_ = false;
+    bool treasureOpened_ = false;
+    bool eventResolved_ = false;
+    std::string eventSummary_;
+
+    RunStats stats_;
+    int shopRemovalsUsed_ = 0;
+    int cardRarityPity_ = -5;
+    int potionDropChance_ = 40;
+    int normalFightCount_ = 0;
+    int eliteFightCount_ = 0;
+    std::vector<int> usedNormalEncounters_;
+    std::vector<int> usedEliteEncounters_;
+
+    SessionMode sessionMode_ = SessionMode::SinglePlayer;
+    std::vector<Player> allies_;
+    std::vector<std::vector<CardInstance>> allyDecks_;
+    MapVoteSession mapVote_;
+    TreasureRpsDraft treasureDraft_;
+    std::unique_ptr<IMultiplayerTransport> transport_;
+};
+
+} // namespace spire

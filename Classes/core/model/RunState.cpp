@@ -1,0 +1,721 @@
+#include "core/model/RunState.h"
+#include "core/model/ContentDatabase.h"
+#include "core/model/Relic.h"
+#include <algorithm>
+#include <cmath>
+
+namespace spire {
+
+namespace {
+
+void populateStarterDeck(CharacterClass heroClass,
+                         std::vector<CardInstance>& outDeck,
+                         IdGenerator<CardTag>& idGen) {
+    auto pushCard = [&](const char* defId) {
+        CardInstance c;
+        c.uid = idGen.next();
+        c.defId = defId;
+        outDeck.push_back(std::move(c));
+    };
+    if (heroClass == CharacterClass::Silent) {
+        for (int i = 0; i < 5; ++i) pushCard("strike_g");
+        for (int i = 0; i < 5; ++i) pushCard("defend_g");
+        pushCard("neutralize");
+        pushCard("survivor");
+    } else if (heroClass == CharacterClass::Necrobinder) {
+        for (int i = 0; i < 4; ++i) pushCard("strike_n");
+        for (int i = 0; i < 4; ++i) pushCard("defend_n");
+        pushCard("bodyguard");
+        pushCard("unleash");
+    } else if (heroClass == CharacterClass::Regent) {
+        for (int i = 0; i < 4; ++i) pushCard("strike_reg");
+        for (int i = 0; i < 4; ++i) pushCard("defend_reg");
+        pushCard("venerate");
+        pushCard("falling_star");
+    } else {
+        for (int i = 0; i < 5; ++i) pushCard("strike_r");
+        for (int i = 0; i < 4; ++i) pushCard("defend_r");
+        pushCard("bash");
+    }
+}
+
+void initPlayerIdentity(Player& p, PlayerId uid, const std::string& name, CharacterClass heroClass) {
+    p = Player();
+    p.uid = uid;
+    p.characterClass = heroClass;
+    p.setName(name.empty() ? std::string(characterNameCn(heroClass)) : name);
+    const int startHp = characterMaxHp(heroClass);
+    p.initHp(startHp, startHp);
+    p.gold = 99;
+    p.maxEnergy = 3;
+    p.energy = 3;
+    p.relics.clear();
+    p.potions.clear();
+
+    RelicInstance starter;
+    starter.defId = characterStarterRelic(heroClass);
+    starter.counter = (starter.defId == "pen_nib") ? 0 : -1;
+    p.relics.push_back(std::move(starter));
+    RelicHooks::onRelicObtainedForPlayer(p, characterStarterRelic(heroClass));
+}
+
+} // namespace
+
+RunState::RunState() : fsm_(*this, RunPhase::MainMenu) {
+    setupStateMachine();
+}
+
+void RunState::setupStateMachine() {
+    auto publishPhase = [this](RunState&) {
+        bus_.publish(RunStateChangedEvent{fsm_.currentState(), currentFloor_});
+    };
+    fsm_.registerLambdaState(RunPhase::MainMenu, publishPhase);
+    fsm_.registerLambdaState(RunPhase::NeowBlessing, publishPhase);
+    fsm_.registerLambdaState(RunPhase::MapScreen, publishPhase);
+    fsm_.registerLambdaState(RunPhase::InCombat, publishPhase);
+    fsm_.registerLambdaState(RunPhase::PostCombatReward, publishPhase);
+    fsm_.registerLambdaState(RunPhase::RestSite, publishPhase);
+    fsm_.registerLambdaState(RunPhase::ShopScreen, publishPhase);
+    fsm_.registerLambdaState(RunPhase::TreasureRoom, publishPhase);
+    fsm_.registerLambdaState(RunPhase::EventRoom, publishPhase);
+    fsm_.registerLambdaState(RunPhase::Victory, publishPhase);
+    fsm_.registerLambdaState(RunPhase::Defeat, publishPhase);
+}
+
+void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
+    rng_.reseed(seed);
+    sessionMode_ = SessionMode::SinglePlayer;
+    allies_.clear();
+    allyDecks_.clear();
+    mapVote_.clear();
+    transport_ = std::make_unique<LocalLoopbackTransport>(SessionMode::SinglePlayer, PlayerId(1));
+
+    initPlayerIdentity(player_, PlayerId(1), characterNameCn(heroClass), heroClass);
+
+    masterDeck_.clear();
+    deckIdGen_.reset(1);
+    populateStarterDeck(heroClass, masterDeck_, deckIdGen_);
+
+    map_ = MapGenerator::generateAct1(rng_.stream(RngChannel::Map));
+    currentNodeId_ = MapNodeId::invalid();
+    currentFloor_ = 0;
+    currentRoomType_ = RoomType::Event;
+    stats_ = RunStats{};
+    shopRemovalsUsed_ = 0;
+    cardRarityPity_ = -5;
+    potionDropChance_ = 40;
+    normalFightCount_ = 0;
+    eliteFightCount_ = 0;
+    usedNormalEncounters_.clear();
+    usedEliteEncounters_.clear();
+    combat_.reset();
+    combatSnapshot_ = CombatEntrySnapshot{};
+    pendingRewards_ = CombatRewards{};
+    activeShop_ = ShopInventory{};
+    restActionTaken_ = false;
+    treasureOpened_ = false;
+    eventResolved_ = false;
+    eventSummary_.clear();
+    activeEvent_ = ContentDatabase::instance().findEvent("neow");
+    activeEventId_ = activeEvent_ ? activeEvent_->id : "neow";
+
+    fsm_.start(RunPhase::NeowBlessing);
+}
+
+void RunState::startNewCoopRun(std::uint64_t seed,
+                               const std::vector<CoopMemberSlot>& members,
+                               SessionMode mode,
+                               PlayerId localId) {
+    const std::vector<CoopMemberSlot> effectiveMembers = members.empty()
+        ? std::vector<CoopMemberSlot>{CoopMemberSlot{PlayerId(1), "玩家1", CharacterClass::Ironclad, true, true}}
+        : members;
+
+    const CharacterClass primaryClass = effectiveMembers.front().heroClass;
+    startNewRun(seed, primaryClass);
+
+    const std::size_t capped = std::min<std::size_t>(effectiveMembers.size(), static_cast<std::size_t>(kMaxCoopPlayers));
+    player_.uid = effectiveMembers[0].playerId.isValid() ? effectiveMembers[0].playerId : PlayerId(1);
+    if (!effectiveMembers[0].displayName.empty()) {
+        player_.setName(effectiveMembers[0].displayName);
+    }
+
+    allies_.clear();
+    allyDecks_.clear();
+    for (std::size_t i = 1; i < capped; ++i) {
+        Player ally;
+        const PlayerId aid = effectiveMembers[i].playerId.isValid()
+                                 ? effectiveMembers[i].playerId
+                                 : PlayerId(static_cast<std::uint32_t>(i + 1));
+        initPlayerIdentity(ally, aid, effectiveMembers[i].displayName, effectiveMembers[i].heroClass);
+        std::vector<CardInstance> aDeck;
+        populateStarterDeck(effectiveMembers[i].heroClass, aDeck, deckIdGen_);
+        allies_.push_back(std::move(ally));
+        allyDecks_.push_back(std::move(aDeck));
+    }
+
+    sessionMode_ = (capped > 1 || mode != SessionMode::SinglePlayer) ? mode : SessionMode::SinglePlayer;
+    mapVote_.clear();
+    transport_ = std::make_unique<LocalLoopbackTransport>(sessionMode_, localId, effectiveMembers);
+}
+
+void RunState::completeNeowAndOpenMap() {
+    activeEvent_ = nullptr;
+    activeEventId_.clear();
+    eventResolved_ = false;
+    eventSummary_.clear();
+    fsm_.transitionTo(RunPhase::MapScreen);
+}
+
+void RunState::completeNonCombatRoomAndOpenMap() {
+    if (!player_.isAlive()) {
+        fsm_.transitionTo(RunPhase::Defeat);
+        return;
+    }
+    activeEvent_ = nullptr;
+    activeEventId_.clear();
+    restActionTaken_ = false;
+    treasureOpened_ = false;
+    eventResolved_ = false;
+    eventSummary_.clear();
+    fsm_.transitionTo(RunPhase::MapScreen);
+}
+
+bool RunState::enterMapNode(MapNodeId nodeId) {
+    const auto reachable = map_.reachableNextNodes(currentNodeId_);
+    if (std::find(reachable.begin(), reachable.end(), nodeId) == reachable.end()) {
+        return false;
+    }
+    MapNode* node = map_.findNode(nodeId);
+    if (!node) return false;
+
+    node->visited = true;
+    currentNodeId_ = nodeId;
+    currentFloor_ = node->floor;
+    currentRoomType_ = node->type;
+    restActionTaken_ = false;
+    treasureOpened_ = false;
+    eventResolved_ = false;
+    eventSummary_.clear();
+    activeEvent_ = nullptr;
+    activeEventId_.clear();
+
+    switch (node->type) {
+        case RoomType::Monster:
+        case RoomType::Elite:
+        case RoomType::Boss: {
+            auto monsters = buildEncounter(node->type, node->floor, node->encounterId);
+            startCustomCombat(std::move(monsters), node->type == RoomType::Elite, node->type == RoomType::Boss);
+            break;
+        }
+        case RoomType::Rest:
+            fsm_.transitionTo(RunPhase::RestSite);
+            break;
+        case RoomType::Shop:
+            activeShop_ = ShopModel::generate(*this, rng_.stream(RngChannel::Shop));
+            fsm_.transitionTo(RunPhase::ShopScreen);
+            break;
+        case RoomType::Treasure:
+            pendingRewards_ = RewardGenerator::generateTreasureRewards(*this);
+            fsm_.transitionTo(RunPhase::TreasureRoom);
+            break;
+        case RoomType::Event: {
+            std::vector<const EventDef*> pool;
+            for (const auto& ev : ContentDatabase::instance().allEvents()) {
+                if (ev.id != "neow") pool.push_back(&ev);
+            }
+            if (!pool.empty()) {
+                const int idx = rng_.stream(RngChannel::Event).nextInt(0, static_cast<int>(pool.size()) - 1);
+                activeEvent_ = pool[static_cast<std::size_t>(idx)];
+                activeEventId_ = activeEvent_ ? activeEvent_->id : std::string();
+            }
+            fsm_.transitionTo(RunPhase::EventRoom);
+            break;
+        }
+    }
+    return true;
+}
+
+void RunState::startCustomCombat(std::vector<Monster> monsters, bool isElite, bool isBoss) {
+    combatSnapshot_.valid = true;
+    combatSnapshot_.hp = player_.hp();
+    combatSnapshot_.maxHp = player_.maxHp();
+    combatSnapshot_.gold = player_.gold;
+    combatSnapshot_.relics = player_.relics;
+    combatSnapshot_.potions = player_.potions;
+    combatSnapshot_.isElite = isElite;
+    combatSnapshot_.isBoss = isBoss;
+    combatSnapshot_.monsters.clear();
+    for (const auto& m : monsters) {
+        combatSnapshot_.monsters.push_back(SavedMonsterSpec{m.defId, m.maxHp()});
+    }
+
+    if (isMultiplayer()) {
+        std::vector<std::vector<CardInstance>> decks;
+        decks.push_back(masterDeck_);
+        for (const auto& ad : allyDecks_) {
+            decks.push_back(ad);
+        }
+        combat_ = std::make_unique<CombatEngine>(partyPlayers(), bus_, rng_);
+        combat_->startCoopCombat(decks, std::move(monsters), isElite, isBoss);
+    } else {
+        combat_ = std::make_unique<CombatEngine>(player_, bus_, rng_);
+        combat_->startCombat(masterDeck_, std::move(monsters), isElite, isBoss);
+    }
+    fsm_.transitionTo(RunPhase::InCombat);
+}
+
+void RunState::finishCombat(bool victory) {
+    combatSnapshot_.valid = false;
+    if (combat_) {
+        stats_.totalDamageDealt += combat_->totalDamageDealt();
+        stats_.monstersSlain += combat_->monstersKilled();
+        if (victory && combat_->isElite()) {
+            stats_.elitesSlain += 1;
+        }
+    }
+    bool anyAlive = false;
+    for (Player* p : partyPlayers()) {
+        if (p && p->isAlive()) {
+            anyAlive = true;
+            break;
+        }
+    }
+    if (!victory || !anyAlive) {
+        combat_.reset();
+        fsm_.transitionTo(RunPhase::Defeat);
+        return;
+    }
+    // STS2 Co-op Rule: Winning an encounter revives any knocked-out party members!
+    for (Player* p : partyPlayers()) {
+        if (p && !p->isAlive()) {
+            const int revHp = CoopScaling::reviveHpAfterCombat(p->maxHp());
+            p->initHp(revHp, p->maxHp());
+            p->downedInCombat = false;
+            bus_.publish(PlayerRevivedEvent{p->uid, revHp});
+        }
+    }
+    if (currentRoomType_ == RoomType::Boss) {
+        combat_.reset();
+        fsm_.transitionTo(RunPhase::Victory);
+        return;
+    }
+    const bool isElite = (currentRoomType_ == RoomType::Elite);
+    combat_.reset();
+    pendingRewards_ = RewardGenerator::generateCombatRewards(*this, isElite, false);
+    fsm_.transitionTo(RunPhase::PostCombatReward);
+}
+
+bool RunState::prepareLoadedRoom() {
+    switch (phase()) {
+        case RunPhase::InCombat: {
+            if (combatSnapshot_.valid && !combatSnapshot_.monsters.empty()) {
+                player_.initHp(combatSnapshot_.hp, combatSnapshot_.maxHp);
+                player_.gold = combatSnapshot_.gold;
+                player_.relics = combatSnapshot_.relics;
+                player_.potions = combatSnapshot_.potions;
+
+                std::vector<Monster> rebuilt;
+                rebuilt.reserve(combatSnapshot_.monsters.size());
+                std::uint32_t uid = 1;
+                for (const auto& spec : combatSnapshot_.monsters) {
+                    Monster m = makeMonster(spec.defId, uid++);
+                    const int exactHp = std::max(1, spec.maxHp);
+                    m.initHp(exactHp, exactHp);
+                    rebuilt.push_back(std::move(m));
+                }
+                startCustomCombat(std::move(rebuilt), combatSnapshot_.isElite, combatSnapshot_.isBoss);
+            } else {
+                auto monsters = buildEncounter(currentRoomType_, currentFloor_);
+                startCustomCombat(std::move(monsters),
+                                  currentRoomType_ == RoomType::Elite,
+                                  currentRoomType_ == RoomType::Boss);
+            }
+            break;
+        }
+        case RunPhase::NeowBlessing: {
+            activeEvent_ = ContentDatabase::instance().findEvent("neow");
+            activeEventId_ = activeEvent_ ? activeEvent_->id : "neow";
+            break;
+        }
+        case RunPhase::EventRoom: {
+            activeEvent_ = !activeEventId_.empty()
+                               ? ContentDatabase::instance().findEvent(activeEventId_)
+                               : nullptr;
+            if (!activeEvent_) {
+                for (const auto& ev : ContentDatabase::instance().allEvents()) {
+                    if (ev.id != "neow") {
+                        activeEvent_ = &ev;
+                        activeEventId_ = ev.id;
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+        case RunPhase::ShopScreen: {
+            if (activeShop_.cards.empty() && activeShop_.relics.empty() && activeShop_.potions.empty()) {
+                activeShop_ = ShopModel::generate(*this, rng_.stream(RngChannel::Shop));
+            }
+            break;
+        }
+        case RunPhase::TreasureRoom: {
+            if (pendingRewards_.relicId.empty() && pendingRewards_.gold == 0 && !treasureOpened_) {
+                pendingRewards_ = RewardGenerator::generateTreasureRewards(*this);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+    return true;
+}
+
+Monster RunState::makeMonster(const std::string& defId, std::uint32_t uidVal) {
+    Monster m;
+    m.uid = MonsterInstanceId(uidVal);
+    m.defId = defId;
+    const auto* def = ContentDatabase::instance().findMonster(defId);
+    if (def) {
+        m.setName(def->name);
+        m.spriteKey = def->sprite;
+        m.spriteScale = def->scale;
+        m.tier = def->tier;
+        const int hp = rng_.stream(RngChannel::Monster).nextInt(def->minHp, def->maxHp);
+        m.initHp(hp, hp);
+    } else {
+        m.setName(defId);
+        m.spriteKey = "enemy_jawworm";
+        m.initHp(30, 30);
+    }
+    return m;
+}
+
+std::vector<Monster> RunState::buildEncounter(RoomType type, int floor, int preferredEncounterId) {
+    std::vector<Monster> out;
+    auto& mrng = rng_.stream(RngChannel::Monster);
+
+    if (type == RoomType::Boss) {
+        if (map_.actBossId == "kin_priest") {
+            out.push_back(makeMonster("kin_follower", 1));
+            out.push_back(makeMonster("kin_priest", 2));
+            out.push_back(makeMonster("kin_follower", 3));
+        } else {
+            out.push_back(makeMonster(map_.actBossId, 1));
+        }
+        return out;
+    }
+
+    auto pickUniqueId = [&](int minId, int maxId, std::vector<int>& usedHistory) -> int {
+        if (preferredEncounterId >= minId && preferredEncounterId <= maxId &&
+            std::find(usedHistory.begin(), usedHistory.end(), preferredEncounterId) == usedHistory.end()) {
+            usedHistory.push_back(preferredEncounterId);
+            return preferredEncounterId;
+        }
+        std::vector<int> avail;
+        for (int id = minId; id <= maxId; ++id) {
+            if (std::find(usedHistory.begin(), usedHistory.end(), id) == usedHistory.end()) {
+                avail.push_back(id);
+            }
+        }
+        if (avail.empty()) {
+            const int lastUsed = usedHistory.empty() ? -1 : usedHistory.back();
+            usedHistory.clear();
+            for (int id = minId; id <= maxId; ++id) {
+                if (id != lastUsed || minId == maxId) avail.push_back(id);
+            }
+        }
+        const int chosen = avail[static_cast<std::size_t>(mrng.nextInt(0, static_cast<int>(avail.size()) - 1))];
+        usedHistory.push_back(chosen);
+        return chosen;
+    };
+
+    if (type == RoomType::Elite) {
+        eliteFightCount_ += 1;
+        const int pick = pickUniqueId(0, 6, usedEliteEncounters_);
+        switch (pick) {
+            case 0: out.push_back(makeMonster("gremlin_nob", 1)); break;
+            case 1: out.push_back(makeMonster("lagavulin", 1)); break;
+            case 2:
+                out.push_back(makeMonster("sentry", 1));
+                out.push_back(makeMonster("sentry", 2));
+                out.push_back(makeMonster("sentry", 3));
+                break;
+            case 3: out.push_back(makeMonster("byrdonis", 1)); break;
+            case 4: out.push_back(makeMonster("coral_swarm", 1)); break;
+            case 5: out.push_back(makeMonster("bygone_effigy", 1)); break;
+            default: out.push_back(makeMonster("terror_eel", 1)); break;
+        }
+        return out;
+    }
+
+    const int fightIdx = normalFightCount_++;
+    const bool useEasyPool = (fightIdx < 3) && (floor <= 3);
+    const int minId = useEasyPool ? 0 : 10;
+    const int maxId = useEasyPool ? 9 : 25;
+    const int pick = pickUniqueId(minId, maxId, usedNormalEncounters_);
+
+    switch (pick) {
+        case 0: out.push_back(makeMonster("jaw_worm", 1)); break;
+        case 1: out.push_back(makeMonster("cultist", 1)); break;
+        case 2:
+            out.push_back(makeMonster("red_louse", 1));
+            out.push_back(makeMonster("green_louse", 2));
+            break;
+        case 3:
+            out.push_back(makeMonster("acid_slime_m", 1));
+            out.push_back(makeMonster("spike_slime_m", 2));
+            break;
+        case 4: out.push_back(makeMonster("vine_shambler", 1)); break;
+        case 5: out.push_back(makeMonster("crab_spider", 1)); break;
+        case 6: out.push_back(makeMonster("blue_slaver", 1)); break;
+        case 7: out.push_back(makeMonster("snapping_jaxfruit", 1)); break;
+        case 8: out.push_back(makeMonster("shrinker_beetle", 1)); break;
+        case 9: out.push_back(makeMonster("fossil_stalker", 1)); break;
+        case 10: out.push_back(makeMonster("looter", 1)); break;
+        case 11:
+            out.push_back(makeMonster("fungi_beast", 1));
+            out.push_back(makeMonster("fungi_beast", 2));
+            break;
+        case 12: out.push_back(makeMonster("acid_slime_l", 1)); break;
+        case 13: out.push_back(makeMonster("spike_slime_l", 1)); break;
+        case 14:
+            out.push_back(makeMonster("cultist", 1));
+            out.push_back(makeMonster("red_louse", 2));
+            break;
+        case 15:
+            out.push_back(makeMonster("fogmog", 1));
+            out.push_back(makeMonster("vine_shambler", 2));
+            break;
+        case 16: out.push_back(makeMonster("mawler", 1)); break;
+        case 17:
+            out.push_back(makeMonster("seapunk", 1));
+            out.push_back(makeMonster("crab_spider", 2));
+            break;
+        case 18: out.push_back(makeMonster("red_slaver", 1)); break;
+        case 19:
+            out.push_back(makeMonster("blue_slaver", 1));
+            out.push_back(makeMonster("green_louse", 2));
+            break;
+        case 20:
+            out.push_back(makeMonster("mad_gremlin", 1));
+            out.push_back(makeMonster("sneaky_gremlin", 2));
+            out.push_back(makeMonster("shield_gremlin", 3));
+            out.push_back(makeMonster("gremlin_wizard", 4));
+            break;
+        case 21: out.push_back(makeMonster("cubex_construct", 1)); break;
+        case 22:
+            out.push_back(makeMonster("snapping_jaxfruit", 1));
+            out.push_back(makeMonster("shrinker_beetle", 2));
+            break;
+        case 23:
+            out.push_back(makeMonster("fossil_stalker", 1));
+            out.push_back(makeMonster("fogmog", 2));
+            break;
+        case 24:
+            out.push_back(makeMonster("cubex_construct", 1));
+            out.push_back(makeMonster("red_louse", 2));
+            break;
+        default:
+            out.push_back(makeMonster("seapunk", 1));
+            out.push_back(makeMonster("mad_gremlin", 2));
+            out.push_back(makeMonster("sneaky_gremlin", 3));
+            break;
+    }
+    return out;
+}
+
+CardInstanceId RunState::addCardToMasterDeck(const std::string& defId, bool upgraded) {
+    CardInstance c;
+    c.uid = deckIdGen_.next();
+    c.defId = defId;
+    c.upgraded = upgraded;
+    const CardInstanceId uid = c.uid;
+    masterDeck_.push_back(std::move(c));
+    return uid;
+}
+
+bool RunState::removeCardFromMasterDeck(CardInstanceId uid) {
+    auto it = std::find_if(masterDeck_.begin(), masterDeck_.end(),
+                           [uid](const CardInstance& c) { return c.uid == uid; });
+    if (it == masterDeck_.end()) return false;
+    masterDeck_.erase(it);
+    return true;
+}
+
+bool RunState::upgradeCardInMasterDeck(CardInstanceId uid) {
+    for (auto& c : masterDeck_) {
+        if (c.uid == uid && c.canUpgrade()) {
+            c.upgrade();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool RunState::transformCardInMasterDeck(CardInstanceId uid, std::string* outNewCardName) {
+    for (auto& c : masterDeck_) {
+        if (c.uid != uid) continue;
+        const auto* oldDef = c.def();
+        CardRarity targetRarity = oldDef ? oldDef->rarity : CardRarity::Common;
+        if (targetRarity == CardRarity::Basic || targetRarity == CardRarity::Special || targetRarity == CardRarity::Curse) {
+            targetRarity = CardRarity::Common;
+        }
+        auto pool = ContentDatabase::instance().cardsByRarity(targetRarity, player_.characterClass);
+        if (pool.empty()) return false;
+        const CardDef* picked = pool[static_cast<std::size_t>(
+            rng_.stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
+        c.defId = picked->id;
+        c.upgraded = false;
+        if (outNewCardName) *outNewCardName = c.displayName();
+        return true;
+    }
+    return false;
+}
+
+int RunState::upgradeRandomCards(int count) {
+    std::vector<CardInstance*> candidates;
+    for (auto& c : masterDeck_) {
+        if (c.canUpgrade()) candidates.push_back(&c);
+    }
+    rng_.stream(RngChannel::Card).shuffle(candidates);
+    int done = 0;
+    for (int i = 0; i < count && i < static_cast<int>(candidates.size()); ++i) {
+        candidates[static_cast<std::size_t>(i)]->upgrade();
+        ++done;
+    }
+    return done;
+}
+
+void RunState::grantRelic(const std::string& relicId) {
+    if (relicId.empty() || player_.hasRelic(relicId)) return;
+    RelicInstance r;
+    r.defId = relicId;
+    r.counter = (relicId == "pen_nib") ? 0 : -1;
+    player_.relics.push_back(std::move(r));
+    RelicHooks::onRelicObtained(*this, relicId);
+}
+
+std::string RunState::pickUnownedRelicId(RelicTier preferredTier) {
+    const auto& db = ContentDatabase::instance();
+    const char* clsKey = characterClassKey(player_.characterClass);
+    std::vector<std::string> candidates;
+    for (const auto* r : db.relicsByTier(preferredTier, player_.characterClass)) {
+        if (r && !player_.hasRelic(r->id)) candidates.push_back(r->id);
+    }
+    if (candidates.empty()) {
+        for (const auto& r : db.allRelics()) {
+            if (r.tier == RelicTier::Starter || r.tier == RelicTier::Special) continue;
+            if (r.relicClass != "All" && r.relicClass != clsKey) continue;
+            if (!player_.hasRelic(r.id)) {
+                candidates.push_back(r.id);
+            }
+        }
+    }
+    if (candidates.empty()) return "";
+    return candidates[static_cast<std::size_t>(
+        rng_.stream(RngChannel::Relic).nextInt(0, static_cast<int>(candidates.size()) - 1))];
+}
+
+std::string RunState::grantRandomRelic(RelicTier preferredTier) {
+    const std::string id = pickUnownedRelicId(preferredTier);
+    if (!id.empty()) {
+        grantRelic(id);
+    }
+    return id;
+}
+
+bool RunState::grantPotion(const std::string& potionId) {
+    if (potionId.empty()) return false;
+    if (static_cast<int>(player_.potions.size()) >= player_.maxPotionSlots) return false;
+    player_.potions.push_back(PotionInstance{potionId});
+    return true;
+}
+
+bool RunState::discardPotion(int slot) {
+    if (slot < 0 || slot >= static_cast<int>(player_.potions.size())) return false;
+    player_.potions.erase(player_.potions.begin() + slot);
+    return true;
+}
+
+int RunState::restHealAmount() const {
+    return std::max(1, static_cast<int>(std::floor(player_.maxHp() * 0.30f)));
+}
+
+bool RunState::applyRestMend(PlayerId healerId, PlayerId targetAllyId) {
+    if (restActionTaken_) return false;
+    Player* target = findPlayerById(targetAllyId);
+    if (!target || target->uid == healerId || !target->isAlive()) return false;
+    const int healAmt = std::max(1, static_cast<int>(std::floor(target->maxHp() * 0.30f)));
+    target->heal(healAmt);
+    restActionTaken_ = true;
+    return true;
+}
+
+std::vector<Player*> RunState::partyPlayers() {
+    std::vector<Player*> out;
+    out.push_back(&player_);
+    for (auto& a : allies_) out.push_back(&a);
+    return out;
+}
+
+std::vector<const Player*> RunState::partyPlayers() const {
+    std::vector<const Player*> out;
+    out.push_back(&player_);
+    for (const auto& a : allies_) out.push_back(&a);
+    return out;
+}
+
+Player* RunState::findPlayerById(PlayerId id) {
+    if (player_.uid == id) return &player_;
+    for (auto& a : allies_) {
+        if (a.uid == id) return &a;
+    }
+    return nullptr;
+}
+
+const Player* RunState::findPlayerById(PlayerId id) const {
+    if (player_.uid == id) return &player_;
+    for (const auto& a : allies_) {
+        if (a.uid == id) return &a;
+    }
+    return nullptr;
+}
+
+void RunState::addMemberDeckCard(PlayerId pid, const std::string& defId, bool upgraded) {
+    if (pid == player_.uid) {
+        addCardToMasterDeck(defId, upgraded);
+        return;
+    }
+    for (std::size_t i = 0; i < allies_.size() && i < allyDecks_.size(); ++i) {
+        if (allies_[i].uid == pid) {
+            CardInstance c;
+            c.uid = deckIdGen_.next();
+            c.defId = defId;
+            c.upgraded = upgraded;
+            allyDecks_[i].push_back(std::move(c));
+            return;
+        }
+    }
+}
+
+bool RunState::grantPotionForPlayer(PlayerId pid, const std::string& potionId) {
+    Player* p = findPlayerById(pid);
+    if (!p || potionId.empty()) return false;
+    if (static_cast<int>(p->potions.size()) >= p->maxPotionSlots) return false;
+    p->potions.push_back(PotionInstance{potionId});
+    return true;
+}
+
+bool RunState::discardPotionForPlayer(PlayerId pid, int slot) {
+    Player* p = findPlayerById(pid);
+    if (!p || slot < 0 || slot >= static_cast<int>(p->potions.size())) return false;
+    p->potions.erase(p->potions.begin() + slot);
+    return true;
+}
+
+bool RunState::applyRestHeal() {
+    player_.heal(restHealAmount());
+    return true;
+}
+
+} // namespace spire

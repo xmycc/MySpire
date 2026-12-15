@@ -1,0 +1,165 @@
+#include "ui/RewardOverlay.h"
+#include "core/model/ContentDatabase.h"
+#include "ui/CardNode.h"
+#include "ui/UiTheme.h"
+
+USING_NS_CC;
+
+namespace spire {
+
+RewardOverlay* RewardOverlay::create(RunState& run,
+                                     std::function<void()> onProceed,
+                                     std::function<void()> onRewardClaimed) {
+    auto* ov = new (std::nothrow) RewardOverlay();
+    if (ov && ov->init(run, std::move(onProceed), std::move(onRewardClaimed))) {
+        ov->autorelease();
+        return ov;
+    }
+    delete ov;
+    return nullptr;
+}
+
+bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::function<void()> onRewardClaimed) {
+    if (!Node::init()) return false;
+    run_ = &run;
+    onProceed_ = std::move(onProceed);
+    onRewardClaimed_ = std::move(onRewardClaimed);
+    setContentSize(Size(theme::kDesignW, theme::kDesignH));
+
+    auto* bg = LayerColor::create(Color4B(8, 10, 16, 210), theme::kDesignW, theme::kDesignH);
+    addChild(bg, 0);
+
+    auto listener = EventListenerTouchOneByOne::create();
+    listener->setSwallowTouches(true);
+    listener->onTouchBegan = [](Touch*, Event*) { return true; };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, bg);
+    UiTheme::blockMouseWheelPropagation(bg);
+
+    auto* panel = UiTheme::makePanel(Size(560.0f, 480.0f));
+    panel->setPosition(Vec2(theme::kDesignW * 0.5f, theme::kDesignH * 0.5f + 16.0f));
+    addChild(panel, 1);
+
+    auto* title = UiTheme::makeLabel("战利品", 32.0f, theme::kGoldText);
+    title->setPosition(Vec2(theme::kDesignW * 0.5f, 578.0f));
+    addChild(title, 2);
+
+    contentNode_ = Node::create();
+    addChild(contentNode_, 3);
+
+    pickerNode_ = Node::create();
+    pickerNode_->setVisible(false);
+    addChild(pickerNode_, 10);
+
+    auto* nextBtn = UiTheme::makeButton("继续前进", Size(210.0f, 50.0f), [this]() {
+        if (onProceed_) onProceed_();
+    }, true, 22.0f);
+    nextBtn->setPosition(Vec2(theme::kDesignW * 0.5f, 110.0f));
+    addChild(nextBtn, 4);
+
+    rebuildList();
+    return true;
+}
+
+void RewardOverlay::rebuildList() {
+    contentNode_->removeAllChildren();
+    auto& rw = run_->pendingRewards();
+    float y = 500.0f;
+
+    if (!rw.goldClaimed && rw.gold > 0) {
+        auto* btn = UiTheme::makeButton("金币 +" + std::to_string(rw.gold), Size(380.0f, 54.0f), [this]() {
+            auto& r = run_->pendingRewards();
+            run_->player().gold += r.gold;
+            r.goldClaimed = true;
+            if (onRewardClaimed_) onRewardClaimed_();
+            rebuildList();
+        }, false, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+        y -= 72.0f;
+    }
+
+    if (!rw.relicClaimed && !rw.relicId.empty()) {
+        const auto* rdef = ContentDatabase::instance().findRelic(rw.relicId);
+        const std::string label = "遗物：" + (rdef ? rdef->name : rw.relicId);
+        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+            auto& r = run_->pendingRewards();
+            run_->grantRelic(r.relicId);
+            r.relicClaimed = true;
+            if (onRewardClaimed_) onRewardClaimed_();
+            rebuildList();
+        }, true, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+        y -= 72.0f;
+    }
+
+    if (!rw.potionClaimed && !rw.potionId.empty()) {
+        const auto* pdef = ContentDatabase::instance().findPotion(rw.potionId);
+        const std::string label = "药水：" + (pdef ? pdef->name : rw.potionId);
+        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+            auto& r = run_->pendingRewards();
+            if (run_->grantPotion(r.potionId)) {
+                r.potionClaimed = true;
+                if (onRewardClaimed_) onRewardClaimed_();
+                rebuildList();
+            }
+        }, false, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+        y -= 72.0f;
+    }
+
+    if (!rw.cardClaimed && !rw.cardChoices.empty()) {
+        auto* btn = UiTheme::makeButton("将一张卡牌加入牌组 (3选1)", Size(380.0f, 54.0f), [this]() {
+            showCardPicker();
+        }, true, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+    }
+}
+
+void RewardOverlay::showCardPicker() {
+    pickerNode_->removeAllChildren();
+    pickerNode_->setVisible(true);
+
+    auto* shade = LayerColor::create(Color4B(6, 8, 12, 236), theme::kDesignW, theme::kDesignH);
+    pickerNode_->addChild(shade, 0);
+
+    auto* hdr = UiTheme::makeLabel("选择一张牌加入你的牌组", 30.0f, theme::kGoldText);
+    hdr->setPosition(Vec2(theme::kDesignW * 0.5f, 610.0f));
+    pickerNode_->addChild(hdr, 2);
+
+    const auto& choices = run_->pendingRewards().cardChoices;
+    const float spacing = 290.0f;
+    const float startX = theme::kDesignW * 0.5f - (choices.size() - 1) * 0.5f * spacing;
+
+    for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
+        const float x = startX + i * spacing;
+        const auto& card = choices[static_cast<std::size_t>(i)];
+        auto* cn = CardNode::create(card, -1, -1, true);
+        cn->setPosition(Vec2(x, 370.0f));
+        cn->setScale(0.95f);
+        pickerNode_->addChild(cn, 2);
+
+        auto* pick = ui::Button::create();
+        pick->setScale9Enabled(true);
+        pick->setContentSize(Size(CardNode::kCardWidth * 0.95f, CardNode::kCardHeight * 0.95f));
+        pick->setPosition(Vec2(x, 370.0f));
+        pick->addClickEventListener([this, card](Ref*) {
+            run_->addCardToMasterDeck(card.defId, card.upgraded);
+            run_->pendingRewards().cardClaimed = true;
+            pickerNode_->setVisible(false);
+            if (onRewardClaimed_) onRewardClaimed_();
+            rebuildList();
+        });
+        pickerNode_->addChild(pick, 3);
+    }
+
+    auto* skipBtn = UiTheme::makeButton("跳过", Size(160.0f, 46.0f), [this]() {
+        pickerNode_->setVisible(false);
+    }, false, 20.0f);
+    skipBtn->setPosition(Vec2(theme::kDesignW * 0.5f, 110.0f));
+    pickerNode_->addChild(skipBtn, 3);
+}
+
+} // namespace spire

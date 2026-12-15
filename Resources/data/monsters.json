@@ -1,0 +1,47 @@
+[
+  {"id":"jaw_worm","name":"大颚虫","tier":"Normal","minHp":40,"maxHp":44,"sprite":"enemy_jawworm","scale":1.0},
+  {"id":"cultist","name":"邪教徒","tier":"Normal","minHp":48,"maxHp":54,"sprite":"enemy_cultist","scale":1.0},
+  {"id":"red_louse","name":"红虱","tier":"Normal","minHp":10,"maxHp":15,"sprite":"enemy_red_louse","scale":0.85},
+  {"id":"green_louse","name":"绿虱","tier":"Normal","minHp":11,"maxHp":17,"sprite":"enemy_green_louse","scale":0.85},
+  {"id":"acid_slime_m","name":"中型酸液史莱姆","tier":"Normal","minHp":28,"maxHp":32,"sprite":"enemy_acid_slime_m","scale":0.95},
+  {"id":"acid_slime_l","name":"大型酸液史莱姆","tier":"Normal","minHp":65,"maxHp":69,"sprite":"enemy_acid_slime_l","scale":1.1},
+  {"id":"spike_slime_m","name":"中型尖刺史莱姆","tier":"Normal","minHp":28,"maxHp":32,"sprite":"enemy_spike_slime_m","scale":0.95},
+  {"id":"spike_slime_l","name":"大型尖刺史莱姆","tier":"Normal","minHp":64,"maxHp":70,"sprite":"enemy_spike_slime_l","scale":1.1},
+  {"id":"fungi_beast","name":"真菌兽","tier":"Normal","minHp":22,"maxHp":28,"sprite":"enemy_fungibeast","scale":0.95},
+  {"id":"looter","name":"强盗","tier":"Normal","minHp":44,"maxHp":48,"sprite":"enemy_looter","scale":1.0},
+
+  {"id":"gremlin_nob","name":"地精大块头","tier":"Elite","minHp":82,"maxHp":86,"sprite":"enemy_gremlin_nob","scale":1.1},
+  {"id":"lagavulin","name":"乐加维林","tier":"Elite","minHp":109,"maxHp":111,"sprite":"enemy_lagavulin","scale":1.1},
+  {"id":"sentry","name":"哨卫","tier":"Elite","minHp":38,"maxHp":42,"sprite":"enemy_sentry","scale":0.95},
+
+  {"id":"slime_boss","name":"史莱姆老大","tier":"Boss","minHp":140,"maxHp":140,"sprite":"enemy_boss_slime","scale":1.15},
+  {"id":"the_guardian","name":"守护者","tier":"Boss","minHp":240,"maxHp":240,"sprite":"enemy_boss_guardian","scale":1.15},
+  {"id":"hexaghost","name":"六火亡魂","tier":"Boss","minHp":250,"maxHp":250,"sprite":"enemy_boss_hexaghost","scale":1.15},
+
+  {"id":"vine_shambler","name":"蔓生蹒跚者","tier":"Normal","minHp":46,"maxHp":52,"sprite":"enemy_vine_shambler","scale":1.0},
+  {"id":"fogmog","name":"迷雾蛙魔","tier":"Normal","minHp":40,"maxHp":46,"sprite":"enemy_fogmog","scale":0.95},
+  {"id":"mawler","name":"裂颚兽","tier":"Normal","minHp":52,"maxHp":58,"sprite":"enemy_mawler","scale":1.05},
+  {"id":"crab_spider","name":"蟹螯蛛","tier":"Normal","minHp":38,"maxHp":44,"sprite":"enemy_crab_spider","scale":0.95},
+  {"id":"seapunk","name":"海盗畸客","tier":"Normal","minHp":44,"maxHp":50,"sprite":"enemy_seapunk","scale":1.0},
+
+  {"id":"byrdonis","name":"羽龙卫","tier":"Elite","minHp":92,"maxHp":98,"sprite":"enemy_byrdonis","scale":1.1},
+  {"id":"coral_swarm","name":"珊瑚虫群","tier":"Elite","minHp":86,"maxHp":94,"sprite":"enemy_coral_swarm","scale":1.08},
+  {"id":"kin_follower","name":"教团追随者","tier":"Normal","minHp":56,"maxHp":60,"sprite":"enemy_kin_follower","scale":0.92},
+
+  {"id":"ceremonial_beast","name":"仪祭巨兽","tier":"Boss","minHp":252,"maxHp":252,"sprite":"enemy_boss_ceremonial_beast","scale":1.18},
+  {"id":"kin_priest","name":"血裔祭司","tier":"Boss","minHp":190,"maxHp":190,"sprite":"enemy_boss_kin_priest","scale":1.12},
+  {"id":"waterfall_giant","name":"瀑布巨像","tier":"Boss","minHp":240,"maxHp":240,"sprite":"enemy_boss_waterfall_giant","scale":1.18},
+
+  {"id":"blue_slaver","name":"蓝衣奴隶贩","tier":"Normal","minHp":46,"maxHp":50,"sprite":"enemy_blue_slaver","scale":1.0},
+  {"id":"red_slaver","name":"红衣奴隶贩","tier":"Normal","minHp":46,"maxHp":50,"sprite":"enemy_red_slaver","scale":1.0},
+  {"id":"mad_gremlin","name":"疯狂地精","tier":"Normal","minHp":20,"maxHp":24,"sprite":"enemy_mad_gremlin","scale":0.85},
+  {"id":"sneaky_gremlin","name":"卑鄙地精","tier":"Normal","minHp":10,"maxHp":14,"sprite":"enemy_sneaky_gremlin","scale":0.82},
+  {"id":"shield_gremlin","name":"护盾地精","tier":"Normal","minHp":12,"maxHp":15,"sprite":"enemy_shield_gremlin","scale":0.86},
+  {"id":"gremlin_wizard","name":"地精法师","tier":"Normal","minHp":23,"maxHp":25,"sprite":"enemy_gremlin_wizard","scale":0.88},
+  {"id":"snapping_jaxfruit","name":"噬咬棘果","tier":"Normal","minHp":42,"maxHp":48,"sprite":"enemy_snapping_jaxfruit","scale":0.98},
+  {"id":"shrinker_beetle","name":"衰弱甲虫","tier":"Normal","minHp":44,"maxHp":50,"sprite":"enemy_shrinker_beetle","scale":0.96},
+  {"id":"cubex_construct","name":"魔方构装体","tier":"Normal","minHp":46,"maxHp":52,"sprite":"enemy_cubex_construct","scale":0.98},
+  {"id":"fossil_stalker","name":"化石潜行兽","tier":"Normal","minHp":40,"maxHp":46,"sprite":"enemy_fossil_stalker","scale":0.96},
+  {"id":"bygone_effigy","name":"远古神像","tier":"Elite","minHp":95,"maxHp":102,"sprite":"enemy_bygone_effigy","scale":1.12},
+  {"id":"terror_eel","name":"深渊雷鳗","tier":"Elite","minHp":90,"maxHp":98,"sprite":"enemy_terror_eel","scale":1.12}
+]

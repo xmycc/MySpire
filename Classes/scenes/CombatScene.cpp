@@ -1,0 +1,1013 @@
+#include "scenes/CombatScene.h"
+#include "core/model/ContentDatabase.h"
+#include "scenes/SceneNavigator.h"
+#include "ui/DeckViewerOverlay.h"
+#include "ui/RewardOverlay.h"
+#include "ui/SpriteAnimator.h"
+#include "ui/UiTheme.h"
+
+USING_NS_CC;
+
+namespace spire {
+
+namespace {
+
+std::string heroSlashVfxKey(CharacterClass cls) {
+    switch (cls) {
+        case CharacterClass::Ironclad:    return "vfx_slash_fire";
+        case CharacterClass::Silent:      return "vfx_slash_poison";
+        case CharacterClass::Necrobinder: return "vfx_slash_necro";
+        case CharacterClass::Regent:      return "vfx_slash_astral";
+    }
+    return "vfx_slash_fire";
+}
+
+} // namespace
+
+Scene* CombatScene::createScene() {
+    return CombatScene::create();
+}
+
+bool CombatScene::init() {
+    if (!Scene::init()) return false;
+
+    auto& run = SceneNavigator::instance().run();
+    auto* ce = run.combat();
+    if (!ce) {
+        SceneNavigator::instance().gotoMap();
+        return true;
+    }
+
+    arenaLayer_ = Node::create();
+    addChild(arenaLayer_, 0);
+
+    auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_combat.png", Size(1280, 720), Color4B(18, 22, 34, 255));
+    bg->setPosition(Vec2(640.0f, 360.0f));
+    arenaLayer_->addChild(bg, 0);
+
+    hudBar_ = TopHudBar::create(run);
+    hudBar_->setOnDeckClicked([this, &run]() {
+        if (tooltip_) tooltip_->hide();
+        auto* ov = DeckViewerOverlay::create("完整牌组", run.masterDeck());
+        ov->setName("modal_overlay");
+        addChild(ov, 40);
+    });
+    hudBar_->setOnPotionUseRequested([this](int slot) {
+        onPotionSlotClicked(slot);
+    });
+    addChild(hudBar_, 25);
+
+    heroNode_ = CombatantNode::createHero(ce->player());
+    heroNode_->setPosition(Vec2(275.0f, 255.0f));
+    arenaLayer_->addChild(heroNode_, 5);
+
+    rebuildMonsters();
+
+    // Multi-layered Rotating Energy Orb (themed per character)
+    std::string orbPrefix = "images/ui/energy_orb_ironclad";
+    Color3B glowCol(255, 152, 56);
+    if (ce->player().characterClass == CharacterClass::Silent) {
+        orbPrefix = "images/ui/energy_orb_silent";
+        glowCol = Color3B(92, 245, 164);
+    } else if (ce->player().characterClass == CharacterClass::Necrobinder) {
+        orbPrefix = "images/ui/energy_orb_necro";
+        glowCol = Color3B(188, 120, 255);
+    } else if (ce->player().characterClass == CharacterClass::Regent) {
+        orbPrefix = "images/ui/energy_orb_regent";
+        glowCol = Color3B(108, 210, 255);
+    }
+
+    energyOrbRoot_ = Node::create();
+    energyOrbRoot_->setPosition(Vec2(96.0f, 212.0f));
+    addChild(energyOrbRoot_, 15);
+
+    energyGlow_ = UiTheme::makeSpriteOrFallback("images/ui/energy_orb_glow.png", Size(132, 132), Color4B(255, 165, 65, 160));
+    energyGlow_->setColor(glowCol);
+    energyGlow_->runAction(RepeatForever::create(Sequence::create(
+        Spawn::create(ScaleTo::create(1.25f, 1.08f), FadeTo::create(1.25f, 220), nullptr),
+        Spawn::create(ScaleTo::create(1.25f, 0.96f), FadeTo::create(1.25f, 145), nullptr),
+        nullptr)));
+    energyOrbRoot_->addChild(energyGlow_, 0);
+
+    energyBg_ = UiTheme::makeSpriteOrFallback(orbPrefix + "_bg.png", Size(112, 112), Color4B(200, 120, 40, 255));
+    energyOrbRoot_->addChild(energyBg_, 1);
+
+    energySwirl_ = UiTheme::makeSpriteOrFallback(orbPrefix + "_swirl.png", Size(112, 112), Color4B(255, 220, 140, 180));
+    energySwirl_->runAction(RepeatForever::create(RotateBy::create(14.0f, 360.0f)));
+    energyOrbRoot_->addChild(energySwirl_, 2);
+
+    energySwirl2_ = UiTheme::makeSpriteOrFallback(orbPrefix + "_swirl.png", Size(112, 112), Color4B(255, 235, 170, 140));
+    energySwirl2_->setScale(0.80f);
+    energySwirl2_->setOpacity(145);
+    energySwirl2_->runAction(RepeatForever::create(RotateBy::create(22.0f, -360.0f)));
+    energyOrbRoot_->addChild(energySwirl2_, 3);
+
+    energyRing_ = UiTheme::makeSpriteOrFallback(orbPrefix + "_ring.png", Size(112, 112), Color4B(240, 200, 120, 255));
+    energyOrbRoot_->addChild(energyRing_, 4);
+
+    energyLabel_ = UiTheme::makeLabel("3/3", 30.0f, Color3B::WHITE);
+    energyLabel_->setPosition(Vec2::ZERO);
+    energyOrbRoot_->addChild(energyLabel_, 5);
+    lastEnergy_ = ce->player().energy;
+    updateEnergyOrbVisual(ce->player().energy, ce->player().maxEnergy);
+
+    // Regent Star Counter HUD above energy orb
+    starHudRoot_ = Node::create();
+    starHudRoot_->setPosition(Vec2(96.0f, 292.0f));
+    auto* starBg = UiTheme::makeSpriteOrFallback("images/ui/ui_star_orb_bg.png", Size(96, 96), Color4B(24, 52, 112, 255));
+    starBg->setScale(0.70f);
+    starHudRoot_->addChild(starBg, 0);
+    auto* starSwirl = UiTheme::makeSpriteOrFallback("images/ui/ui_star_orb_swirl.png", Size(96, 96), Color4B(110, 210, 255, 210));
+    starSwirl->setScale(0.66f);
+    starSwirl->runAction(RepeatForever::create(RotateBy::create(12.0f, 360.0f)));
+    starHudRoot_->addChild(starSwirl, 1);
+    starLabel_ = UiTheme::makeLabel("0", 22.0f, Color3B(236, 248, 255));
+    starHudRoot_->addChild(starLabel_, 2);
+    starHudRoot_->setVisible(false);
+    addChild(starHudRoot_, 16);
+
+    // Necrobinder Osty Summon Companion Widget in front of Hero
+    ostyRoot_ = Node::create();
+    ostyRoot_->setPosition(Vec2(416.0f, 252.0f));
+    if (const auto* ostyAnim = SpriteAnimLibrary::instance().findActor("summon_osty")) {
+        if (auto* fr = SpriteAnimLibrary::instance().buildIdleFrame(*ostyAnim)) {
+            ostySprite_ = Sprite::createWithSpriteFrame(fr);
+            ostySprite_->setScale(0.84f * (152.0f / std::max(100.0f, ostyAnim->frameH)));
+            if (auto* idleAct = SpriteAnimLibrary::instance().buildClipAction(*ostyAnim, "idle", 1.0f)) {
+                ostySprite_->runAction(RepeatForever::create(idleAct));
+            }
+        }
+    }
+    if (!ostySprite_) {
+        ostySprite_ = UiTheme::makeSpriteOrFallback("images/sprites/summon_osty.png", Size(150, 170), Color4B(180, 160, 220, 255));
+        ostySprite_->setScale(0.84f);
+        ostySprite_->runAction(RepeatForever::create(Sequence::create(
+            MoveBy::create(1.2f, Vec2(0.0f, 6.0f)),
+            MoveBy::create(1.2f, Vec2(0.0f, -6.0f)),
+            nullptr)));
+    }
+    ostySprite_->setAnchorPoint(Vec2(0.5f, 0.0f));
+    ostySprite_->setPosition(Vec2(0.0f, 16.0f));
+    ostyRoot_->addChild(ostySprite_, 1);
+    auto* ostyName = UiTheme::makeLabel("奥斯蒂", 14.0f, Color3B(212, 180, 255));
+    ostyName->setPosition(Vec2(0.0f, 4.0f));
+    ostyRoot_->addChild(ostyName, 2);
+    auto* ostyHpBg = UiTheme::makeSpriteOrFallback("images/ui/hp_bar_bg.png", Size(360, 52), Color4B(24, 22, 28, 240));
+    ostyHpBg->setScale(0.32f, 0.42f);
+    ostyHpBg->setPosition(Vec2(0.0f, -16.0f));
+    ostyRoot_->addChild(ostyHpBg, 2);
+    auto* ostyFillSpr = UiTheme::makeSpriteOrFallback("images/ui/hp_bar_fill.png", Size(328, 32), Color4B(162, 108, 245, 245));
+    ostyFillSpr->setColor(Color3B(168, 128, 255));
+    ostyHpBar_ = ProgressTimer::create(ostyFillSpr);
+    ostyHpBar_->setType(ProgressTimer::Type::BAR);
+    ostyHpBar_->setMidpoint(Vec2(0.0f, 0.5f));
+    ostyHpBar_->setBarChangeRate(Vec2(1.0f, 0.0f));
+    ostyHpBar_->setScale(0.32f, 0.42f);
+    ostyHpBar_->setPosition(Vec2(0.0f, -16.0f));
+    ostyRoot_->addChild(ostyHpBar_, 3);
+    ostyHpLabel_ = UiTheme::makeLabel("10/10", 12.5f, theme::kCreamText);
+    ostyHpLabel_->setPosition(Vec2(0.0f, -16.0f));
+    ostyRoot_->addChild(ostyHpLabel_, 4);
+    ostyRoot_->setVisible(false);
+    arenaLayer_->addChild(ostyRoot_, 6);
+
+    // End Turn Button
+    endTurnBtn_ = UiTheme::makeButton("结束回合", Size(156.0f, 50.0f), [this]() {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (engine && !engine->hasPendingCardChoice()) {
+            cancelSelection();
+            if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
+                engine->flushActions();
+            }
+            engine->endPlayerTurn();
+        }
+    }, false, 20.0f);
+    endTurnBtn_->setPosition(Vec2(1176.0f, 210.0f));
+    addChild(endTurnBtn_, 15);
+
+    turnHintLabel_ = UiTheme::makeLabel("", 15.0f, theme::kGoldText);
+    turnHintLabel_->setPosition(Vec2(640.0f, 642.0f));
+    addChild(turnHintLabel_, 16);
+
+    // Draw / Discard / Exhaust pile buttons
+    auto makePileBtn = [&](const std::string& tex, const Vec2& pos, const std::string& title, auto getter) {
+        auto* btn = ui::Button::create(tex, tex);
+        btn->setPosition(pos);
+        btn->setScale(0.95f);
+        addChild(btn, 15);
+        auto* cnt = UiTheme::makeLabel("0", 18.0f, theme::kCreamText);
+        cnt->setPosition(pos + Vec2(16.0f, -18.0f));
+        addChild(cnt, 16);
+        btn->addClickEventListener([this, title, getter](Ref*) {
+            auto* engine = SceneNavigator::instance().run().combat();
+            if (engine) {
+                if (tooltip_) tooltip_->hide();
+                auto* ov = DeckViewerOverlay::create(title, getter(*engine));
+                ov->setName("modal_overlay");
+                addChild(ov, 40);
+            }
+        });
+        return cnt;
+    };
+
+    drawCountLabel_ = makePileBtn("images/ui/pile_draw.png", Vec2(64.0f, 72.0f), "抽牌堆",
+                                  [](const CombatEngine& e) { return e.drawPile(); });
+    discardCountLabel_ = makePileBtn("images/ui/pile_discard.png", Vec2(1216.0f, 72.0f), "弃牌堆",
+                                     [](const CombatEngine& e) { return e.discardPile(); });
+    exhaustCountLabel_ = makePileBtn("images/ui/pile_exhaust.png", Vec2(1216.0f, 142.0f), "消耗堆",
+                                     [](const CombatEngine& e) { return e.exhaustPile(); });
+
+    handView_ = HandView::create();
+    addChild(handView_, 18);
+
+    arrow_ = TargetingArrow::create();
+    addChild(arrow_, 22);
+
+    vfxLayer_ = Node::create();
+    addChild(vfxLayer_, 24);
+
+    tooltip_ = CombatTooltip::create();
+    addChild(tooltip_, 35);
+
+    subscribeEvents();
+
+    // Mouse interaction: drag-to-play OR click-to-select + click-target + right-click cancel
+    auto* mouse = EventListenerMouse::create();
+    mouse->onMouseMove = [this](EventMouse* e) {
+        if (hasBlockingOverlay()) {
+            if (tooltip_) tooltip_->hide();
+            for (auto* mn : monsterNodes_) mn->setTargetedHighlight(false);
+            return;
+        }
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || engine->isCombatOver()) {
+            if (tooltip_) tooltip_->hide();
+            for (auto* mn : monsterNodes_) mn->setTargetedHighlight(false);
+            return;
+        }
+        const Vec2 pos = e->getLocationInView();
+
+        hoveredHero_ = heroNode_ && heroNode_->hitTestWorld(pos);
+        auto* mNode = hitTestMonster(pos);
+        const MonsterInstanceId newHoveredMonster = mNode ? mNode->monsterUid() : MonsterInstanceId::invalid();
+        if (newHoveredMonster != hoveredMonsterUid_) {
+            hoveredMonsterUid_ = newHoveredMonster;
+            if (activeCardUid_.isValid()) {
+                handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+            }
+        }
+        refreshMonsterTargetHighlights();
+        refreshHoverTooltip();
+
+        if (draggingCard_ && activeCardUid_.isValid()) {
+            const CardInstance* c = engine->findCardInHand(activeCardUid_);
+            if (c && engine->effectiveCardTarget(*c) == TargetType::SingleEnemy) {
+                if (auto* cn = handView_->findCardNode(activeCardUid_)) {
+                    const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
+                    arrow_->show(cardOrigin, pos, hoveredMonsterUid_.isValid());
+                }
+            } else {
+                arrow_->hide();
+                handView_->setDraggedCard(activeCardUid_, pos);
+            }
+        } else if (activeCardUid_.isValid()) {
+            const CardInstance* c = engine->findCardInHand(activeCardUid_);
+            if (c && engine->effectiveCardTarget(*c) == TargetType::SingleEnemy) {
+                if (auto* cn = handView_->findCardNode(activeCardUid_)) {
+                    const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
+                    arrow_->show(cardOrigin, pos, hoveredMonsterUid_.isValid());
+                }
+            }
+        } else if (pendingPotionSlot_ >= 0) {
+            arrow_->show(hudBar_->potionSlotWorldPos(pendingPotionSlot_), pos, hoveredMonsterUid_.isValid());
+        } else {
+            auto* cardNode = handView_->hitTestCard(pos);
+            handView_->setHoveredCard(cardNode ? cardNode->cardUid() : CardInstanceId::invalid());
+        }
+    };
+
+    mouse->onMouseDown = [this](EventMouse* e) {
+        if (hasBlockingOverlay()) return;
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || engine->isCombatOver()) return;
+        const Vec2 pos = e->getLocationInView();
+
+        if (e->getMouseButton() == EventMouse::MouseButton::BUTTON_RIGHT) {
+            cancelSelection();
+            return;
+        }
+        if (e->getMouseButton() != EventMouse::MouseButton::BUTTON_LEFT) return;
+
+        // 1. Completing a potion throw on a target monster
+        if (pendingPotionSlot_ >= 0) {
+            if (auto* mn = hitTestMonster(pos)) {
+                engine->usePotion(pendingPotionSlot_, mn->monsterUid());
+            }
+            cancelSelection();
+            return;
+        }
+
+        // 2. Completing a click-selected single-target card on a monster
+        if (activeCardUid_.isValid() && !draggingCard_) {
+            if (auto* mn = hitTestMonster(pos)) {
+                const CardInstanceId uid = activeCardUid_;
+                const MonsterInstanceId target = mn->monsterUid();
+                tryPlayCard(uid, target);
+                cancelSelection();
+                return;
+            }
+        }
+
+        // 3. Clicking a card in hand
+        if (auto* cn = handView_->hitTestCard(pos)) {
+            if (!cn->isPlayable()) {
+                cn->playRejectAnimation();
+                std::string reason = "当前无法打出！";
+                if (engine->phase() != CombatPhase::PlayerInput) {
+                    reason = "当前不是玩家回合！";
+                } else if (engine->hasPendingCardChoice()) {
+                    reason = "请先完成当前卡牌选择！";
+                } else if (const CardInstance* c = engine->findCardInHand(cn->cardUid())) {
+                    const int effCost = engine->effectiveCardCost(*c);
+                    if (!c->isPlayableType()) {
+                        reason = "状态/诅咒牌无法打出！";
+                    } else if (engine->isRestrictedByRinging()) {
+                        reason = "耳鸣状态：本回合最多只能打出 1 张牌！";
+                    } else if (c->starCost() > engine->player().stars) {
+                        reason = "星辰不足！（需要 " + std::to_string(c->starCost()) + " 颗）";
+                    } else if (!c->isXCost() && engine->player().energy < effCost) {
+                        reason = "能量不足！（需要 " + std::to_string(effCost) + " 点）";
+                        playEnergyRejectPulse();
+                    }
+                }
+                turnHintLabel_->setString(reason);
+                turnHintLabel_->setColor(theme::kRedText);
+                const Vec2 cardWorld = cn->getParent() ? cn->getParent()->convertToWorldSpace(cn->getPosition()) : pos;
+                spawnRejectHint(cardWorld + Vec2(0.0f, 118.0f), reason);
+                return;
+            }
+            activeCardUid_ = cn->cardUid();
+            draggingCard_ = true;
+            dragStartPos_ = pos;
+            handView_->setSelectedCard(activeCardUid_);
+            cn->playSelectPulse();
+            refreshMonsterTargetHighlights();
+            if (tooltip_) tooltip_->hide();
+            if (hudBar_) hudBar_->hidePotionPopup();
+        } else {
+            cancelSelection();
+        }
+    };
+
+    mouse->onMouseUp = [this](EventMouse* e) {
+        if (hasBlockingOverlay()) return;
+        if (e->getMouseButton() != EventMouse::MouseButton::BUTTON_LEFT) return;
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || !draggingCard_ || !activeCardUid_.isValid()) return;
+
+        const Vec2 pos = e->getLocationInView();
+        const float dragDist = pos.distance(dragStartPos_);
+        draggingCard_ = false;
+        handView_->clearDrag();
+        arrow_->hide();
+
+        const CardInstance* c = engine->findCardInHand(activeCardUid_);
+        if (!c || !c->def()) {
+            cancelSelection();
+            return;
+        }
+
+        if (engine->effectiveCardTarget(*c) == TargetType::SingleEnemy) {
+            if (auto* mn = hitTestMonster(pos)) {
+                const CardInstanceId uid = activeCardUid_;
+                const MonsterInstanceId target = mn->monsterUid();
+                tryPlayCard(uid, target);
+                cancelSelection();
+            } else if (dragDist < 16.0f) {
+                // Click-to-select mode stays active so player can click target next
+                handView_->setSelectedCard(activeCardUid_);
+                refreshMonsterTargetHighlights();
+            } else {
+                cancelSelection();
+            }
+        } else {
+            // Self / AllEnemies: play if dragged above hand area OR simple click
+            if (pos.y > 235.0f || dragDist < 16.0f) {
+                const CardInstanceId uid = activeCardUid_;
+                tryPlayCard(uid, MonsterInstanceId::invalid());
+            }
+            cancelSelection();
+        }
+    };
+
+    mouse->onMouseScroll = [this](EventMouse* e) {
+        if (hasBlockingOverlay() || draggingCard_) return;
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || engine->isCombatOver()) return;
+        const auto& hand = engine->hand();
+        if (hand.empty()) return;
+
+        const float delta = e->getScrollY();
+        if (std::abs(delta) < 0.001f) return;
+        const int step = (delta > 0.0f) ? 1 : -1;
+        const int n = static_cast<int>(hand.size());
+        const CardInstanceId cur = handView_->hoveredCard();
+        int idx = -1;
+        for (int i = 0; i < n; ++i) {
+            if (hand[static_cast<std::size_t>(i)].uid == cur) {
+                idx = i;
+                break;
+            }
+        }
+        int nextIdx = 0;
+        if (idx < 0) {
+            nextIdx = (step > 0) ? 0 : (n - 1);
+        } else {
+            nextIdx = (idx + step + n) % n;
+        }
+        handView_->setHoveredCard(hand[static_cast<std::size_t>(nextIdx)].uid);
+        e->stopPropagation();
+    };
+
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
+
+    syncAllNodes();
+    showTurnBanner("战斗开始 - 第 1 回合", theme::kGoldText);
+    scheduleUpdate();
+    return true;
+}
+
+void CombatScene::subscribeEvents() {
+    auto& bus = SceneNavigator::instance().run().bus();
+
+    subscriptions_.push_back(bus.subscribe<EnergyChangedEvent>([this](const EnergyChangedEvent& ev) {
+        updateEnergyOrbVisual(ev.current, ev.max);
+        if (energyOrbRoot_ && lastEnergy_ >= 0 && ev.current != lastEnergy_) {
+            energyOrbRoot_->stopActionByTag(9301);
+            energyOrbRoot_->setScale(1.0f);
+            ActionInterval* pulse = nullptr;
+            if (ev.current > lastEnergy_) {
+                pulse = Sequence::create(
+                    ScaleTo::create(0.10f, 1.20f),
+                    EaseBackOut::create(ScaleTo::create(0.16f, 1.0f)),
+                    nullptr);
+            } else {
+                pulse = Sequence::create(
+                    ScaleTo::create(0.06f, 0.88f),
+                    EaseBackOut::create(ScaleTo::create(0.12f, 1.0f)),
+                    nullptr);
+            }
+            pulse->setTag(9301);
+            energyOrbRoot_->runAction(pulse);
+        }
+        lastEnergy_ = ev.current;
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+    }));
+
+    subscriptions_.push_back(bus.subscribe<HandChangedEvent>([this](const HandChangedEvent&) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+    }));
+
+    subscriptions_.push_back(bus.subscribe<PilesChangedEvent>([this](const PilesChangedEvent& ev) {
+        drawCountLabel_->setString(std::to_string(ev.drawCount));
+        discardCountLabel_->setString(std::to_string(ev.discardCount));
+        exhaustCountLabel_->setString(std::to_string(ev.exhaustCount));
+    }));
+
+    subscriptions_.push_back(bus.subscribe<TurnChangedEvent>([this](const TurnChangedEvent& ev) {
+        if (ev.isPlayerTurn) {
+            showTurnBanner("玩家回合 (" + std::to_string(ev.turnNumber) + ")", theme::kBlueText);
+            endTurnBtn_->setEnabled(true);
+            endTurnBtn_->setOpacity(255);
+        } else {
+            showTurnBanner("敌人回合", theme::kRedText);
+            endTurnBtn_->setEnabled(false);
+            endTurnBtn_->setOpacity(130);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardPlayedEvent>([this](const CardPlayedEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        const CharacterClass cls = engine ? engine->player().characterClass : CharacterClass::Ironclad;
+        if (ev.cardType == CardType::Attack) {
+            heroNode_->playAttackAction(true, ev.isAoe, 1);
+            if (ev.isAoe && vfxLayer_) {
+                SpriteAnimLibrary::instance().spawnVfxOnce(
+                    heroSlashVfxKey(cls), vfxLayer_, Vec2(885.0f, 355.0f), 22, 1.35f, false);
+            }
+        } else {
+            heroNode_->playCastAction(ev.cardType == CardType::Power, false);
+        }
+        if (ostyRoot_ && ostyRoot_->isVisible() && engine && engine->player().ostyHp > 0 && ostySprite_) {
+            ostySprite_->stopActionByTag(9150);
+            auto* pulse = Sequence::create(
+                MoveTo::create(0.07f, Vec2(28.0f, 24.0f)),
+                EaseBackOut::create(MoveTo::create(0.14f, Vec2(0.0f, 16.0f))),
+                nullptr);
+            pulse->setTag(9150);
+            ostySprite_->runAction(pulse);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<MonsterAttackAnimEvent>([this](const MonsterAttackAnimEvent& ev) {
+        if (auto* mn = findMonsterNode(ev.monsterUid)) {
+            if (ev.hitCount > 0) {
+                const bool heavy = (ev.hitCount >= 2) || (ev.intentType == IntentType::AttackDebuff) ||
+                                   (ev.intentType == IntentType::AttackBuff);
+                mn->playAttackAction(false, heavy, ev.hitCount);
+            } else {
+                const bool isDebuff = (ev.intentType == IntentType::Debuff) || (ev.intentType == IntentType::StrongDebuff);
+                const bool isBuff = (ev.intentType == IntentType::Buff) || (ev.intentType == IntentType::DefendBuff);
+                mn->playCastAction(isBuff, isDebuff);
+            }
+        }
+    }));
+
+    subscriptions_.push_back(bus.subscribe<DamageDealtEvent>([this](const DamageDealtEvent& ev) {
+        const bool blockBroken = (ev.blocked > 0 && ev.amount > 0);
+        auto* engine = SceneNavigator::instance().run().combat();
+        const std::string heroVfx = engine ? heroSlashVfxKey(engine->player().characterClass) : std::string("vfx_slash_fire");
+        if (ev.targetIsPlayer) {
+            heroNode_->playHitEffect(ev.amount, ev.blocked, blockBroken, "vfx_monster_claw");
+            if (ev.amount >= 8) shakeScreen(7.0f);
+        } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+            mn->playHitEffect(ev.amount, ev.blocked, blockBroken, heroVfx);
+            if (ev.amount >= 10) shakeScreen(5.0f);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<BlockGainedEvent>([this](const BlockGainedEvent& ev) {
+        if (ev.targetIsPlayer) {
+            heroNode_->playBlockGainEffect(ev.amount);
+        } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+            mn->playBlockGainEffect(ev.amount);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<BlockClearedEvent>([this](const BlockClearedEvent& ev) {
+        if (ev.targetIsPlayer) {
+            heroNode_->playBlockBreakEffect(false);
+        } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+            mn->playBlockBreakEffect(false);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<HealedEvent>([this](const HealedEvent& ev) {
+        if (ev.targetIsPlayer) {
+            heroNode_->spawnFloatingText("+" + std::to_string(ev.amount) + " 生命", theme::kGreenText);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<PowerChangedEvent>([this](const PowerChangedEvent& ev) {
+        if (ev.delta > 0 ||
+            ((ev.power == PowerId::Strength || ev.power == PowerId::Dexterity) && ev.delta < 0)) {
+            if (ev.power != PowerId::LoseStrengthEot && ev.power != PowerId::GainStrengthEot) {
+                const bool debuff = isDebuffPower(ev.power) || ev.delta < 0;
+                const std::string lbl = (ev.delta > 0 ? "+" : "") + std::to_string(ev.delta) + " " + powerNameCn(ev.power);
+                if (ev.targetIsPlayer) {
+                    heroNode_->playPowerPulse(debuff, lbl);
+                } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                    mn->playPowerPulse(debuff, lbl);
+                }
+            }
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<StarChangedEvent>([this](const StarChangedEvent&) {
+        updateHeroCompanionVisuals();
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+    }));
+
+    subscriptions_.push_back(bus.subscribe<OstyChangedEvent>([this](const OstyChangedEvent&) {
+        updateHeroCompanionVisuals();
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+    }));
+
+    subscriptions_.push_back(bus.subscribe<MonsterIntentChangedEvent>([this](const MonsterIntentChangedEvent&) {
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<MonsterSpawnedEvent>([this](const MonsterSpawnedEvent&) {
+        rebuildMonsters();
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<MonsterDiedEvent>([this](const MonsterDiedEvent& ev) {
+        if (auto* mn = findMonsterNode(ev.monsterUid)) {
+            mn->playDeathEffect();
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<PotionUsedEvent>([this](const PotionUsedEvent&) {
+        hudBar_->refresh();
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardChoiceRequestedEvent>([this](const CardChoiceRequestedEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || !engine->hasPendingCardChoice()) return;
+        cancelSelection();
+        if (auto* prev = getChildByName("modal_overlay")) {
+            prev->removeFromParent();
+        }
+        auto* ov = DeckViewerOverlay::createCombatChoice(
+            ev.promptTitle,
+            engine->pendingCardChoice().candidates,
+            ev.requiredCount,
+            [this](std::vector<CardInstanceId> picked) {
+                auto* eng = SceneNavigator::instance().run().combat();
+                if (eng) {
+                    eng->resolvePendingCardChoice(picked);
+                }
+                syncAllNodes();
+            });
+        ov->setName("modal_overlay");
+        addChild(ov, 45);
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardChoiceResolvedEvent>([this](const CardChoiceResolvedEvent&) {
+        syncAllNodes();
+    }));
+}
+
+void CombatScene::rebuildMonsters() {
+    for (auto* mn : monsterNodes_) {
+        mn->removeFromParent();
+    }
+    monsterNodes_.clear();
+
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine) return;
+
+    std::vector<const Monster*> living;
+    for (const auto& m : engine->monsters()) {
+        if (m.isAlive()) living.push_back(&m);
+    }
+    const int n = static_cast<int>(living.size());
+    const float baseCenterX = (n == 1) ? 920.0f : 890.0f;
+    const float spacing = (n >= 3) ? 195.0f : 235.0f;
+    const float startX = baseCenterX - (n - 1) * 0.5f * spacing;
+
+    for (int i = 0; i < n; ++i) {
+        auto* mn = CombatantNode::createMonster(*living[static_cast<std::size_t>(i)]);
+        mn->setPosition(Vec2(startX + i * spacing, 260.0f));
+        arenaLayer_->addChild(mn, 5);
+        monsterNodes_.push_back(mn);
+    }
+    refreshMonsterTargetHighlights();
+}
+
+void CombatScene::syncAllNodes() {
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine) return;
+
+    heroNode_->syncHero(engine->player());
+    for (auto* mn : monsterNodes_) {
+        if (const Monster* m = engine->findMonster(mn->monsterUid())) {
+            mn->syncMonster(*m, engine->player());
+        }
+    }
+    hudBar_->refresh();
+    updateEnergyOrbVisual(engine->player().energy, engine->player().maxEnergy);
+    updateHeroCompanionVisuals();
+    lastEnergy_ = engine->player().energy;
+    drawCountLabel_->setString(std::to_string(engine->drawPile().size()));
+    discardCountLabel_->setString(std::to_string(engine->discardPile().size()));
+    exhaustCountLabel_->setString(std::to_string(engine->exhaustPile().size()));
+    handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+    refreshMonsterTargetHighlights();
+    refreshHoverTooltip();
+}
+
+bool CombatScene::hasBlockingOverlay() const {
+    return getChildByName("modal_overlay") != nullptr || getChildByName("pause_overlay") != nullptr;
+}
+
+bool CombatScene::isSingleEnemyTargetingActive() const {
+    if (hasBlockingOverlay()) return false;
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine || engine->isCombatOver()) return false;
+    if (pendingPotionSlot_ >= 0) return true;
+    if (activeCardUid_.isValid()) {
+        if (const CardInstance* c = engine->findCardInHand(activeCardUid_)) {
+            return engine->effectiveCardTarget(*c) == TargetType::SingleEnemy;
+        }
+    }
+    return false;
+}
+
+void CombatScene::refreshMonsterTargetHighlights() {
+    const bool show = isSingleEnemyTargetingActive() && hoveredMonsterUid_.isValid();
+    for (auto* mn : monsterNodes_) {
+        mn->setTargetedHighlight(show && mn->monsterUid() == hoveredMonsterUid_);
+    }
+}
+
+void CombatScene::updateEnergyOrbVisual(int current, int max) {
+    if (energyLabel_) {
+        energyLabel_->setString(std::to_string(current) + "/" + std::to_string(max));
+        energyLabel_->setColor(current == 0 ? theme::kRedText : Color3B::WHITE);
+    }
+    const bool depleted = (current <= 0);
+    if (energyGlow_) {
+        energyGlow_->setVisible(!depleted);
+    }
+    const Color3B tint = depleted ? Color3B(118, 108, 118) : Color3B::WHITE;
+    if (energyBg_) energyBg_->setColor(tint);
+    if (energySwirl_) energySwirl_->setOpacity(depleted ? 95 : 255);
+    if (energySwirl2_) energySwirl2_->setOpacity(depleted ? 60 : 145);
+    if (energyRing_) energyRing_->setColor(depleted ? Color3B(175, 165, 175) : Color3B::WHITE);
+}
+
+void CombatScene::updateHeroCompanionVisuals() {
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine) return;
+    const auto& pl = engine->player();
+
+    if (starHudRoot_ && starLabel_) {
+        const bool showStars = (pl.characterClass == CharacterClass::Regent) || (pl.stars > 0);
+        starHudRoot_->setVisible(showStars);
+        if (showStars) {
+            starLabel_->setString(std::to_string(pl.stars));
+        }
+    }
+    if (ostyRoot_ && ostyHpBar_ && ostyHpLabel_ && ostySprite_) {
+        const bool showOsty = (pl.ostyHp > 0 && pl.ostyMaxHp > 0);
+        ostyRoot_->setVisible(showOsty);
+        if (showOsty) {
+            const float pct = std::clamp(100.0f * static_cast<float>(pl.ostyHp) / static_cast<float>(pl.ostyMaxHp), 0.0f, 100.0f);
+            ostyHpBar_->setPercentage(pct);
+            ostyHpLabel_->setString(std::to_string(pl.ostyHp) + "/" + std::to_string(pl.ostyMaxHp));
+            ostySprite_->setOpacity(255);
+        }
+    }
+}
+
+void CombatScene::refreshHoverTooltip() {
+    if (!tooltip_) return;
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine || engine->isCombatOver() || draggingCard_ || hasBlockingOverlay() ||
+        !SceneNavigator::instance().settings().showHoverTooltip) {
+        tooltip_->hide();
+        return;
+    }
+    if (hoveredMonsterUid_.isValid()) {
+        if (const Monster* m = engine->findMonster(hoveredMonsterUid_)) {
+            if (auto* mn = findMonsterNode(hoveredMonsterUid_)) {
+                if (m->isAlive() && mn->isVisible()) {
+                    tooltip_->showForMonster(*m, engine->player(), mn->getPosition());
+                    return;
+                }
+            }
+        }
+    }
+    if (hoveredHero_ && heroNode_) {
+        tooltip_->showForHero(engine->player(), heroNode_->getPosition());
+        return;
+    }
+    tooltip_->hide();
+}
+
+void CombatScene::update(float dt) {
+    if (getChildByName("pause_overlay")) {
+        return;
+    }
+    auto& run = SceneNavigator::instance().run();
+    auto* engine = run.combat();
+    if (!engine) return;
+
+    const float speedScale = SceneNavigator::instance().settings().fastMode ? 2.0f : 1.0f;
+    handView_->updateLayout(dt);
+    const bool busy = engine->stepVisual(dt * speedScale);
+    if (wasResolvingActions_ && !busy) {
+        syncAllNodes();
+    }
+    wasResolvingActions_ = busy;
+
+    if (engine->isCombatOver() && !combatEndHandled_) {
+        combatEndHandled_ = true;
+        cancelSelection();
+        const bool victory = engine->isVictory();
+        run.finishCombat(victory);
+
+        if (!victory || run.phase() == RunPhase::Victory) {
+            runAction(Sequence::create(
+                DelayTime::create(0.75f),
+                CallFunc::create([victory]() {
+                    SceneNavigator::instance().gotoGameOver(victory);
+                }),
+                nullptr));
+        } else {
+            SceneNavigator::instance().saveRun();
+            runAction(Sequence::create(
+                DelayTime::create(0.55f),
+                CallFunc::create([this, &run]() {
+                    hudBar_->refresh();
+                    auto* ov = RewardOverlay::create(
+                        run,
+                        [&run]() {
+                            run.completeNonCombatRoomAndOpenMap();
+                            SceneNavigator::instance().gotoMap();
+                        },
+                        [this]() {
+                            hudBar_->refresh();
+                            SceneNavigator::instance().saveRun();
+                        });
+                    ov->setName("modal_overlay");
+                    addChild(ov, 50);
+                }),
+                nullptr));
+        }
+    }
+}
+
+void CombatScene::onPotionSlotClicked(int slot) {
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice()) return;
+    if (slot < 0 || slot >= static_cast<int>(engine->player().potions.size())) return;
+
+    const std::string pid = engine->player().potions[static_cast<std::size_t>(slot)].defId;
+    const auto* def = ContentDatabase::instance().findPotion(pid);
+    if (!def) return;
+
+    if (def->target == TargetType::None) {
+        turnHintLabel_->setString(def->name + " 为被动药水（致命伤害时自动触发）");
+        return;
+    }
+    if (def->target == TargetType::Self) {
+        engine->usePotion(slot, MonsterInstanceId::invalid());
+        cancelSelection();
+        return;
+    }
+    // SingleEnemy potion: enter targeting mode
+    cancelSelection();
+    pendingPotionSlot_ = slot;
+    refreshMonsterTargetHighlights();
+    turnHintLabel_->setString("请选择要使用【" + def->name + "】的目标敌人（右键取消）");
+}
+
+void CombatScene::cancelSelection() {
+    if (hudBar_) hudBar_->hidePotionPopup();
+    activeCardUid_ = CardInstanceId::invalid();
+    draggingCard_ = false;
+    pendingPotionSlot_ = -1;
+    handView_->clearDrag();
+    handView_->setSelectedCard(CardInstanceId::invalid());
+    arrow_->hide();
+    turnHintLabel_->setString("");
+    refreshMonsterTargetHighlights();
+    refreshHoverTooltip();
+}
+
+void CombatScene::showTurnBanner(const std::string& text, const Color3B& color) {
+    auto* banner = Node::create();
+    banner->setPosition(Vec2(640.0f, 520.0f));
+    banner->setCascadeOpacityEnabled(true);
+    banner->setOpacity(0);
+
+    auto* strip = DrawNode::create();
+    strip->drawSolidRect(Vec2(-240.0f, -28.0f), Vec2(240.0f, 28.0f), Color4F(0.05f, 0.06f, 0.10f, 0.84f));
+    strip->drawLine(Vec2(-260.0f, 28.0f), Vec2(260.0f, 28.0f), Color4F(0.85f, 0.72f, 0.36f, 0.85f));
+    strip->drawLine(Vec2(-260.0f, -28.0f), Vec2(260.0f, -28.0f), Color4F(0.85f, 0.72f, 0.36f, 0.85f));
+    banner->addChild(strip, 0);
+
+    auto* lbl = UiTheme::makeLabel(text, 32.0f, color);
+    banner->addChild(lbl, 1);
+
+    banner->setScaleX(0.65f);
+    addChild(banner, 30);
+    banner->runAction(Sequence::create(
+        Spawn::create(FadeIn::create(0.14f), EaseBackOut::create(ScaleTo::create(0.18f, 1.0f)), nullptr),
+        DelayTime::create(0.48f),
+        FadeOut::create(0.32f),
+        RemoveSelf::create(),
+        nullptr));
+}
+
+void CombatScene::playEnergyRejectPulse() {
+    if (!energyOrbRoot_) return;
+    const Vec2 home(96.0f, 212.0f);
+    energyOrbRoot_->stopActionByTag(9301);
+    energyOrbRoot_->setPosition(home);
+    energyOrbRoot_->setScale(1.0f);
+    auto* act = Sequence::create(
+        ScaleTo::create(0.05f, 1.22f),
+        MoveTo::create(0.03f, home + Vec2(-6.0f, 0.0f)),
+        MoveTo::create(0.03f, home + Vec2(6.0f, 0.0f)),
+        MoveTo::create(0.03f, home),
+        ScaleTo::create(0.12f, 1.0f),
+        nullptr);
+    act->setTag(9301);
+    energyOrbRoot_->runAction(act);
+    if (energyLabel_) {
+        energyLabel_->stopAllActions();
+        energyLabel_->setScale(1.0f);
+        energyLabel_->runAction(Sequence::create(
+            ScaleTo::create(0.06f, 1.32f),
+            EaseBackOut::create(ScaleTo::create(0.14f, 1.0f)),
+            nullptr));
+    }
+}
+
+void CombatScene::spawnRejectHint(const Vec2& worldPos, const std::string& reason) {
+    if (!vfxLayer_) return;
+    const Vec2 clamped(std::clamp(worldPos.x, 120.0f, 1160.0f), std::clamp(worldPos.y, 180.0f, 520.0f));
+    auto* pill = Node::create();
+    pill->setPosition(clamped);
+    pill->setCascadeOpacityEnabled(true);
+
+    auto* lbl = UiTheme::makeLabel(reason, 18.0f, Color3B(255, 92, 92));
+    const float w = std::max(140.0f, lbl->getContentSize().width + 26.0f);
+    auto* bg = DrawNode::create();
+    bg->drawSolidRect(Vec2(-w * 0.5f, -16.0f), Vec2(w * 0.5f, 16.0f), Color4F(0.14f, 0.03f, 0.05f, 0.90f));
+    bg->drawRect(Vec2(-w * 0.5f, -16.0f), Vec2(w * 0.5f, 16.0f), Color4F(0.95f, 0.28f, 0.28f, 0.92f));
+    pill->addChild(bg, 0);
+    pill->addChild(lbl, 1);
+
+    vfxLayer_->addChild(pill, 25);
+    pill->runAction(Sequence::create(
+        Spawn::create(MoveBy::create(0.85f, Vec2(0.0f, 36.0f)),
+                      Sequence::create(DelayTime::create(0.45f), FadeOut::create(0.40f), nullptr),
+                      nullptr),
+        RemoveSelf::create(),
+        nullptr));
+}
+
+void CombatScene::animateCardCast(CardInstanceId uid, MonsterInstanceId target) {
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine || !vfxLayer_ || !handView_) return;
+    if (!engine->canPlayCard(uid, target)) return;
+
+    const CardInstance* c = engine->findCardInHand(uid);
+    if (!c) return;
+    const auto* def = c->def();
+    const bool isExhaust = c->isExhaust();
+    const bool isPower = def && (def->type == CardType::Power);
+
+    Vec2 destPos(640.0f, 410.0f);
+    if (target.isValid()) {
+        if (auto* mn = findMonsterNode(target)) {
+            destPos = mn->getPosition() + Vec2(0.0f, 105.0f);
+        }
+    }
+    handView_->animateAndDetachPlayedCard(uid, destPos, isExhaust, isPower, vfxLayer_);
+}
+
+bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target) {
+    auto* engine = SceneNavigator::instance().run().combat();
+    if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice()) return false;
+
+    if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
+        engine->flushActions();
+        syncAllNodes();
+        if (engine->isCombatOver() || engine->hasPendingCardChoice()) {
+            return false;
+        }
+    }
+
+    if (!engine->canPlayCard(uid, target)) {
+        return false;
+    }
+    animateCardCast(uid, target);
+    return engine->playCard(uid, target);
+}
+
+void CombatScene::shakeScreen(float intensity) {
+    if (!SceneNavigator::instance().settings().screenShake) return;
+    arenaLayer_->stopAllActions();
+    arenaLayer_->setPosition(Vec2::ZERO);
+    arenaLayer_->runAction(Sequence::create(
+        MoveTo::create(0.03f, Vec2(intensity, -intensity * 0.5f)),
+        MoveTo::create(0.03f, Vec2(-intensity, intensity * 0.5f)),
+        MoveTo::create(0.03f, Vec2(intensity * 0.5f, 0.0f)),
+        MoveTo::create(0.03f, Vec2::ZERO),
+        nullptr));
+}
+
+CombatantNode* CombatScene::findMonsterNode(MonsterInstanceId uid) const {
+    for (auto* mn : monsterNodes_) {
+        if (mn->monsterUid() == uid) return mn;
+    }
+    return nullptr;
+}
+
+CombatantNode* CombatScene::hitTestMonster(const Vec2& worldPos) const {
+    for (auto* mn : monsterNodes_) {
+        if (mn->hitTestWorld(worldPos)) return mn;
+    }
+    return nullptr;
+}
+
+} // namespace spire
