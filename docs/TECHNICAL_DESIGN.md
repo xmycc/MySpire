@@ -345,7 +345,7 @@ $cmake = "F:\VSRoot\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake
 - **信息查看**：点击右下/左下堆叠图标可实时查看抽牌堆/弃牌堆/消耗堆；点击顶栏药水在战斗中可使用，点击遗物图标查看遗物说明；点击右上角「牌组」随时浏览完整牌组；战斗中将鼠标悬停于己方角色或任意怪物上方，即可弹出悬浮详情窗查看能力状态、敌人即将释放的招式机制与减益详情。
 
 ### 6.3 自动化测试与运行验证记录
-- **无头核心测试 (`spire_tests.exe`)**：**17 大测试套件全部通过**（输出 `ALL 17 TEST SUITES PASSED!`，退出码 `0`）：
+- **无头核心测试 (`spire_tests.exe`)**：**18 大测试套件全部通过**（输出 `ALL 18 TEST SUITES PASSED!`，退出码 `0`）：
   1. `testGenericFoundation`：覆盖全部泛型模块（`StrongId`、`TypedEventBus`、`GenericRegistry`、`GenericStateMachine`、`ModifierPipeline`、`ActionPipeline`、`ObjectPool`、`ScopedRng`）。
   2. `testContentDatabaseLoaded`：验证全部 5 份 JSON 配置表（当前已扩充至 193 张卡牌、39 种怪物、35 件遗物、10 瓶药水、13 个事件）解析完整。
   3. `testDamageAndBlockMath`：验证力量/敏捷/虚弱/易伤/脆弱/纸蛙/鸟居及向下取整精度。
@@ -363,6 +363,7 @@ $cmake = "F:\VSRoot\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake
   15. `testSts2RelicsAndEvents`：验证「铜制鳞片」荆棘反伤、「百年积木」首掉血抽 3、「跳动残骸」单回合掉血上限 20、「孙子兵法」未出攻击加能量、「巨型蘑菇」+20 上限且首回合少抽 2 张、「紫晶茄果」战利品加金币、与 6 个 STS2 新增随机事件的选择效果与遗物授予。
   16. `testBalancedDeckColorlessAndNoRepeatEncounters`：验证均衡卡池计数（`Ironclad=48`、`Silent=44`、`Necrobinder=38`、`Regent=38`、`Colorless=16`、共 `189` 张与 `39` 种怪物）、商店 5/6 槽位无色卡及 `neow_colorless` 事件奖励、四职业新卡（含 `Haunt`/`LichForm`/`SadisticNature`/`EclipseBlade`/`Apotheosis`）战斗结算、12 种新怪物 AI 意图合法性、以及同层互异 `encounterId` + 整幕去重队列与 `SaveManager` JSON 往返一致性。
   17. `testSeedXCostOstyPotionAndMultiplayerInterfaces`：验证 `SeedCodec::parseSeedString` 数字与大小写无关字符串种子解析；5 张 X 费卡牌（`whirlwind`/`skewer`/`dirge`/`eradicate`/`malaise`）在 0 能量与 `cost: -1` 下仍合法可打；`blood_potion` 战外使用与战斗限定/被动药水拦截；单人卡池隔离 `multiplayerOnly` 联机牌；3 人联机战斗怪物血量 `3.5×` 缩放、`BeaconOfHope`/`Tank`/`Flanking`/`gang_up`/`legion_of_bone`、队友抛掷药水、`TurnSyncBarrier` 全员结束回合门槛、倒地不判负与战后 `20%` 复活、篝火 `applyRestMend`、地图投票 `MapVoteSession`、宝箱猜拳 `TreasureRpsDraft`、`LocalLoopbackTransport` / `GameCommand` JSON 往返 / `CommandDispatcher` / 联机 `SaveManager` 存档序列化。
+  18. `testCardAnimationEventsAndEventCardChanges`：验证开局/续抽 `CardDrawnEvent`（`batchIndex`/`batchTotal`/`sourceZone`/`afterShuffle`）与空抽牌堆触发重洗 `DeckShuffledEvent`；验证回合末弃牌与虚无消耗 `CardDiscardedEvent`、玩家自主选牌弃牌/消耗（`survivor`）与 `headbutt` 弃牌回抽顶/临时塞牌 `CardAddedToPileEvent`；验证 `armaments+` 与 `apotheosis` 触发分区域 `CardUpgradedInCombatEvent`；以及 `shining_light` 事件 `EventExecutionResult::cardChanges` 与 `RunState::findMasterDeckCard` 升级/蜕变前后快照一致性。
 - **Win32 游戏主程序构建与启动冒烟测试**：`SlayTheSpireCpp.exe` 编译链接通过，源码 `Resources` 与 Release 目录均含 **465 张 PNG**（全量 PIL 载入校验 `CORRUPT_PNGS=0`、`MISSING_REFS=0`，含 193 张卡牌、39 种怪物、35 件遗物、13 个事件）以及全套 JSON 配置表、字体与 Win32 运行库同步到位；启动进程 3 秒存活检测通过（`SMOKE ALIVE=True`）。
 
 ### 6.4 统一美术风格重制管线（Nano Banana 3 多参考生图与后处理）
@@ -425,3 +426,13 @@ $cmake = "F:\VSRoot\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake
    - **联机传输与命令协议**：定义 `SessionMode`、`CoopMemberSlot`（上限 `kMaxCoopPlayers = 4`）、`GameCommand`（JSON 编解码）、`IMultiplayerTransport` 接口与单机回环实现 `LocalLoopbackTransport`、`CommandDispatcher::apply` 及全状态哈希 `CommandDispatcher::computeRunStateHash`；
    - **全队战斗与同步机制**：`CombatEngine` 引入多 `PlayerCombatSlot` 与 `PlayerId` 全链路路由（保留单人默认兼容），实现人数缩放（`CoopScaling`：2/3/4 人对应敌人血量 `2.5× / 3.5× / 4.5×`）、`TurnSyncBarrier` 协同结束回合、队友倒地不判负直至全灭与战后 20% HP 复活（`CoopScaling::reviveHpAfterCombat`）、以及跨队友药水投掷（`supportsAllyThrow`）；
    - **协同卡牌体系与局外协调**：新增 `TargetType::SingleAlly` / `TargetType::AllAllies` 与 4 张 `multiplayerOnly` 联机牌（`gang_up`、`beacon_of_hope`、`coop_tank`、`coop_flanking`；`legion_of_bone` 改为强化全存活己方奥斯蒂），单人卡池默认过滤联机独占条目；[RunState.cpp](file:///e:/testspire2/Classes/core/model/RunState.cpp) 与 [SaveManager.cpp](file:///e:/testspire2/Classes/core/model/SaveManager.cpp) 扩展篝火「治疗队友」（`applyRestMend`）、`MapVoteSession` 路径投票、`TreasureRpsDraft` 宝箱猜拳决胜及多成员存档往返兼容。
+
+### 6.9 事件驱动卡牌升级/蜕变与战斗抽弃洗动画系统
+1. **核心领域事件扩展 ([GameEvents.h](file:///e:/testspire2/Classes/core/model/GameEvents.h), [CombatEngine.cpp](file:///e:/testspire2/Classes/core/model/CombatEngine.cpp))**：
+   - 新增 `CardZone` 枚举及 5 个事件结构：`CardDrawnEvent`、`CardDiscardedEvent`、`CardAddedToPileEvent`、`DeckShuffledEvent` 与 `CardUpgradedInCombatEvent`，在状态变更前后按既定顺序向 `TypedEventBus` 发布（离手类事件在 `HandChangedEvent` 之前发布以便视图层保留实卡 `CardNode` 接力飞往目标牌堆；升级类事件在 `HandChangedEvent` 之后发布以在刷新后触发金光翻转）。
+   - 局外变更扩展 [RunState::findMasterDeckCard](file:///e:/testspire2/Classes/core/model/RunState.cpp) 与 [EventExecutionResult::cardChanges](file:///e:/testspire2/Classes/core/model/EventModel.h)，为随机升级、选牌升级与蜕变事件提供精确的前后卡面快照。
+2. **复用视觉特效库 ([CardAnimEffects.h](file:///e:/testspire2/Classes/ui/CardAnimEffects.h), [CardAnimEffects.cpp](file:///e:/testspire2/Classes/ui/CardAnimEffects.cpp))**：
+   - **升级/蜕变特写弹窗**：`playCardUpgradeShowcase`（横向翻面切换、金光震荡环、钻石粒子飞溅后弧线飞入右上角牌组 HUD）与 `playCardTransformShowcase`（旋转魔阵吸入旧卡并喷涌绽放新卡），均支持多卡并行错峰展示、快速模式倍速与左键点击跳过。
+   - **洗牌与跨区飞牌**：`playDeckShuffleEffect` 生成 3～10 张卡背微型牌按多重抛物线从弃牌堆旋飞至抽牌堆；`playCardFlyBetweenZones` 与 `playPilePulse` 驱动临时塞牌、弃牌回顶与牌堆接牌呼吸光环反馈。
+3. **手牌扇区追踪与全场景集成 ([CardNode.cpp](file:///e:/testspire2/Classes/ui/CardNode.cpp), [HandView.cpp](file:///e:/testspire2/Classes/ui/HandView.cpp), [CombatScene.cpp](file:///e:/testspire2/Classes/scenes/CombatScene.cpp), [RestScene.cpp](file:///e:/testspire2/Classes/scenes/RestScene.cpp), [EventScene.cpp](file:///e:/testspire2/Classes/scenes/EventScene.cpp), [NeowScene.cpp](file:///e:/testspire2/Classes/scenes/NeowScene.cpp))**：
+   - [HandView::updateLayout](file:///e:/testspire2/Classes/ui/HandView.cpp) 内置实时二阶贝塞尔入场轨迹插值，新抽卡牌在队列顺次延迟后自左下角抽牌堆（或重洗完毕后衔接）平滑划弧落入动态变化的扇形手牌实时目标位置，悬停或拖拽可无缝即时接管；[CardNode::playUpgradeEffect](file:///e:/testspire2/Classes/ui/CardNode.cpp) 仅作用于 `visualRoot_`，避免与扇区布局动作冲突。

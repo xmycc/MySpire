@@ -30,6 +30,7 @@ public:
     void setPlayableGlow(bool playable);
     void playSelectPulse();
     void playRejectAnimation();
+    void playUpgradeEffect(float delay = 0.0f);
 
     CardInstanceId cardUid() const noexcept { return cardUid_; }
     const std::string& defId() const noexcept { return defId_; }

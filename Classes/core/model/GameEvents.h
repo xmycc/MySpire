@@ -5,6 +5,58 @@
 
 namespace spire {
 
+enum class CardZone {
+    DrawPile = 0,
+    Hand,
+    DiscardPile,
+    ExhaustPile,
+    Generated
+};
+
+struct CardDrawnEvent {
+    CardInstanceId cardUid;
+    std::string cardId;
+    bool upgraded = false;
+    int batchIndex = 0;
+    int batchTotal = 1;
+    CardZone sourceZone = CardZone::DrawPile;
+    bool afterShuffle = false;
+    PlayerId playerId = PlayerId(1);
+};
+
+struct CardDiscardedEvent {
+    CardInstanceId cardUid;
+    std::string cardId;
+    bool upgraded = false;
+    int batchIndex = 0;
+    int batchTotal = 1;
+    CardZone targetZone = CardZone::DiscardPile;
+    PlayerId playerId = PlayerId(1);
+};
+
+struct CardAddedToPileEvent {
+    CardInstanceId cardUid;
+    std::string cardId;
+    bool upgraded = false;
+    CardZone sourceZone = CardZone::Generated;
+    CardZone targetZone = CardZone::DiscardPile;
+    PlayerId playerId = PlayerId(1);
+};
+
+struct DeckShuffledEvent {
+    int cardCount = 0;
+    PlayerId playerId = PlayerId(1);
+};
+
+struct CardUpgradedInCombatEvent {
+    CardInstanceId cardUid;
+    std::string cardId;
+    CardZone zone = CardZone::Hand;
+    int batchIndex = 0;
+    int batchTotal = 1;
+    PlayerId playerId = PlayerId(1);
+};
+
 struct CombatStartedEvent {
     bool isElite = false;
     bool isBoss = false;

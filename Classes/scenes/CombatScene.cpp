@@ -1,6 +1,7 @@
 #include "scenes/CombatScene.h"
 #include "core/model/ContentDatabase.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/CardAnimEffects.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/RewardOverlay.h"
 #include "ui/SpriteAnimator.h"
@@ -190,11 +191,12 @@ bool CombatScene::init() {
     addChild(turnHintLabel_, 16);
 
     // Draw / Discard / Exhaust pile buttons
-    auto makePileBtn = [&](const std::string& tex, const Vec2& pos, const std::string& title, auto getter) {
+    auto makePileBtn = [&](const std::string& tex, const Vec2& pos, const std::string& title, auto getter, ui::Button*& outBtn) {
         auto* btn = ui::Button::create(tex, tex);
         btn->setPosition(pos);
         btn->setScale(0.95f);
         addChild(btn, 15);
+        outBtn = btn;
         auto* cnt = UiTheme::makeLabel("0", 18.0f, theme::kCreamText);
         cnt->setPosition(pos + Vec2(16.0f, -18.0f));
         addChild(cnt, 16);
@@ -211,13 +213,15 @@ bool CombatScene::init() {
     };
 
     drawCountLabel_ = makePileBtn("images/ui/pile_draw.png", Vec2(64.0f, 72.0f), "抽牌堆",
-                                  [](const CombatEngine& e) { return e.drawPile(); });
+                                  [](const CombatEngine& e) { return e.drawPile(); }, drawPileBtn_);
     discardCountLabel_ = makePileBtn("images/ui/pile_discard.png", Vec2(1216.0f, 72.0f), "弃牌堆",
-                                     [](const CombatEngine& e) { return e.discardPile(); });
+                                     [](const CombatEngine& e) { return e.discardPile(); }, discardPileBtn_);
     exhaustCountLabel_ = makePileBtn("images/ui/pile_exhaust.png", Vec2(1216.0f, 142.0f), "消耗堆",
-                                     [](const CombatEngine& e) { return e.exhaustPile(); });
+                                     [](const CombatEngine& e) { return e.exhaustPile(); }, exhaustPileBtn_);
 
     handView_ = HandView::create();
+    handView_->setPileWorldPositions(Vec2(64.0f, 72.0f), Vec2(1216.0f, 72.0f), Vec2(1216.0f, 142.0f));
+    handView_->setFastMode(SceneNavigator::instance().settings().fastMode);
     addChild(handView_, 18);
 
     arrow_ = TargetingArrow::create();
@@ -225,6 +229,15 @@ bool CombatScene::init() {
 
     vfxLayer_ = Node::create();
     addChild(vfxLayer_, 24);
+
+    handView_->setOnCardDepartedZone([this](CardZone src) {
+        if (!vfxLayer_) return;
+        if (src == CardZone::DrawPile) {
+            CardAnimEffects::playPilePulse(drawPileBtn_, vfxLayer_, Vec2(64.0f, 72.0f), Color4F(0.45f, 0.85f, 1.0f, 0.72f));
+        } else if (src == CardZone::DiscardPile) {
+            CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f), Color4F(0.95f, 0.75f, 0.32f, 0.75f));
+        }
+    });
 
     tooltip_ = CombatTooltip::create();
     addChild(tooltip_, 35);
@@ -463,6 +476,106 @@ void CombatScene::subscribeEvents() {
         lastEnergy_ = ev.current;
         auto* engine = SceneNavigator::instance().run().combat();
         if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+    }));
+
+    subscriptions_.push_back(bus.subscribe<DeckShuffledEvent>([this](const DeckShuffledEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || ev.playerId != engine->player().uid || !vfxLayer_) return;
+        const bool fast = SceneNavigator::instance().settings().fastMode;
+        CardAnimEffects::playDeckShuffleEffect(
+            vfxLayer_,
+            Vec2(1216.0f, 72.0f),
+            Vec2(64.0f, 72.0f),
+            ev.cardCount,
+            fast,
+            [this]() {
+                CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                               Color4F(0.95f, 0.72f, 0.28f, 0.75f));
+            },
+            [this]() {
+                CardAnimEffects::playPilePulse(drawPileBtn_, vfxLayer_, Vec2(64.0f, 72.0f),
+                                               Color4F(0.98f, 0.85f, 0.34f, 0.90f), "洗牌完毕");
+            });
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardDrawnEvent>([this](const CardDrawnEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || ev.playerId != engine->player().uid || !handView_) return;
+        const bool fast = SceneNavigator::instance().settings().fastMode;
+        const float extraDelay = ev.afterShuffle ? (fast ? 0.16f : 0.28f) : 0.0f;
+        handView_->queueIncomingCardAnim(ev.cardUid, ev.sourceZone, ev.batchIndex, ev.batchTotal, extraDelay);
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardDiscardedEvent>([this](const CardDiscardedEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || ev.playerId != engine->player().uid || !handView_ || !vfxLayer_) return;
+        const CardZone tz = ev.targetZone;
+        handView_->animateAndDetachCardToPile(
+            ev.cardUid, tz, ev.batchIndex, ev.batchTotal, vfxLayer_,
+            [this, tz]() {
+                if (tz == CardZone::DiscardPile) {
+                    CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                                   Color4F(0.92f, 0.66f, 0.28f, 0.85f));
+                } else if (tz == CardZone::ExhaustPile) {
+                    CardAnimEffects::playPilePulse(exhaustPileBtn_, vfxLayer_, Vec2(1216.0f, 142.0f),
+                                                   Color4F(0.96f, 0.36f, 0.24f, 0.88f));
+                } else if (tz == CardZone::DrawPile) {
+                    CardAnimEffects::playPilePulse(drawPileBtn_, vfxLayer_, Vec2(64.0f, 72.0f),
+                                                   Color4F(0.45f, 0.85f, 1.0f, 0.85f));
+                }
+            });
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardAddedToPileEvent>([this](const CardAddedToPileEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || ev.playerId != engine->player().uid || !vfxLayer_) return;
+        const bool fast = SceneNavigator::instance().settings().fastMode;
+        CardInstance snap;
+        snap.uid = ev.cardUid;
+        snap.defId = ev.cardId;
+        snap.upgraded = ev.upgraded;
+
+        Vec2 fromPos(430.0f, 340.0f);
+        if (ev.sourceZone == CardZone::DiscardPile) fromPos = Vec2(1216.0f, 72.0f);
+        else if (ev.sourceZone == CardZone::DrawPile) fromPos = Vec2(64.0f, 72.0f);
+
+        Vec2 toPos(1216.0f, 72.0f);
+        ui::Button* dstBtn = discardPileBtn_;
+        Color4F ringCol(0.92f, 0.66f, 0.28f, 0.85f);
+        if (ev.targetZone == CardZone::DrawPile) {
+            toPos = Vec2(64.0f, 72.0f);
+            dstBtn = drawPileBtn_;
+            ringCol = Color4F(0.45f, 0.85f, 1.0f, 0.85f);
+        } else if (ev.targetZone == CardZone::ExhaustPile) {
+            toPos = Vec2(1216.0f, 142.0f);
+            dstBtn = exhaustPileBtn_;
+            ringCol = Color4F(0.96f, 0.36f, 0.24f, 0.88f);
+        }
+
+        CardAnimEffects::playCardFlyBetweenZones(
+            vfxLayer_, snap, fromPos, toPos, ev.sourceZone == CardZone::Generated, fast,
+            [this, dstBtn, toPos, ringCol]() {
+                CardAnimEffects::playPilePulse(dstBtn, vfxLayer_, toPos, ringCol);
+            });
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardUpgradedInCombatEvent>([this](const CardUpgradedInCombatEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || ev.playerId != engine->player().uid) return;
+        const bool fast = SceneNavigator::instance().settings().fastMode;
+        if (ev.zone == CardZone::Hand && handView_) {
+            if (auto* cn = handView_->findCardNode(ev.cardUid)) {
+                cn->playUpgradeEffect(static_cast<float>(ev.batchIndex) * (fast ? 0.035f : 0.06f));
+            }
+        } else if (ev.batchIndex == 0 && vfxLayer_) {
+            if (ev.zone == CardZone::DrawPile) {
+                CardAnimEffects::playPilePulse(drawPileBtn_, vfxLayer_, Vec2(64.0f, 72.0f),
+                                               Color4F(1.0f, 0.88f, 0.32f, 0.92f), "+升级");
+            } else if (ev.zone == CardZone::DiscardPile) {
+                CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                               Color4F(1.0f, 0.88f, 0.32f, 0.92f), "+升级");
+            }
+        }
     }));
 
     subscriptions_.push_back(bus.subscribe<HandChangedEvent>([this](const HandChangedEvent&) {
@@ -789,6 +902,7 @@ void CombatScene::update(float dt) {
     if (!engine) return;
 
     const float speedScale = SceneNavigator::instance().settings().fastMode ? 2.0f : 1.0f;
+    handView_->setFastMode(SceneNavigator::instance().settings().fastMode);
     handView_->updateLayout(dt);
     const bool busy = engine->stepVisual(dt * speedScale);
     if (wasResolvingActions_ && !busy) {
@@ -962,7 +1076,18 @@ void CombatScene::animateCardCast(CardInstanceId uid, MonsterInstanceId target) 
             destPos = mn->getPosition() + Vec2(0.0f, 105.0f);
         }
     }
-    handView_->animateAndDetachPlayedCard(uid, destPos, isExhaust, isPower, vfxLayer_);
+    handView_->animateAndDetachPlayedCard(
+        uid, destPos, isExhaust, isPower, vfxLayer_,
+        [this, isExhaust]() {
+            if (!vfxLayer_) return;
+            if (isExhaust) {
+                CardAnimEffects::playPilePulse(exhaustPileBtn_, vfxLayer_, Vec2(1216.0f, 142.0f),
+                                               Color4F(0.96f, 0.36f, 0.24f, 0.88f));
+            } else {
+                CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                               Color4F(0.92f, 0.66f, 0.28f, 0.85f));
+            }
+        });
 }
 
 bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target) {

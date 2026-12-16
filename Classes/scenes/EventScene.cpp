@@ -1,6 +1,7 @@
 #include "scenes/EventScene.h"
 #include "core/model/EventModel.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/CardAnimEffects.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/TopHudBar.h"
 #include "ui/UiTheme.h"
@@ -100,9 +101,19 @@ bool EventScene::init() {
                 }
                 if (res.needsCardSelectionForUpgrade) {
                     addChild(DeckViewerOverlay::create("选择一张卡牌升级", run.masterDeck(), DeckViewerMode::PickToUpgrade,
-                                                       [&run, showFinished](CardInstanceId uid) {
-                                                           run.upgradeCardInMasterDeck(uid);
-                                                           showFinished("选中的卡牌已完成强化升级！");
+                                                       [this, &run, showFinished](CardInstanceId uid) {
+                                                           const CardInstance* prev = run.findMasterDeckCard(uid);
+                                                           CardInstance beforeCopy = prev ? *prev : CardInstance{};
+                                                           if (run.upgradeCardInMasterDeck(uid)) {
+                                                               const CardInstance* next = run.findMasterDeckCard(uid);
+                                                               CardInstance afterCopy = next ? *next : beforeCopy;
+                                                               showFinished("选中的卡牌已完成强化升级！");
+                                                               if (prev) {
+                                                                   CardAnimEffects::playCardUpgradeShowcase(
+                                                                       this, {{beforeCopy, afterCopy}}, nullptr,
+                                                                       SceneNavigator::instance().settings().fastMode);
+                                                               }
+                                                           }
                                                        }),
                              35);
                 } else if (res.needsCardSelectionForRemove) {
@@ -114,14 +125,33 @@ bool EventScene::init() {
                              35);
                 } else if (res.needsCardSelectionForTransform) {
                     addChild(DeckViewerOverlay::create("选择一张卡牌蜕变", run.masterDeck(), DeckViewerMode::PickToTransform,
-                                                       [&run, showFinished](CardInstanceId uid) {
+                                                       [this, &run, showFinished](CardInstanceId uid) {
+                                                           const CardInstance* prev = run.findMasterDeckCard(uid);
+                                                           CardInstance beforeCopy = prev ? *prev : CardInstance{};
                                                            std::string newName;
-                                                           run.transformCardInMasterDeck(uid, &newName);
-                                                           showFinished("卡牌蜕变为了【" + newName + "】！");
+                                                           if (run.transformCardInMasterDeck(uid, &newName)) {
+                                                               const CardInstance* next = run.findMasterDeckCard(uid);
+                                                               CardInstance afterCopy = next ? *next : beforeCopy;
+                                                               showFinished("卡牌蜕变为了【" + newName + "】！");
+                                                               if (prev) {
+                                                                   CardAnimEffects::playCardTransformShowcase(
+                                                                       this, beforeCopy, afterCopy, nullptr,
+                                                                       SceneNavigator::instance().settings().fastMode);
+                                                               }
+                                                           }
                                                        }),
                              35);
                 } else {
                     showFinished(res.summaryText);
+                    if (!res.cardChanges.empty()) {
+                        std::vector<CardShowcasePair> pairs;
+                        pairs.reserve(res.cardChanges.size());
+                        for (const auto& cc : res.cardChanges) {
+                            pairs.push_back(CardShowcasePair{cc.before, cc.after});
+                        }
+                        CardAnimEffects::playCardUpgradeShowcase(
+                            this, pairs, nullptr, SceneNavigator::instance().settings().fastMode);
+                    }
                 }
             }, avail, 17.5f);
             btn->setPosition(Vec2(845.0f, y));

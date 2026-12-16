@@ -89,7 +89,8 @@ public:
     bool removeCardFromMasterDeck(CardInstanceId uid);
     bool upgradeCardInMasterDeck(CardInstanceId uid);
     bool transformCardInMasterDeck(CardInstanceId uid, std::string* outNewCardName = nullptr);
-    int upgradeRandomCards(int count);
+    int upgradeRandomCards(int count, std::vector<CardInstanceId>* outUpgradedUids = nullptr);
+    const CardInstance* findMasterDeckCard(CardInstanceId uid) const;
 
     void grantRelic(const std::string& relicId);
     std::string pickUnownedRelicId(RelicTier preferredTier);

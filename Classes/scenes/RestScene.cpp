@@ -1,5 +1,6 @@
 #include "scenes/RestScene.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/CardAnimEffects.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/TopHudBar.h"
 #include "ui/UiTheme.h"
@@ -74,8 +75,17 @@ bool RestScene::init() {
             DeckViewerMode::PickToUpgrade,
             [this](CardInstanceId uid) {
                 if (actionTaken_) return;
-                if (SceneNavigator::instance().run().upgradeCardInMasterDeck(uid)) {
+                auto& r = SceneNavigator::instance().run();
+                const CardInstance* beforePtr = r.findMasterDeckCard(uid);
+                CardInstance beforeCopy = beforePtr ? *beforePtr : CardInstance{};
+                if (r.upgradeCardInMasterDeck(uid)) {
+                    const CardInstance* afterPtr = r.findMasterDeckCard(uid);
+                    CardInstance afterCopy = afterPtr ? *afterPtr : beforeCopy;
                     markDoneUi("铁锤落下，卡牌已完成强化升级！");
+                    if (beforePtr) {
+                        CardAnimEffects::playCardUpgradeShowcase(
+                            this, {{beforeCopy, afterCopy}}, nullptr, SceneNavigator::instance().settings().fastMode);
+                    }
                 }
             });
         ov->setName("modal_overlay");

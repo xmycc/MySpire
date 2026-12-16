@@ -572,7 +572,15 @@ bool RunState::transformCardInMasterDeck(CardInstanceId uid, std::string* outNew
     return false;
 }
 
-int RunState::upgradeRandomCards(int count) {
+const CardInstance* RunState::findMasterDeckCard(CardInstanceId uid) const {
+    for (const auto& c : masterDeck_) {
+        if (c.uid == uid) return &c;
+    }
+    return nullptr;
+}
+
+int RunState::upgradeRandomCards(int count, std::vector<CardInstanceId>* outUpgradedUids) {
+    if (outUpgradedUids) outUpgradedUids->clear();
     std::vector<CardInstance*> candidates;
     for (auto& c : masterDeck_) {
         if (c.canUpgrade()) candidates.push_back(&c);
@@ -580,7 +588,9 @@ int RunState::upgradeRandomCards(int count) {
     rng_.stream(RngChannel::Card).shuffle(candidates);
     int done = 0;
     for (int i = 0; i < count && i < static_cast<int>(candidates.size()); ++i) {
-        candidates[static_cast<std::size_t>(i)]->upgrade();
+        CardInstance* picked = candidates[static_cast<std::size_t>(i)];
+        picked->upgrade();
+        if (outUpgradedUids) outUpgradedUids->push_back(picked->uid);
         ++done;
     }
     return done;

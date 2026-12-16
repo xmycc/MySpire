@@ -53,13 +53,13 @@
 
 ---
 
-## 五、下次迭代待办（卡牌视觉动效升级）[待实施]
+## 五、卡牌视觉动效升级 [已完成]
 
-> 记录日期：2026-12-16
+> 完成日期：2026-12-16 ｜ 验证状态：`ALL 18 TEST SUITES PASSED!`，Win32 Release 构建与冒烟启动通过
 
-1. **增加卡牌变化与升级的动画**：
-   - 覆盖火堆锻造升级（[RestScene.cpp](file:///e:/testspire2/Classes/scenes/RestScene.cpp) / [DeckViewerOverlay.cpp](file:///e:/testspire2/Classes/ui/DeckViewerOverlay.cpp)）、事件/涅奥赐福卡牌升级与变化转化（[EventScene.cpp](file:///e:/testspire2/Classes/scenes/EventScene.cpp) / [NeowScene.cpp](file:///e:/testspire2/Classes/scenes/NeowScene.cpp)）以及战斗内即时升级（`armaments`、`apotheosis` 等）场景。
-   - 实现卡面缩放翻面/置换、金光闪烁冲击波与新卡面/绿色+名称显现的流畅过渡动效。
-2. **增加卡牌被洗入弃牌堆、从抽牌堆抽出的动画**：
-   - 覆盖战斗场景（[CombatScene.cpp](file:///e:/testspire2/Classes/scenes/CombatScene.cpp) / [HandView.cpp](file:///e:/testspire2/Classes/ui/HandView.cpp)）从左下角抽牌堆图标位置飞出旋转展开并落入手牌扇区的抽牌动效。
-   - 覆盖出牌消耗/非能力牌结算、弃牌与回合末弃手飞入右下角弃牌堆图标的弧线收牌动效，以及抽牌堆见底触发重洗时弃牌堆向抽牌堆飞回与堆叠脉冲反馈。
+1. **卡牌变化与升级动画 ([CardAnimEffects.h](file:///e:/testspire2/Classes/ui/CardAnimEffects.h), [CardAnimEffects.cpp](file:///e:/testspire2/Classes/ui/CardAnimEffects.cpp), [CardNode.cpp](file:///e:/testspire2/Classes/ui/CardNode.cpp))**：
+   - 火堆锻造（[RestScene.cpp](file:///e:/testspire2/Classes/scenes/RestScene.cpp)）、事件单选/随机群升与蜕变（[EventScene.cpp](file:///e:/testspire2/Classes/scenes/EventScene.cpp)、[EventModel.cpp](file:///e:/testspire2/Classes/core/model/EventModel.cpp)）、以及涅奥赐福升级（[NeowScene.cpp](file:///e:/testspire2/Classes/scenes/NeowScene.cpp)）接入居中全屏升级/蜕变特写动画（`playCardUpgradeShowcase` / `playCardTransformShowcase`）：翻面/漩涡翻转过渡、冲击光环与钻石粒子爆发、新卡面显现并飞向右上角牌组图标，支持快速模式与左键跳过。
+   - 战斗内即时升级（`armaments`、`apotheosis` 与选牌升级）接入 `CardUpgradedInCombatEvent`，在 [HandView.cpp](file:///e:/testspire2/Classes/ui/HandView.cpp) 中手牌就地执行 `CardNode::playUpgradeEffect` 翻面金光升级，抽/弃牌堆同步触发金光脉冲与 `+升级` 提示。
+2. **卡牌抽牌、弃牌/消耗与重洗动画 ([GameEvents.h](file:///e:/testspire2/Classes/core/model/GameEvents.h), [CombatEngine.cpp](file:///e:/testspire2/Classes/core/model/CombatEngine.cpp), [HandView.cpp](file:///e:/testspire2/Classes/ui/HandView.cpp), [CombatScene.cpp](file:///e:/testspire2/Classes/scenes/CombatScene.cpp))**：
+   - 新增 `CardDrawnEvent`、`CardDiscardedEvent`、`CardAddedToPileEvent`、`DeckShuffledEvent`、`CardUpgradedInCombatEvent`，完整覆盖逐张抽牌错峰飞入扇形手牌（动态贝塞尔追踪目标槽位）、出牌/弃牌/回合末/虚无消耗弧线飞往对应牌堆及堆叠冲击脉冲。
+   - 抽牌堆见底重洗弃牌堆时播放 `playDeckShuffleEffect`（最多 10 张卡背微型牌弧线旋转飞回抽牌堆并带 `洗牌完毕` 提示，随后的新抽牌自动衔接延迟顺次抽出）；`headbutt`/`addTempCard` 等跨区移动通过 `playCardFlyBetweenZones` 完成牌堆间飞牌过渡。

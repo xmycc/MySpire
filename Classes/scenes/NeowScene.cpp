@@ -1,6 +1,7 @@
 #include "scenes/NeowScene.h"
 #include "core/model/EventModel.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/CardAnimEffects.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/TopHudBar.h"
 #include "ui/UiTheme.h"
@@ -78,10 +79,26 @@ bool NeowScene::init() {
                         "选择一张牌进行升级",
                         run.masterDeck(),
                         DeckViewerMode::PickToUpgrade,
-                        [&run](CardInstanceId uid) {
+                        [this, &run, hud](CardInstanceId uid) {
+                            const CardInstance* prev = run.findMasterDeckCard(uid);
+                            CardInstance beforeCopy = prev ? *prev : CardInstance{};
                             run.upgradeCardInMasterDeck(uid);
-                            run.completeNeowAndOpenMap();
-                            SceneNavigator::instance().gotoMap();
+                            const CardInstance* next = run.findMasterDeckCard(uid);
+                            CardInstance afterCopy = next ? *next : beforeCopy;
+                            hud->refresh();
+                            if (prev) {
+                                CardAnimEffects::playCardUpgradeShowcase(
+                                    this,
+                                    {{beforeCopy, afterCopy}},
+                                    [&run]() {
+                                        run.completeNeowAndOpenMap();
+                                        SceneNavigator::instance().gotoMap();
+                                    },
+                                    SceneNavigator::instance().settings().fastMode);
+                            } else {
+                                run.completeNeowAndOpenMap();
+                                SceneNavigator::instance().gotoMap();
+                            }
                         });
                     addChild(ov, 35);
                 } else {

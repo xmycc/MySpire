@@ -99,7 +99,19 @@ EventExecutionResult EventModel::applyChoice(RunState& run, const EventChoiceDef
         const int count = std::stoi(parts[2]);
         const int dmg = std::max(1, (run.player().maxHp() * pct) / 100);
         run.player().takeUnblockedHpLoss(dmg);
-        const int upgraded = run.upgradeRandomCards(count);
+        const std::vector<CardInstance> deckSnapshot = run.masterDeck();
+        std::vector<CardInstanceId> upgIds;
+        const int upgraded = run.upgradeRandomCards(count, &upgIds);
+        for (const CardInstanceId uid : upgIds) {
+            const CardInstance* after = run.findMasterDeckCard(uid);
+            if (!after) continue;
+            for (const auto& prev : deckSnapshot) {
+                if (prev.uid == uid) {
+                    res.cardChanges.push_back(EventCardChange{prev, *after, false});
+                    break;
+                }
+            }
+        }
         res.summaryText = "失去 " + std::to_string(dmg) + " 点生命，随机升级了 " + std::to_string(upgraded) + " 张牌。";
     } else if (op == "scrap_ooze" && parts.size() >= 3) {
         const int dmg = std::stoi(parts[1]);
@@ -162,7 +174,19 @@ EventExecutionResult EventModel::applyChoice(RunState& run, const EventChoiceDef
         const int healAmt = std::stoi(parts[2]);
         run.player().gold -= cost;
         const int healed = run.player().heal(healAmt);
-        const int upg = run.upgradeRandomCards(1);
+        const std::vector<CardInstance> deckSnapshot = run.masterDeck();
+        std::vector<CardInstanceId> upgIds;
+        const int upg = run.upgradeRandomCards(1, &upgIds);
+        for (const CardInstanceId uid : upgIds) {
+            const CardInstance* after = run.findMasterDeckCard(uid);
+            if (!after) continue;
+            for (const auto& prev : deckSnapshot) {
+                if (prev.uid == uid) {
+                    res.cardChanges.push_back(EventCardChange{prev, *after, false});
+                    break;
+                }
+            }
+        }
         res.summaryText = "花费 " + std::to_string(cost) + " 金币，回复了 " + std::to_string(healed) +
                           " 点生命，并淬炼升级了 " + std::to_string(upg) + " 张牌。";
     } else if (op == "hp_loss_leave" && parts.size() >= 2) {
@@ -207,7 +231,19 @@ EventExecutionResult EventModel::applyChoice(RunState& run, const EventChoiceDef
         const int loss = std::stoi(parts[1]);
         const int count = std::stoi(parts[2]);
         run.player().decreaseMaxHp(loss);
-        const int done = run.upgradeRandomCards(count);
+        const std::vector<CardInstance> deckSnapshot = run.masterDeck();
+        std::vector<CardInstanceId> upgIds;
+        const int done = run.upgradeRandomCards(count, &upgIds);
+        for (const CardInstanceId uid : upgIds) {
+            const CardInstance* after = run.findMasterDeckCard(uid);
+            if (!after) continue;
+            for (const auto& prev : deckSnapshot) {
+                if (prev.uid == uid) {
+                    res.cardChanges.push_back(EventCardChange{prev, *after, false});
+                    break;
+                }
+            }
+        }
         res.summaryText = "最大生命减少 " + std::to_string(loss) + " 点，从铭文中领悟并升级了 " + std::to_string(done) + " 张牌！";
     } else if (op == "grant_specific_relic" && parts.size() >= 2) {
         const std::string& rid = parts[1];

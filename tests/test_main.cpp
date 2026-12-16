@@ -2145,6 +2145,194 @@ void testSeedXCostOstyPotionAndMultiplayerInterfaces() {
     }
 }
 
+void testCardAnimationEventsAndEventCardChanges() {
+    ++gTestsRun;
+
+    // 1. Combat draw, reshuffle, discard, exhaust, pile transfer, and upgrade events
+    {
+        RunState run;
+        run.startNewRun(8181ULL, CharacterClass::Ironclad);
+        Monster m;
+        m.uid = MonsterInstanceId(1);
+        m.defId = "cultist";
+        m.setName("邪教徒");
+        m.initHp(120, 120);
+        run.startCustomCombat({m}, false, false);
+        auto* ce = run.combat();
+        auto& bus = run.bus();
+
+        std::vector<CardDrawnEvent> drawnEvents;
+        std::vector<CardDiscardedEvent> discardEvents;
+        std::vector<CardAddedToPileEvent> addedEvents;
+        std::vector<DeckShuffledEvent> shuffleEvents;
+        std::vector<CardUpgradedInCombatEvent> upgEvents;
+
+        auto sub1 = bus.subscribe<CardDrawnEvent>([&](const CardDrawnEvent& ev) { drawnEvents.push_back(ev); });
+        auto sub2 = bus.subscribe<CardDiscardedEvent>([&](const CardDiscardedEvent& ev) { discardEvents.push_back(ev); });
+        auto sub3 = bus.subscribe<CardAddedToPileEvent>([&](const CardAddedToPileEvent& ev) { addedEvents.push_back(ev); });
+        auto sub4 = bus.subscribe<DeckShuffledEvent>([&](const DeckShuffledEvent& ev) { shuffleEvents.push_back(ev); });
+        auto sub5 = bus.subscribe<CardUpgradedInCombatEvent>([&](const CardUpgradedInCombatEvent& ev) { upgEvents.push_back(ev); });
+
+        ce->flushActions();
+        // Starting turn drew 5 cards
+        CHECK(drawnEvents.size() == 5);
+        for (int i = 0; i < 5; ++i) {
+            CHECK(drawnEvents[static_cast<std::size_t>(i)].batchIndex == i);
+            CHECK(drawnEvents[static_cast<std::size_t>(i)].batchTotal == 5);
+            CHECK(drawnEvents[static_cast<std::size_t>(i)].sourceZone == CardZone::DrawPile);
+            CHECK(!drawnEvents[static_cast<std::size_t>(i)].afterShuffle);
+        }
+
+        // End player turn -> hand cards emit CardDiscardedEvent (to DiscardPile), Turn 2 draws remaining 5 without shuffle
+        drawnEvents.clear();
+        discardEvents.clear();
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        CHECK(!discardEvents.empty());
+        CHECK(drawnEvents.size() == 5);
+        CHECK(shuffleEvents.empty());
+
+        // Turn 3 draw triggers reshuffle from discardPile -> DeckShuffledEvent & afterShuffle == true
+        shuffleEvents.clear();
+        drawnEvents.clear();
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        CHECK(shuffleEvents.size() == 1);
+        CHECK(shuffleEvents[0].cardCount > 0);
+        CHECK(drawnEvents.size() == 5);
+        CHECK(drawnEvents[0].afterShuffle);
+
+        // Ethereal end-of-turn exhaust emits CardDiscardedEvent with targetZone == ExhaustPile
+        ce->addTempCard("dazed", PileDestination::Hand, false);
+        discardEvents.clear();
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        bool sawEtherealExhaust = false;
+        for (const auto& ev : discardEvents) {
+            if (ev.cardId == "dazed" && ev.targetZone == CardZone::ExhaustPile) {
+                sawEtherealExhaust = true;
+            }
+        }
+        CHECK(sawEtherealExhaust);
+
+        // Generated temp card in discard emits CardAddedToPileEvent(Generated -> DiscardPile)
+        addedEvents.clear();
+        ce->addTempCard("wound", PileDestination::Discard, false);
+        CHECK(addedEvents.size() == 1);
+        CHECK(addedEvents[0].cardId == "wound");
+        CHECK(addedEvents[0].sourceZone == CardZone::Generated);
+        CHECK(addedEvents[0].targetZone == CardZone::DiscardPile);
+
+        // Player choice discard (survivor) & put discard on draw top (headbutt) & put hand on draw top (warcry)
+        ce->player().energy = 10;
+        ce->addTempCard("survivor", PileDestination::Hand, false);
+        CardInstanceId survId;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "survivor") { survId = c.uid; break; }
+        }
+        CHECK(survId.isValid());
+        discardEvents.clear();
+        CHECK(ce->playCard(survId));
+        ce->flushActions();
+        if (ce->hasPendingCardChoice()) {
+            const CardInstanceId pick = ce->pendingCardChoice().candidates.front().uid;
+            CHECK(ce->resolvePendingCardChoice({pick}));
+            ce->flushActions();
+        }
+        bool sawChoiceDiscard = false;
+        for (const auto& ev : discardEvents) {
+            if (ev.targetZone == CardZone::DiscardPile) sawChoiceDiscard = true;
+        }
+        CHECK(sawChoiceDiscard);
+
+        // Headbutt emits CardAddedToPileEvent(DiscardPile -> DrawPile)
+        ce->addTempCard("headbutt", PileDestination::Hand, false);
+        CardInstanceId headId;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "headbutt") { headId = c.uid; break; }
+        }
+        CHECK(headId.isValid());
+        addedEvents.clear();
+        CHECK(ce->playCard(headId, MonsterInstanceId(1)));
+        ce->flushActions();
+        if (ce->hasPendingCardChoice()) {
+            const CardInstanceId pick = ce->pendingCardChoice().candidates.front().uid;
+            CHECK(ce->resolvePendingCardChoice({pick}));
+            ce->flushActions();
+        }
+        bool sawDiscardToDraw = false;
+        for (const auto& ev : addedEvents) {
+            if (ev.sourceZone == CardZone::DiscardPile && ev.targetZone == CardZone::DrawPile) {
+                sawDiscardToDraw = true;
+            }
+        }
+        CHECK(sawDiscardToDraw);
+
+        // Armaments+ upgrades hand cards and emits CardUpgradedInCombatEvent(Hand); Apotheosis emits for Hand + Draw + Discard
+        upgEvents.clear();
+        ce->addTempCard("armaments", PileDestination::Hand, true);
+        CardInstanceId armId;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "armaments") { armId = c.uid; break; }
+        }
+        CHECK(armId.isValid());
+        CHECK(ce->playCard(armId));
+        ce->flushActions();
+        CHECK(!upgEvents.empty());
+        for (const auto& ue : upgEvents) {
+            CHECK(ue.zone == CardZone::Hand);
+        }
+
+        // Put an unupgraded card into draw/discard and cast Apotheosis
+        ce->addTempCard("strike_r", PileDestination::DrawTop, false);
+        ce->addTempCard("defend_r", PileDestination::Discard, false);
+        upgEvents.clear();
+        ce->addTempCard("apotheosis", PileDestination::Hand, false);
+        CardInstanceId apoId;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "apotheosis") { apoId = c.uid; break; }
+        }
+        CHECK(apoId.isValid());
+        CHECK(ce->playCard(apoId));
+        ce->flushActions();
+        bool sawDrawUpg = false, sawDiscUpg = false;
+        for (const auto& ue : upgEvents) {
+            if (ue.zone == CardZone::DrawPile) sawDrawUpg = true;
+            if (ue.zone == CardZone::DiscardPile) sawDiscUpg = true;
+        }
+        CHECK(sawDrawUpg && sawDiscUpg);
+    }
+
+    // 2. Out-of-combat EventModel::cardChanges + RunState::findMasterDeckCard snapshot fidelity
+    {
+        RunState run;
+        run.startNewRun(8282ULL, CharacterClass::Silent);
+        const CardInstanceId firstUid = run.masterDeck().front().uid;
+        const std::string origId = run.masterDeck().front().defId;
+        const CardInstance* before = run.findMasterDeckCard(firstUid);
+        CHECK(before != nullptr && !before->upgraded);
+        CHECK(run.upgradeCardInMasterDeck(firstUid));
+        const CardInstance* afterUpg = run.findMasterDeckCard(firstUid);
+        CHECK(afterUpg != nullptr && afterUpg->upgraded);
+        std::string newName;
+        CHECK(run.transformCardInMasterDeck(firstUid, &newName));
+        const CardInstance* afterTrans = run.findMasterDeckCard(firstUid);
+        CHECK(afterTrans != nullptr && !afterTrans->upgraded && !newName.empty());
+        (void)origId;
+
+        const EventDef* shining = ContentDatabase::instance().findEvent("shining_light");
+        CHECK(shining != nullptr && !shining->choices.empty());
+        const auto res = EventModel::applyChoice(run, shining->choices.front());
+        CHECK(res.completed);
+        CHECK(!res.cardChanges.empty());
+        for (const auto& cc : res.cardChanges) {
+            CHECK(cc.before.uid == cc.after.uid);
+            CHECK(!cc.before.upgraded && cc.after.upgraded);
+            CHECK(!cc.isTransform);
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -2165,6 +2353,7 @@ int main() {
     testSts2RelicsAndEvents();
     testBalancedDeckColorlessAndNoRepeatEncounters();
     testSeedXCostOstyPotionAndMultiplayerInterfaces();
+    testCardAnimationEventsAndEventCardChanges();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

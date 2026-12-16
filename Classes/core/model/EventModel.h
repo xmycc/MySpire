@@ -1,12 +1,20 @@
 #pragma once
 
+#include "core/model/Card.h"
 #include "core/model/ContentDatabase.h"
 #include "core/model/Types.h"
 #include <string>
+#include <vector>
 
 namespace spire {
 
 class RunState;
+
+struct EventCardChange {
+    CardInstance before;
+    CardInstance after;
+    bool isTransform = false;
+};
 
 struct EventExecutionResult {
     bool completed = true;
@@ -14,6 +22,7 @@ struct EventExecutionResult {
     bool needsCardSelectionForRemove = false;
     bool needsCardSelectionForTransform = false;
     std::string summaryText;
+    std::vector<EventCardChange> cardChanges;
 };
 
 class EventModel {

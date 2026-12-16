@@ -1247,6 +1247,13 @@ void CombatEngine::finishPlayerTurn() {
             actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::Strength, -loss, false, pid);
         }
 
+        struct EndMoveRec {
+            CardInstanceId uid;
+            std::string cardId;
+            bool upgraded = false;
+            CardZone target = CardZone::DiscardPile;
+        };
+        std::vector<EndMoveRec> endMoves;
         std::vector<CardInstance> retained;
         for (auto& c : s.hand) {
             if (c.defId == "burn") {
@@ -1256,12 +1263,19 @@ void CombatEngine::finishPlayerTurn() {
             if (c.isRetain() && !c.isEthereal()) {
                 retained.push_back(std::move(c));
             } else if (c.isEthereal()) {
+                endMoves.push_back(EndMoveRec{c.uid, c.defId, c.upgraded, CardZone::ExhaustPile});
                 exhaustCard(std::move(c), pid);
             } else {
+                endMoves.push_back(EndMoveRec{c.uid, c.defId, c.upgraded, CardZone::DiscardPile});
                 s.discardPile.push_back(std::move(c));
             }
         }
         s.hand = std::move(retained);
+        const int moveTotal = static_cast<int>(endMoves.size());
+        for (int mi = 0; mi < moveTotal; ++mi) {
+            const auto& rec = endMoves[static_cast<std::size_t>(mi)];
+            bus_.publish(CardDiscardedEvent{rec.uid, rec.cardId, rec.upgraded, mi, moveTotal, rec.target, pid});
+        }
         bus_.publish(HandChangedEvent{s.hand.size(), pid});
         publishPileCounts(s);
 
@@ -1434,28 +1448,47 @@ int CombatEngine::previewBlockFor(PlayerId actorId, const CardInstance& card) co
 void CombatEngine::drawCardsImmediate(int count, PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
     if (!s || !s->player || count <= 0 || s->player->powers().has(PowerId::NoDraw)) return;
+    struct DrawnRec {
+        CardInstanceId uid;
+        std::string cardId;
+        bool upgraded = false;
+        bool afterShuffle = false;
+    };
+    std::vector<DrawnRec> drawnCards;
+    bool shuffledDuringDraw = false;
     int drawn = 0;
     while (drawn < count && s->hand.size() < kMaxHandSize) {
         if (s->drawPile.empty()) {
             if (s->discardPile.empty()) break;
             reshuffleDiscardIntoDraw(*s);
+            shuffledDuringDraw = true;
         }
         if (s->drawPile.empty()) break;
-        s->hand.push_back(std::move(s->drawPile.back()));
+        CardInstance card = std::move(s->drawPile.back());
         s->drawPile.pop_back();
+        drawnCards.push_back(DrawnRec{card.uid, card.defId, card.upgraded, shuffledDuringDraw});
+        s->hand.push_back(std::move(card));
         ++drawn;
     }
     if (drawn > 0) {
-        bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+        const PlayerId pid = s->player->uid;
+        for (int i = 0; i < drawn; ++i) {
+            const auto& rec = drawnCards[static_cast<std::size_t>(i)];
+            bus_.publish(CardDrawnEvent{rec.uid, rec.cardId, rec.upgraded, i, drawn,
+                                        CardZone::DrawPile, rec.afterShuffle, pid});
+        }
+        bus_.publish(HandChangedEvent{s->hand.size(), pid});
         publishPileCounts(*s);
     }
 }
 
 void CombatEngine::reshuffleDiscardIntoDraw(PlayerCombatSlot& slot) {
     if (slot.discardPile.empty()) return;
+    const int moved = static_cast<int>(slot.discardPile.size());
     slot.drawPile = std::move(slot.discardPile);
     slot.discardPile.clear();
     rng_.stream(RngChannel::Shuffle).shuffle(slot.drawPile);
+    bus_.publish(DeckShuffledEvent{moved, slot.player ? slot.player->uid : PlayerId(1)});
     publishPileCounts(slot);
 }
 
@@ -1470,17 +1503,23 @@ bool CombatEngine::hasCardInCombatPiles(const std::string& defId, PlayerId actor
 
 bool CombatEngine::retrieveCardToHand(const std::string& defId, PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
-    if (!s || s->hand.size() >= kMaxHandSize) return false;
-    auto pullFrom = [&](std::vector<CardInstance>& pile) -> bool {
+    if (!s || !s->player || s->hand.size() >= kMaxHandSize) return false;
+    const PlayerId pid = s->player->uid;
+    auto pullFrom = [&](std::vector<CardInstance>& pile, CardZone srcZone) -> bool {
         auto it = std::find_if(pile.begin(), pile.end(), [&](const CardInstance& c) { return c.defId == defId; });
         if (it == pile.end()) return false;
-        s->hand.push_back(std::move(*it));
+        CardInstance moved = std::move(*it);
         pile.erase(it);
-        bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+        const CardInstanceId uid = moved.uid;
+        const std::string cardId = moved.defId;
+        const bool upg = moved.upgraded;
+        s->hand.push_back(std::move(moved));
+        bus_.publish(CardDrawnEvent{uid, cardId, upg, 0, 1, srcZone, false, pid});
+        bus_.publish(HandChangedEvent{s->hand.size(), pid});
         publishPileCounts(*s);
         return true;
     };
-    return pullFrom(s->discardPile) || pullFrom(s->drawPile);
+    return pullFrom(s->discardPile, CardZone::DiscardPile) || pullFrom(s->drawPile, CardZone::DrawPile);
 }
 
 void CombatEngine::refreshHandDisplay(PlayerId actorId) {
@@ -1496,15 +1535,20 @@ void CombatEngine::addTempCard(const std::string& cardId, int pileDestInt, bool 
 void CombatEngine::addTempCard(const std::string& cardId, PileDestination dest, bool upgraded, PlayerId actorId) {
     if (!ContentDatabase::instance().findCard(cardId)) return;
     PlayerCombatSlot* s = slotFor(actorId);
-    if (!s) return;
+    if (!s || !s->player) return;
+    const PlayerId pid = s->player->uid;
     CardInstance c;
     c.uid = cardIdGen_.next();
     c.defId = cardId;
     c.upgraded = upgraded;
+    const CardInstanceId addedUid = c.uid;
+    const std::string addedId = c.defId;
+    const bool addedUpg = c.upgraded;
 
     switch (dest) {
         case PileDestination::DrawTop:
             s->drawPile.push_back(std::move(c));
+            bus_.publish(CardAddedToPileEvent{addedUid, addedId, addedUpg, CardZone::Generated, CardZone::DrawPile, pid});
             break;
         case PileDestination::DrawRandom: {
             const std::size_t pos = s->drawPile.empty()
@@ -1512,18 +1556,22 @@ void CombatEngine::addTempCard(const std::string& cardId, PileDestination dest, 
                                         : static_cast<std::size_t>(
                                               rng_.stream(RngChannel::Shuffle).nextInt(0, static_cast<int>(s->drawPile.size())));
             s->drawPile.insert(s->drawPile.begin() + static_cast<std::ptrdiff_t>(pos), std::move(c));
+            bus_.publish(CardAddedToPileEvent{addedUid, addedId, addedUpg, CardZone::Generated, CardZone::DrawPile, pid});
             break;
         }
         case PileDestination::Hand:
             if (s->hand.size() < kMaxHandSize) {
                 s->hand.push_back(std::move(c));
-                bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+                bus_.publish(CardDrawnEvent{addedUid, addedId, addedUpg, 0, 1, CardZone::Generated, false, pid});
+                bus_.publish(HandChangedEvent{s->hand.size(), pid});
             } else {
                 s->discardPile.push_back(std::move(c));
+                bus_.publish(CardAddedToPileEvent{addedUid, addedId, addedUpg, CardZone::Generated, CardZone::DiscardPile, pid});
             }
             break;
         case PileDestination::Discard:
             s->discardPile.push_back(std::move(c));
+            bus_.publish(CardAddedToPileEvent{addedUid, addedId, addedUpg, CardZone::Generated, CardZone::DiscardPile, pid});
             break;
     }
     publishPileCounts(*s);
@@ -1546,64 +1594,105 @@ void CombatEngine::exhaustCard(CardInstance card, PlayerId actorId) {
 
 void CombatEngine::exhaustRandomCardFromHand(PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
-    if (!s || s->hand.empty()) return;
+    if (!s || !s->player || s->hand.empty()) return;
+    const PlayerId pid = s->player->uid;
     const int idx = rng_.stream(RngChannel::CombatAI).nextInt(0, static_cast<int>(s->hand.size()) - 1);
     CardInstance c = std::move(s->hand[static_cast<std::size_t>(idx)]);
+    const CardInstanceId uid = c.uid;
+    const std::string cardId = c.defId;
+    const bool upg = c.upgraded;
     s->hand.erase(s->hand.begin() + idx);
+    bus_.publish(CardDiscardedEvent{uid, cardId, upg, 0, 1, CardZone::ExhaustPile, pid});
     exhaustCard(std::move(c), actorId);
-    bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+    bus_.publish(HandChangedEvent{s->hand.size(), pid});
 }
 
 void CombatEngine::discardRandomCardsFromHand(int count, PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
-    if (!s) return;
-    int discarded = 0;
+    if (!s || !s->player) return;
+    const PlayerId pid = s->player->uid;
+    struct DiscRec {
+        CardInstanceId uid;
+        std::string cardId;
+        bool upgraded = false;
+    };
+    std::vector<DiscRec> moved;
     for (int i = 0; i < count && !s->hand.empty(); ++i) {
         const int idx = rng_.stream(RngChannel::CombatAI).nextInt(0, static_cast<int>(s->hand.size()) - 1);
-        s->discardPile.push_back(std::move(s->hand[static_cast<std::size_t>(idx)]));
+        CardInstance c = std::move(s->hand[static_cast<std::size_t>(idx)]);
+        moved.push_back(DiscRec{c.uid, c.defId, c.upgraded});
+        s->discardPile.push_back(std::move(c));
         s->hand.erase(s->hand.begin() + idx);
         s->discardedThisTurn = true;
-        ++discarded;
     }
-    if (discarded > 0) {
-        bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+    if (!moved.empty()) {
+        const int total = static_cast<int>(moved.size());
+        for (int i = 0; i < total; ++i) {
+            const auto& r = moved[static_cast<std::size_t>(i)];
+            bus_.publish(CardDiscardedEvent{r.uid, r.cardId, r.upgraded, i, total, CardZone::DiscardPile, pid});
+        }
+        bus_.publish(HandChangedEvent{s->hand.size(), pid});
         publishPileCounts(*s);
     }
 }
 
 void CombatEngine::upgradeCardsInHand(bool allCards, PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
-    if (!s) return;
-    bool changed = false;
+    if (!s || !s->player) return;
+    const PlayerId pid = s->player->uid;
+    std::vector<std::pair<CardInstanceId, std::string>> upgradedList;
     for (auto& c : s->hand) {
         if (c.canUpgrade()) {
             c.upgrade();
-            changed = true;
+            upgradedList.emplace_back(c.uid, c.defId);
             if (!allCards) break;
         }
     }
-    if (changed) {
-        bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+    if (!upgradedList.empty()) {
+        bus_.publish(HandChangedEvent{s->hand.size(), pid});
+        const int total = static_cast<int>(upgradedList.size());
+        for (int i = 0; i < total; ++i) {
+            bus_.publish(CardUpgradedInCombatEvent{
+                upgradedList[static_cast<std::size_t>(i)].first,
+                upgradedList[static_cast<std::size_t>(i)].second,
+                CardZone::Hand, i, total, pid});
+        }
     }
 }
 
 void CombatEngine::upgradeAllCombatCards(PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
-    if (!s) return;
-    auto upgVec = [](std::vector<CardInstance>& v) {
+    if (!s || !s->player) return;
+    const PlayerId pid = s->player->uid;
+    struct UpgRec {
+        CardInstanceId uid;
+        std::string cardId;
+        CardZone zone;
+    };
+    std::vector<UpgRec> upgradedList;
+    auto upgVec = [&](std::vector<CardInstance>& v, CardZone zone) {
         for (auto& c : v) {
-            if (c.canUpgrade()) c.upgrade();
+            if (c.canUpgrade()) {
+                c.upgrade();
+                upgradedList.push_back(UpgRec{c.uid, c.defId, zone});
+            }
         }
     };
-    upgVec(s->hand);
-    upgVec(s->drawPile);
-    upgVec(s->discardPile);
-    bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+    upgVec(s->hand, CardZone::Hand);
+    upgVec(s->drawPile, CardZone::DrawPile);
+    upgVec(s->discardPile, CardZone::DiscardPile);
+    bus_.publish(HandChangedEvent{s->hand.size(), pid});
+    const int total = static_cast<int>(upgradedList.size());
+    for (int i = 0; i < total; ++i) {
+        const auto& u = upgradedList[static_cast<std::size_t>(i)];
+        bus_.publish(CardUpgradedInCombatEvent{u.uid, u.cardId, u.zone, i, total, pid});
+    }
 }
 
 void CombatEngine::addDiscoveryCard(bool zeroCostThisTurn, PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
     if (!s || !s->player) return;
+    const PlayerId pid = s->player->uid;
     const auto& db = ContentDatabase::instance();
     std::vector<const CardDef*> pool;
     for (CardRarity r : {CardRarity::Common, CardRarity::Uncommon, CardRarity::Rare}) {
@@ -1619,11 +1708,16 @@ void CombatEngine::addDiscoveryCard(bool zeroCostThisTurn, PlayerId actorId) {
     if (zeroCostThisTurn && !picked->xCost) {
         c.tempTurnCost = 0;
     }
+    const CardInstanceId addedUid = c.uid;
+    const std::string addedId = c.defId;
+    const bool addedUpg = c.upgraded;
     if (s->hand.size() < kMaxHandSize) {
         s->hand.push_back(std::move(c));
-        bus_.publish(HandChangedEvent{s->hand.size(), s->player->uid});
+        bus_.publish(CardDrawnEvent{addedUid, addedId, addedUpg, 0, 1, CardZone::Generated, false, pid});
+        bus_.publish(HandChangedEvent{s->hand.size(), pid});
     } else {
         s->discardPile.push_back(std::move(c));
+        bus_.publish(CardAddedToPileEvent{addedUid, addedId, addedUpg, CardZone::Generated, CardZone::DiscardPile, pid});
     }
     publishPileCounts(*s);
 }
@@ -1698,15 +1792,28 @@ void CombatEngine::applyChoiceToCards(PlayerCombatSlot& slot, CardChoicePurpose 
     bool handChanged = false;
     bool pilesChanged = false;
     const PlayerId pid = slot.player->uid;
+    struct HandMoveRec {
+        CardInstanceId uid;
+        std::string cardId;
+        bool upgraded = false;
+        CardZone target = CardZone::DiscardPile;
+    };
+    std::vector<HandMoveRec> handMoves;
+    std::vector<std::pair<CardInstanceId, std::string>> handUpgrades;
 
     for (CardInstanceId uid : chosenUids) {
         if (purpose == CardChoicePurpose::PutDiscardOnDrawTop) {
             auto it = std::find_if(slot.discardPile.begin(), slot.discardPile.end(),
                                    [uid](const CardInstance& c) { return c.uid == uid; });
             if (it != slot.discardPile.end()) {
-                slot.drawPile.push_back(std::move(*it));
+                CardInstance moved = std::move(*it);
                 slot.discardPile.erase(it);
+                const CardInstanceId mUid = moved.uid;
+                const std::string mId = moved.defId;
+                const bool mUpg = moved.upgraded;
+                slot.drawPile.push_back(std::move(moved));
                 pilesChanged = true;
+                bus_.publish(CardAddedToPileEvent{mUid, mId, mUpg, CardZone::DiscardPile, CardZone::DrawPile, pid});
             }
             continue;
         }
@@ -1716,21 +1823,27 @@ void CombatEngine::applyChoiceToCards(PlayerCombatSlot& slot, CardChoicePurpose 
         if (it == slot.hand.end()) continue;
 
         if (purpose == CardChoicePurpose::DiscardFromHand) {
+            handMoves.push_back(HandMoveRec{it->uid, it->defId, it->upgraded, CardZone::DiscardPile});
             slot.discardPile.push_back(std::move(*it));
             slot.hand.erase(it);
             slot.discardedThisTurn = true;
             handChanged = true;
             pilesChanged = true;
         } else if (purpose == CardChoicePurpose::ExhaustFromHand) {
+            handMoves.push_back(HandMoveRec{it->uid, it->defId, it->upgraded, CardZone::ExhaustPile});
             CardInstance removed = std::move(*it);
             slot.hand.erase(it);
             exhaustCard(std::move(removed), pid);
             handChanged = true;
             pilesChanged = true;
         } else if (purpose == CardChoicePurpose::UpgradeInHand) {
-            it->upgrade();
+            if (it->canUpgrade()) {
+                it->upgrade();
+                handUpgrades.emplace_back(it->uid, it->defId);
+            }
             handChanged = true;
         } else if (purpose == CardChoicePurpose::PutHandOnDrawTop) {
+            handMoves.push_back(HandMoveRec{it->uid, it->defId, it->upgraded, CardZone::DrawPile});
             slot.drawPile.push_back(std::move(*it));
             slot.hand.erase(it);
             handChanged = true;
@@ -1738,8 +1851,24 @@ void CombatEngine::applyChoiceToCards(PlayerCombatSlot& slot, CardChoicePurpose 
         }
     }
 
+    if (!handMoves.empty()) {
+        const int total = static_cast<int>(handMoves.size());
+        for (int i = 0; i < total; ++i) {
+            const auto& rec = handMoves[static_cast<std::size_t>(i)];
+            bus_.publish(CardDiscardedEvent{rec.uid, rec.cardId, rec.upgraded, i, total, rec.target, pid});
+        }
+    }
     if (handChanged) {
         bus_.publish(HandChangedEvent{slot.hand.size(), pid});
+    }
+    if (!handUpgrades.empty()) {
+        const int total = static_cast<int>(handUpgrades.size());
+        for (int i = 0; i < total; ++i) {
+            bus_.publish(CardUpgradedInCombatEvent{
+                handUpgrades[static_cast<std::size_t>(i)].first,
+                handUpgrades[static_cast<std::size_t>(i)].second,
+                CardZone::Hand, i, total, pid});
+        }
     }
     if (pilesChanged) {
         publishPileCounts(slot);

@@ -1,5 +1,6 @@
 #include "ui/CardNode.h"
 #include "ui/UiTheme.h"
+#include <cmath>
 
 USING_NS_CC;
 
@@ -331,6 +332,80 @@ void CardNode::playRejectAnimation() {
         glowSprite_->setVisible(true);
         glowSprite_->setColor(Color3B(255, 58, 58));
     }
+}
+
+void CardNode::playUpgradeEffect(float delay) {
+    if (!visualRoot_) return;
+    visualRoot_->stopActionByTag(9105);
+    visualRoot_->setScale(1.0f);
+
+    auto* seq = Sequence::create(
+        DelayTime::create(std::max(0.0f, delay)),
+        ScaleTo::create(0.07f, 0.08f, 1.15f),
+        CallFunc::create([this]() {
+            if (glowSprite_) {
+                glowSprite_->stopActionByTag(9106);
+                glowSprite_->setVisible(true);
+                glowSprite_->setColor(Color3B(255, 224, 92));
+                auto* glowSeq = Sequence::create(
+                    ScaleTo::create(0.12f, 1.14f),
+                    ScaleTo::create(0.22f, 1.0f),
+                    CallFunc::create([this]() {
+                        if (glowSprite_) {
+                            glowSprite_->setVisible(playable_);
+                            glowSprite_->setColor(Color3B(100, 240, 255));
+                        }
+                    }),
+                    nullptr);
+                glowSeq->setTag(9106);
+                glowSprite_->runAction(glowSeq);
+            }
+
+            const Vec2 center(kCardWidth * 0.5f, kCardHeight * 0.5f);
+            auto* ring = DrawNode::create();
+            ring->drawCircle(Vec2::ZERO, 88.0f, 0.0f, 32, false, Color4F(1.0f, 0.88f, 0.30f, 0.96f));
+            ring->setPosition(center);
+            ring->setScale(0.30f);
+            visualRoot_->addChild(ring, 12);
+            ring->runAction(Sequence::create(
+                EaseExponentialOut::create(ScaleTo::create(0.28f, 1.85f)),
+                ScaleTo::create(0.08f, 1.95f, 0.02f),
+                RemoveSelf::create(),
+                nullptr));
+
+            constexpr float kTwoPi = 6.2831853f;
+            for (int i = 0; i < 10; ++i) {
+                const float angle = kTwoPi * static_cast<float>(i) / 10.0f;
+                const Vec2 d(std::cos(angle) * 125.0f, std::sin(angle) * 125.0f);
+                auto* sp = DrawNode::create();
+                Vec2 pts[4] = {Vec2(0.0f, 7.0f), Vec2(4.2f, 0.0f), Vec2(0.0f, -7.0f), Vec2(-4.2f, 0.0f)};
+                sp->drawSolidPoly(pts, 4, (i % 2 == 0) ? Color4F(1.0f, 0.88f, 0.28f, 1.0f) : Color4F(0.45f, 0.96f, 0.54f, 1.0f));
+                sp->setPosition(center);
+                visualRoot_->addChild(sp, 13);
+                sp->runAction(Sequence::create(
+                    Spawn::create(
+                        EaseExponentialOut::create(MoveBy::create(0.36f, d)),
+                        ScaleTo::create(0.36f, 0.02f),
+                        nullptr),
+                    RemoveSelf::create(),
+                    nullptr));
+            }
+
+            auto* lbl = UiTheme::makeLabel("+升级", 22.0f, theme::kGreenText);
+            lbl->setPosition(center + Vec2(0.0f, 118.0f));
+            visualRoot_->addChild(lbl, 14);
+            lbl->runAction(Sequence::create(
+                Spawn::create(
+                    MoveBy::create(0.55f, Vec2(0.0f, 38.0f)),
+                    Sequence::create(DelayTime::create(0.25f), FadeOut::create(0.30f), nullptr),
+                    nullptr),
+                RemoveSelf::create(),
+                nullptr));
+        }),
+        EaseBackOut::create(ScaleTo::create(0.16f, 1.0f, 1.0f)),
+        nullptr);
+    seq->setTag(9105);
+    visualRoot_->runAction(seq);
 }
 
 bool CardNode::hitTestWorld(const Vec2& worldPos) const {

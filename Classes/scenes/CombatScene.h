@@ -70,6 +70,9 @@ private:
     cocos2d::Label* drawCountLabel_ = nullptr;
     cocos2d::Label* discardCountLabel_ = nullptr;
     cocos2d::Label* exhaustCountLabel_ = nullptr;
+    cocos2d::ui::Button* drawPileBtn_ = nullptr;
+    cocos2d::ui::Button* discardPileBtn_ = nullptr;
+    cocos2d::ui::Button* exhaustPileBtn_ = nullptr;
     cocos2d::Label* turnHintLabel_ = nullptr;
     cocos2d::ui::Button* endTurnBtn_ = nullptr;
 
