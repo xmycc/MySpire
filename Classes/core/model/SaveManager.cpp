@@ -35,6 +35,8 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.StartObject();
 
     w.Key("seed"); w.Uint64(run.rng().masterSeed());
+    w.Key("act"); w.Int(run.currentAct());
+    w.Key("pendingActTransition"); w.Bool(run.isPendingActTransition());
     w.Key("phase"); w.Int(static_cast<int>(run.phase()));
     w.Key("floor"); w.Int(run.currentFloor());
     w.Key("currentNodeId"); w.Uint(run.currentNodeId().value());
@@ -98,6 +100,7 @@ std::string SaveManager::serializeToJson(const RunState& run) {
 
     w.Key("map");
     w.StartObject();
+    w.Key("act"); w.Int(run.map().actNumber);
     w.Key("boss"); w.String(run.map().actBossId.c_str());
     w.Key("nodes");
     w.StartArray();
@@ -205,9 +208,11 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.Key("gold"); w.Int(rw.gold);
     w.Key("potionId"); w.String(rw.potionId.c_str());
     w.Key("relicId"); w.String(rw.relicId.c_str());
+    w.Key("extraRelicId"); w.String(rw.extraRelicId.c_str());
     w.Key("goldClaimed"); w.Bool(rw.goldClaimed);
     w.Key("potionClaimed"); w.Bool(rw.potionClaimed);
     w.Key("relicClaimed"); w.Bool(rw.relicClaimed);
+    w.Key("extraRelicClaimed"); w.Bool(rw.extraRelicClaimed);
     w.Key("cardClaimed"); w.Bool(rw.cardClaimed);
     w.Key("cardChoices");
     w.StartArray();
@@ -298,6 +303,12 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         }
     }
     outRun.startNewRun(seed, heroClass);
+    if (doc.HasMember("act") && doc["act"].IsInt()) {
+        outRun.setCurrentAct(doc["act"].GetInt());
+    }
+    if (doc.HasMember("pendingActTransition") && doc["pendingActTransition"].IsBool()) {
+        outRun.setPendingActTransition(doc["pendingActTransition"].GetBool());
+    }
     outRun.setCurrentFloor(doc.HasMember("floor") && doc["floor"].IsInt() ? doc["floor"].GetInt() : 0);
     outRun.setCurrentNodeId(MapNodeId(doc.HasMember("currentNodeId") && doc["currentNodeId"].IsUint() ? doc["currentNodeId"].GetUint() : 0));
     outRun.setCurrentRoomType(doc.HasMember("roomType") && doc["roomType"].IsInt()
@@ -376,6 +387,8 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
 
     if (doc.HasMember("map") && doc["map"].IsObject()) {
         const auto& m = doc["map"];
+        if (m.HasMember("act") && m["act"].IsInt()) outRun.map().actNumber = m["act"].GetInt();
+        else outRun.map().actNumber = outRun.currentAct();
         if (m.HasMember("boss") && m["boss"].IsString()) outRun.map().actBossId = m["boss"].GetString();
         if (m.HasMember("nodes") && m["nodes"].IsArray()) {
             outRun.map().nodes.clear();
@@ -478,9 +491,11 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         rw.gold = rObj.HasMember("gold") && rObj["gold"].IsInt() ? rObj["gold"].GetInt() : 0;
         if (rObj.HasMember("potionId") && rObj["potionId"].IsString()) rw.potionId = rObj["potionId"].GetString();
         if (rObj.HasMember("relicId") && rObj["relicId"].IsString()) rw.relicId = rObj["relicId"].GetString();
+        if (rObj.HasMember("extraRelicId") && rObj["extraRelicId"].IsString()) rw.extraRelicId = rObj["extraRelicId"].GetString();
         rw.goldClaimed = rObj.HasMember("goldClaimed") && rObj["goldClaimed"].IsBool() ? rObj["goldClaimed"].GetBool() : false;
         rw.potionClaimed = rObj.HasMember("potionClaimed") && rObj["potionClaimed"].IsBool() ? rObj["potionClaimed"].GetBool() : false;
         rw.relicClaimed = rObj.HasMember("relicClaimed") && rObj["relicClaimed"].IsBool() ? rObj["relicClaimed"].GetBool() : false;
+        rw.extraRelicClaimed = rObj.HasMember("extraRelicClaimed") && rObj["extraRelicClaimed"].IsBool() ? rObj["extraRelicClaimed"].GetBool() : rw.extraRelicId.empty();
         rw.cardClaimed = rObj.HasMember("cardClaimed") && rObj["cardClaimed"].IsBool() ? rObj["cardClaimed"].GetBool() : false;
         if (rObj.HasMember("cardChoices") && rObj["cardChoices"].IsArray()) {
             for (const auto& cObj : rObj["cardChoices"].GetArray()) {
@@ -601,12 +616,13 @@ std::string SaveManager::peekSavedRunSummary(const std::string& filePath) {
         doc["player"].HasMember("characterClass") && doc["player"]["characterClass"].IsInt()) {
         cls = static_cast<CharacterClass>(doc["player"]["characterClass"].GetInt());
     }
+    const int act = doc.HasMember("act") && doc["act"].IsInt() ? doc["act"].GetInt() : 1;
     const int floor = doc.HasMember("floor") && doc["floor"].IsInt() ? doc["floor"].GetInt() : 0;
     const RunPhase phase = (doc.HasMember("phase") && doc["phase"].IsInt())
                                ? static_cast<RunPhase>(doc["phase"].GetInt())
                                : (floor == 0 ? RunPhase::NeowBlessing : RunPhase::MapScreen);
 
-    return std::string(characterNameCn(cls)) + " · 第 " + std::to_string(floor) + " 层 · " + runPhaseNameCn(phase);
+    return std::string(characterNameCn(cls)) + " · " + actNameCn(act) + " · 第 " + std::to_string(floor) + " 层 · " + runPhaseNameCn(phase);
 }
 
 } // namespace spire

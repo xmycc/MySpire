@@ -1,21 +1,40 @@
 #include "core/model/Relic.h"
 #include "core/model/CombatActions.h"
 #include "core/model/CombatEngine.h"
+#include "core/model/ContentDatabase.h"
+#include "core/model/DeveloperApi.h"
 #include "core/model/RunState.h"
 
 namespace spire {
 
 void RelicHooks::onRelicObtainedForPlayer(Player& player, const std::string& relicId) {
+    if (const auto* custom = RelicHookRegistry::findHooks(relicId); custom && custom->onObtain) {
+        custom->onObtain(player);
+        return;
+    }
+    if (const auto* def = ContentDatabase::instance().findRelic(relicId); def && !def->triggers.empty()) {
+        DeveloperApi::executeDeclarativeRelicTriggers(*def, "onObtain", nullptr, player);
+    }
     if (relicId == "strawberry") {
         player.increaseMaxHp(7);
     } else if (relicId == "chosen_cheese") {
         player.increaseMaxHp(10);
     } else if (relicId == "big_mushroom") {
         player.increaseMaxHp(20);
+    } else if (relicId == "philosophers_stone") {
+        player.maxEnergy += 1;
+    } else if (relicId == "velvet_choker") {
+        player.maxEnergy += 1;
+    } else if (relicId == "tiny_house") {
+        player.increaseMaxHp(5);
+        player.gold += 50;
     }
 }
 
 void RelicHooks::onRelicObtained(RunState& run, const std::string& relicId) {
+    if (relicId == "tiny_house") {
+        run.upgradeRandomCards(1);
+    }
     onRelicObtainedForPlayer(run.player(), relicId);
 }
 
@@ -24,6 +43,13 @@ void RelicHooks::onCombatStart(CombatEngine& engine) {
         if (!p || !p->isAlive()) continue;
         for (auto& relic : p->relics) {
             relic.usedThisCombat = false;
+            if (const auto* custom = RelicHookRegistry::findHooks(relic.defId); custom && custom->onCombatStart) {
+                custom->onCombatStart(engine, *p);
+                continue;
+            }
+            if (const auto* def = ContentDatabase::instance().findRelic(relic.defId); def && !def->triggers.empty()) {
+                DeveloperApi::executeDeclarativeRelicTriggers(*def, "onCombatStart", &engine, *p);
+            }
             if (relic.defId == "anchor") {
                 engine.actions().emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), 10, p->uid);
                 engine.bus().publish(RelicTriggeredEvent{"anchor", p->uid});
@@ -58,6 +84,15 @@ void RelicHooks::onCombatStart(CombatEngine& engine) {
             } else if (relic.defId == "fencing_manual") {
                 engine.actions().emplaceBottom<ForgeAction>(6, p->uid);
                 engine.bus().publish(RelicTriggeredEvent{"fencing_manual", p->uid});
+            } else if (relic.defId == "philosophers_stone") {
+                for (const auto& m : engine.monsters()) {
+                    if (m.isAlive()) {
+                        engine.actions().emplaceBottom<ApplyPowerAction>(false, m.uid, PowerId::Strength, 1, false, p->uid);
+                    }
+                }
+                engine.bus().publish(RelicTriggeredEvent{"philosophers_stone", p->uid});
+            } else if (relic.defId == "slavers_collar" && (engine.isElite() || engine.isBoss())) {
+                engine.bus().publish(RelicTriggeredEvent{"slavers_collar", p->uid});
             } else if (relic.defId == "pen_nib") {
                 if (relic.counter < 0) relic.counter = 0;
             }
@@ -67,6 +102,15 @@ void RelicHooks::onCombatStart(CombatEngine& engine) {
 
 void RelicHooks::onPlayerTurnStart(CombatEngine& engine, int turnNumber) {
     for (Player* p : engine.livingPlayers()) {
+        for (const auto& relic : p->relics) {
+            if (const auto* custom = RelicHookRegistry::findHooks(relic.defId); custom && custom->onTurnStart) {
+                custom->onTurnStart(engine, *p, turnNumber);
+                continue;
+            }
+            if (const auto* def = ContentDatabase::instance().findRelic(relic.defId); def && !def->triggers.empty()) {
+                DeveloperApi::executeDeclarativeRelicTriggers(*def, "onTurnStart", &engine, *p, turnNumber);
+            }
+        }
         if (p->hasRelic("bound_phylactery")) {
             engine.actions().emplaceBottom<SummonOstyAction>(1, p->uid);
             engine.bus().publish(RelicTriggeredEvent{"bound_phylactery", p->uid});
@@ -75,11 +119,23 @@ void RelicHooks::onPlayerTurnStart(CombatEngine& engine, int turnNumber) {
             engine.actions().emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), 14, p->uid);
             engine.bus().publish(RelicTriggeredEvent{"horn_cleat", p->uid});
         }
+        if (p->hasRelic("slavers_collar") && (engine.isElite() || engine.isBoss())) {
+            engine.actions().emplaceBottom<GainEnergyAction>(1, p->uid);
+        }
     }
 }
 
 void RelicHooks::onPlayerTurnEnd(CombatEngine& engine) {
     for (Player* p : engine.livingPlayers()) {
+        for (const auto& relic : p->relics) {
+            if (const auto* custom = RelicHookRegistry::findHooks(relic.defId); custom && custom->onTurnEnd) {
+                custom->onTurnEnd(engine, *p);
+                continue;
+            }
+            if (const auto* def = ContentDatabase::instance().findRelic(relic.defId); def && !def->triggers.empty()) {
+                DeveloperApi::executeDeclarativeRelicTriggers(*def, "onTurnEnd", &engine, *p);
+            }
+        }
         if (p->hasRelic("orichalcum") && p->block() == 0) {
             engine.actions().emplaceTop<GainBlockAction>(true, MonsterInstanceId::invalid(), 6, p->uid);
             engine.bus().publish(RelicTriggeredEvent{"orichalcum", p->uid});
@@ -98,6 +154,15 @@ void RelicHooks::onPlayerTurnEnd(CombatEngine& engine) {
 void RelicHooks::onVictory(CombatEngine& engine) {
     for (Player* p : engine.party()) {
         if (!p || !p->isAlive()) continue;
+        for (const auto& relic : p->relics) {
+            if (const auto* custom = RelicHookRegistry::findHooks(relic.defId); custom && custom->onVictory) {
+                custom->onVictory(engine, *p);
+                continue;
+            }
+            if (const auto* def = ContentDatabase::instance().findRelic(relic.defId); def && !def->triggers.empty()) {
+                DeveloperApi::executeDeclarativeRelicTriggers(*def, "onVictory", &engine, *p);
+            }
+        }
         if (p->hasRelic("burning_blood")) {
             const int healed = p->heal(6);
             if (healed > 0) {

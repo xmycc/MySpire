@@ -11,12 +11,14 @@ class RunState;
 
 struct CombatRewards {
     int gold = 0;
-    std::string potionId; // Empty if no potion dropped
-    std::string relicId;  // Empty unless Elite or Treasure
+    std::string potionId;      // Empty if no potion dropped
+    std::string relicId;       // Empty unless Elite, Boss, or Treasure
+    std::string extraRelicId;  // Black Star 2nd relic on Elite
     std::vector<CardInstance> cardChoices; // 3-choose-1
     bool goldClaimed = false;
     bool potionClaimed = false;
     bool relicClaimed = false;
+    bool extraRelicClaimed = true;
     bool cardClaimed = false;
 };
 

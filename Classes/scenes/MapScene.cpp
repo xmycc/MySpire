@@ -47,6 +47,8 @@ bool MapScene::init() {
 
     auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_map.png", Size(1280, 720), Color4B(40, 32, 24, 255));
     bg->setPosition(Vec2(640.0f, 360.0f));
+    if (run.currentAct() == 2) bg->setColor(Color3B(212, 228, 242));
+    else if (run.currentAct() == 3) bg->setColor(Color3B(214, 198, 244));
     addChild(bg, 0);
 
     auto* hud = TopHudBar::create(run);
@@ -62,7 +64,11 @@ bool MapScene::init() {
     legendPanel->setPosition(Vec2(1158.0f, 348.0f));
     addChild(legendPanel, 4);
 
-    auto* legHdr = UiTheme::makeLabel("高塔图例", 21.0f, theme::kGoldText);
+    auto* legHdr = UiTheme::makeLabel(actNameCn(run.currentAct()), 19.0f, theme::kGoldText);
+    legHdr->setDimensions(196.0f, 28.0f);
+    legHdr->setHorizontalAlignment(TextHAlignment::CENTER);
+    legHdr->setVerticalAlignment(TextVAlignment::CENTER);
+    legHdr->setOverflow(Label::Overflow::SHRINK);
     legHdr->setPosition(Vec2(1158.0f, 520.0f));
     addChild(legHdr, 5);
 

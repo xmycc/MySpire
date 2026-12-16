@@ -25,6 +25,7 @@ struct SpireMap {
 
     std::vector<MapNode> nodes;
     std::string actBossId = "slime_boss";
+    int actNumber = 1;
 
     const MapNode* findNode(MapNodeId id) const;
     MapNode* findNode(MapNodeId id);
@@ -37,6 +38,7 @@ struct SpireMap {
  */
 class MapGenerator {
 public:
+    static SpireMap generateAct(int actNumber, RngStream& rng);
     static SpireMap generateAct1(RngStream& rng);
 };
 

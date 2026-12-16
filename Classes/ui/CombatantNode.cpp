@@ -65,7 +65,10 @@ CombatantNode* CombatantNode::createHero(const Player& player) {
 
 CombatantNode* CombatantNode::createMonster(const Monster& monster) {
     auto* node = new (std::nothrow) CombatantNode();
-    if (node && node->initCommon(monster.spriteKey, monster.spriteScale * 0.85f, monster.name(), true, monster.uid)) {
+    const Color3B tint(static_cast<GLubyte>(std::clamp(monster.tintR, 0, 255)),
+                       static_cast<GLubyte>(std::clamp(monster.tintG, 0, 255)),
+                       static_cast<GLubyte>(std::clamp(monster.tintB, 0, 255)));
+    if (node && node->initCommon(monster.spriteKey, monster.spriteScale * 0.85f, monster.name(), true, monster.uid, tint)) {
         node->autorelease();
         return node;
     }
@@ -73,12 +76,13 @@ CombatantNode* CombatantNode::createMonster(const Monster& monster) {
     return nullptr;
 }
 
-bool CombatantNode::initCommon(const std::string& spriteKey, float scale, const std::string& name, bool isMonster, MonsterInstanceId uid) {
+bool CombatantNode::initCommon(const std::string& spriteKey, float scale, const std::string& name, bool isMonster, MonsterInstanceId uid, Color3B baseTint) {
     if (!Node::init()) return false;
     isMonster_ = isMonster;
     spriteKey_ = spriteKey;
     archetype_ = classifyArchetype(spriteKey, isMonster);
     monsterUid_ = uid;
+    baseTint_ = baseTint;
     setAnchorPoint(Vec2(0.5f, 0.0f));
 
     targetRing_ = UiTheme::makeSpriteOrFallback("images/map/map_ring.png", Size(210, 60), Color4B(255, 80, 80, 180));
@@ -119,6 +123,7 @@ bool CombatantNode::initCommon(const std::string& spriteKey, float scale, const 
     sprite_->setAnchorPoint(Vec2(0.5f, 0.0f));
     sprite_->setPosition(Vec2(0.0f, 18.0f));
     sprite_->setScale(baseScale_);
+    sprite_->setColor(baseTint_);
     animRoot_->addChild(sprite_, 0);
 
     const float sprH = sprite_->getContentSize().height * baseScale_;
@@ -545,7 +550,7 @@ void CombatantNode::playCastAction(bool isPower, bool isDebuff) {
         const Color3B flashCol = isDebuff ? Color3B(232, 132, 255) : (isPower ? Color3B(255, 224, 130) : Color3B(145, 232, 255));
         sprite_->runAction(Sequence::create(
             TintTo::create(0.10f, flashCol),
-            TintTo::create(0.26f, 255, 255, 255),
+            TintTo::create(0.26f, baseTint_),
             nullptr));
     }
 
@@ -625,7 +630,7 @@ void CombatantNode::playHitEffect(int hpLost, int blocked, bool blockBroken, con
         }
         sprite_->runAction(Sequence::create(
             TintTo::create(0.06f, 255, 78, 78),
-            TintTo::create(0.26f, 255, 255, 255),
+            TintTo::create(0.26f, baseTint_),
             nullptr));
         spawnImpactSparks(Color4F(1.0f, 0.65f, 0.25f, 0.95f), hpLost >= 10 ? 10 : 6, hpLost >= 10 ? 64.0f : 44.0f);
         spawnFloatingText("-" + std::to_string(hpLost), theme::kRedText, 27.0f, 0.0f);
@@ -636,7 +641,7 @@ void CombatantNode::playHitEffect(int hpLost, int blocked, bool blockBroken, con
     } else if (blocked > 0) {
         sprite_->runAction(Sequence::create(
             TintTo::create(0.04f, 150, 225, 255),
-            TintTo::create(0.15f, 255, 255, 255),
+            TintTo::create(0.15f, baseTint_),
             nullptr));
         SpriteAnimLibrary::instance().spawnVfxOnce(
             "vfx_shield_ward", this, Vec2(0.0f, bodySize_.height * 0.45f), 17, 0.85f, false);

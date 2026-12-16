@@ -56,12 +56,25 @@ bool wouldCross(const std::vector<std::vector<int>>& edges, int colA, int colB) 
 } // namespace
 
 SpireMap MapGenerator::generateAct1(RngStream& rng) {
+    return generateAct(1, rng);
+}
+
+SpireMap MapGenerator::generateAct(int actNumber, RngStream& rng) {
     SpireMap map;
-    const std::string bosses[6] = {
-        "slime_boss", "the_guardian", "hexaghost",
-        "ceremonial_beast", "kin_priest", "waterfall_giant"
-    };
-    map.actBossId = bosses[rng.nextInt(0, 5)];
+    map.actNumber = std::clamp(actNumber, 1, 3);
+    if (map.actNumber == 2) {
+        const std::string bosses[3] = {"bronze_automaton", "the_champ", "the_collector"};
+        map.actBossId = bosses[rng.nextInt(0, 2)];
+    } else if (map.actNumber == 3) {
+        const std::string bosses[3] = {"awakened_one", "time_eater", "donu_deca"};
+        map.actBossId = bosses[rng.nextInt(0, 2)];
+    } else {
+        const std::string bosses[6] = {
+            "slime_boss", "the_guardian", "hexaghost",
+            "ceremonial_beast", "kin_priest", "waterfall_giant"
+        };
+        map.actBossId = bosses[rng.nextInt(0, 5)];
+    }
 
     // Grid of active nodes [floor 0..14][col 0..6] -> edges to next floor columns
     constexpr int F = SpireMap::kNormalFloors;
@@ -205,8 +218,17 @@ SpireMap MapGenerator::generateAct1(RngStream& rng) {
             else if (n.type == RoomType::Elite) eliteNodes.push_back(&n);
         }
         if (!monsterNodes.empty()) {
-            const int minId = (fl <= 3) ? 0 : 10;
-            const int maxId = (fl <= 3) ? 9 : 25;
+            int minId = 10, maxId = 25;
+            if (map.actNumber == 1) {
+                minId = (fl <= 3) ? 0 : 10;
+                maxId = (fl <= 3) ? 9 : 25;
+            } else if (map.actNumber == 2) {
+                minId = (fl <= 2) ? 0 : 6;
+                maxId = (fl <= 2) ? 5 : 11;
+            } else {
+                minId = (fl <= 2) ? 0 : 5;
+                maxId = (fl <= 2) ? 4 : 9;
+            }
             std::vector<int> pool;
             for (int eid = minId; eid <= maxId; ++eid) pool.push_back(eid);
             rng.shuffle(pool);
@@ -215,7 +237,9 @@ SpireMap MapGenerator::generateAct1(RngStream& rng) {
             }
         }
         if (!eliteNodes.empty()) {
-            std::vector<int> ePool{0, 1, 2, 3, 4, 5, 6};
+            const int maxEliteId = (map.actNumber == 1) ? 6 : 2;
+            std::vector<int> ePool;
+            for (int eid = 0; eid <= maxEliteId; ++eid) ePool.push_back(eid);
             rng.shuffle(ePool);
             for (std::size_t i = 0; i < eliteNodes.size(); ++i) {
                 eliteNodes[i]->encounterId = ePool[i % ePool.size()];

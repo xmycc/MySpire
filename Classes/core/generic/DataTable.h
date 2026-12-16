@@ -132,15 +132,15 @@ public:
     explicit GenericTable(KeySelector keySelector, std::vector<FieldDescriptor<Record>> schema)
         : keySelector_(std::move(keySelector)), schema_(std::move(schema)) {}
 
-    bool loadFromJsonString(const std::string& jsonText, std::string* outError = nullptr) {
-        rapidjson::Document doc;
-        doc.Parse(jsonText.c_str());
-        if (doc.HasParseError() || !doc.IsArray()) {
+    bool loadFromJsonValue(const rapidjson::Value& doc, bool upsertMode = false, std::string* outError = nullptr) {
+        if (!doc.IsArray()) {
             if (outError) *outError = "JSON root must be a valid array";
             return false;
         }
-        records_.clear();
-        indexByKey_.clear();
+        if (!upsertMode) {
+            records_.clear();
+            indexByKey_.clear();
+        }
         for (rapidjson::SizeType i = 0; i < doc.Size(); ++i) {
             const auto& row = doc[i];
             if (!row.IsObject()) {
@@ -162,11 +162,25 @@ public:
                     return false;
                 }
             }
-            Key key = keySelector_(rec);
-            indexByKey_[key] = records_.size();
-            records_.push_back(std::move(rec));
+            if (upsertMode) {
+                upsert(std::move(rec));
+            } else {
+                Key key = keySelector_(rec);
+                indexByKey_[key] = records_.size();
+                records_.push_back(std::move(rec));
+            }
         }
         return true;
+    }
+
+    bool loadFromJsonString(const std::string& jsonText, std::string* outError = nullptr) {
+        rapidjson::Document doc;
+        doc.Parse(jsonText.c_str());
+        if (doc.HasParseError() || !doc.IsArray()) {
+            if (outError) *outError = "JSON root must be a valid array";
+            return false;
+        }
+        return loadFromJsonValue(doc, false, outError);
     }
 
     bool loadFromFile(const std::string& filePath, std::string* outError = nullptr) {
@@ -184,6 +198,17 @@ public:
         auto it = indexByKey_.find(key);
         if (it == indexByKey_.end()) return nullptr;
         return &records_[it->second];
+    }
+
+    void upsert(Record rec) {
+        Key key = keySelector_(rec);
+        auto it = indexByKey_.find(key);
+        if (it != indexByKey_.end()) {
+            records_[it->second] = std::move(rec);
+        } else {
+            indexByKey_[key] = records_.size();
+            records_.push_back(std::move(rec));
+        }
     }
 
     const std::vector<Record>& all() const noexcept { return records_; }

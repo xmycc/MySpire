@@ -32,14 +32,18 @@ bool GameOverScene::initWithResult(bool victory) {
     const auto& run = SceneNavigator::instance().run();
 
     auto* title = UiTheme::makeLabel(
-        victory ? "征服第一幕 — 胜利!" : "爬塔失败 — 阵亡",
-        42.0f,
+        victory ? "征服高塔（三幕全通）— 胜利!" : ("止步于" + std::string(actNameCn(run.currentAct())) + " — 阵亡"),
+        38.0f,
         victory ? theme::kGoldText : theme::kRedText);
+    title->setDimensions(580.0f, 52.0f);
+    title->setHorizontalAlignment(TextHAlignment::CENTER);
+    title->setVerticalAlignment(TextVAlignment::CENTER);
+    title->setOverflow(Label::Overflow::SHRINK);
     title->setPosition(Vec2(640.0f, 540.0f));
     addChild(title, 2);
 
     const std::string summary =
-        "到达层数: 第 " + std::to_string(run.currentFloor()) + " 层\n" +
+        "到达进度: " + std::string(actNameCn(run.currentAct())) + " · 第 " + std::to_string(run.currentFloor()) + " 层\n" +
         "最终生命: " + std::to_string(run.player().hp()) + " / " + std::to_string(run.player().maxHp()) + "\n" +
         "持有金币: " + std::to_string(run.player().gold) + "\n" +
         "牌组数量: " + std::to_string(run.masterDeck().size()) + " 张\n" +

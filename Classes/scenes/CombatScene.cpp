@@ -44,6 +44,8 @@ bool CombatScene::init() {
 
     auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_combat.png", Size(1280, 720), Color4B(18, 22, 34, 255));
     bg->setPosition(Vec2(640.0f, 360.0f));
+    if (run.currentAct() == 2) bg->setColor(Color3B(212, 226, 245));
+    else if (run.currentAct() == 3) bg->setColor(Color3B(215, 194, 246));
     arenaLayer_->addChild(bg, 0);
 
     hudBar_ = TopHudBar::create(run);
@@ -445,7 +447,7 @@ bool CombatScene::init() {
     _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
 
     syncAllNodes();
-    showTurnBanner("战斗开始 - 第 1 回合", theme::kGoldText);
+    showTurnBanner(std::string(actNameCn(run.currentAct())) + " · 第 " + std::to_string(run.currentFloor()) + " 层 - 第 1 回合", theme::kGoldText);
     scheduleUpdate();
     return true;
 }

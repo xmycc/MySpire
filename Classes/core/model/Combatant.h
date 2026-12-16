@@ -93,6 +93,9 @@ struct MonsterIntent {
     int buffAmount = 0;
     std::string statusCardId;
     int statusCount = 0;
+    int healAllies = 0;
+    bool buffAllMonsters = false;
+    bool blockAllMonsters = false;
 };
 
 class Monster : public Combatant {
@@ -101,6 +104,9 @@ public:
     std::string defId;
     std::string spriteKey;
     float spriteScale = 1.0f;
+    int tintR = 255;
+    int tintG = 255;
+    int tintB = 255;
     MonsterTier tier = MonsterTier::Normal;
 
     MonsterIntent intent;

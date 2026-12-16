@@ -271,7 +271,7 @@ void TopHudBar::refresh() {
     const auto& p = run_->player();
     hpLabel_->setString(std::to_string(p.hp()) + "/" + std::to_string(p.maxHp()));
     goldLabel_->setString(std::to_string(p.gold));
-    floorLabel_->setString("第一幕 · 第" + std::to_string(run_->currentFloor()) + "层");
+    floorLabel_->setString(std::string(actNameCn(run_->currentAct())) + " · 第" + std::to_string(run_->currentFloor()) + "层");
     if (deckCountLabel_) {
         deckCountLabel_->setString("牌组(" + std::to_string(run_->masterDeck().size()) + ")");
     }

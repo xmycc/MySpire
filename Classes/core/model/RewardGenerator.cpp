@@ -56,6 +56,12 @@ std::vector<CardInstance> RewardGenerator::rollCardRewardChoices(RunState& run, 
 
         CardInstance ci;
         ci.defId = chosen->id;
+        if (!guaranteeRare && tier != CardRarity::Rare && run.currentAct() >= 2 && chosen->type != CardType::Curse) {
+            const int upgPct = (run.currentAct() >= 3) ? 50 : 25;
+            if (rng.nextInt(0, 99) < upgPct) {
+                ci.upgraded = true;
+            }
+        }
         out.push_back(std::move(ci));
     }
     return out;
@@ -65,7 +71,10 @@ CombatRewards RewardGenerator::generateCombatRewards(RunState& run, bool isElite
     CombatRewards rw;
     auto& rng = run.rng().stream(RngChannel::Relic);
 
-    int baseGold = isBoss ? 100 : (isElite ? rng.nextInt(25, 35) : rng.nextInt(10, 20));
+    const int actGoldBonus = (run.currentAct() - 1) * 8;
+    int baseGold = isBoss ? (100 + (run.currentAct() - 1) * 25)
+                          : (isElite ? rng.nextInt(25 + actGoldBonus, 35 + actGoldBonus)
+                                     : rng.nextInt(10 + actGoldBonus, 20 + actGoldBonus));
     if (run.player().hasRelic("amethyst_aubergine")) {
         baseGold += 15;
     }
@@ -74,8 +83,18 @@ CombatRewards RewardGenerator::generateCombatRewards(RunState& run, bool isElite
     }
     rw.gold = baseGold;
 
-    if (isElite) {
+    if (isBoss && run.currentAct() < RunState::kMaxActs) {
+        rw.relicId = run.pickUnownedRelicId(RelicTier::Boss);
+        if (rw.relicId.empty()) rw.relicId = run.pickUnownedRelicId(RelicTier::Rare);
+    } else if (isElite) {
         rw.relicId = run.pickUnownedRelicId(RelicTier::Common);
+        if (run.player().hasRelic("black_star")) {
+            const std::string second = run.pickUnownedRelicId(RelicTier::Uncommon);
+            if (!second.empty() && second != rw.relicId) {
+                rw.extraRelicId = second;
+                rw.extraRelicClaimed = false;
+            }
+        }
     }
 
     // Potion drop chance with Slay the Spire +/-10% pity counter starting at 40%

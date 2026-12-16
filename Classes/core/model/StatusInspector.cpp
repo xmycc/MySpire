@@ -50,7 +50,8 @@ void collectPowerLists(const PowerCollection& powers,
         entry.isDebuff = debuff;
         entry.showAmount = (inst.id != PowerId::Barricade && inst.id != PowerId::Sleeping &&
                         inst.id != PowerId::NoDraw && inst.id != PowerId::Plow &&
-                        inst.id != PowerId::Ringing && inst.id != PowerId::SeekingEdge);
+                        inst.id != PowerId::Ringing && inst.id != PowerId::SeekingEdge &&
+                        inst.id != PowerId::Unawakened);
         entry.description = StatusInspector::describePower(inst.id, inst.amount, ownerIsPlayer, player);
         if (debuff) {
             outDebuffs.push_back(std::move(entry));
@@ -176,6 +177,22 @@ std::string StatusInspector::describePower(PowerId id, int amount, bool ownerIsP
             return "【联机能力】每次自身获得格挡时，使其他存活队友获得一半格挡。";
         case PowerId::Flanking:
             return "【联机减益】被其他队友标记夹击，本回合来自其他玩家的攻击伤害提高 50%。";
+        case PowerId::PlatedArmor:
+            return "每回合结束获得 " + std::to_string(amount) + " 点格挡；受到未被格挡的攻击伤害时层数减 1。";
+        case PowerId::Curiosity:
+            return "每当你打出一张能力牌时，敌人获得 " + std::to_string(amount) + " 点力量。";
+        case PowerId::TimeWarp:
+            return "再打出 " + std::to_string(amount) + " 张牌后将强制结束你的回合，且敌人获得 2 点力量。";
+        case PowerId::Unawakened:
+            return "首次生命归零时不会死亡，而是回复满血并清除减益进入第二阶段！";
+        case PowerId::Fading:
+            return "将在 " + std::to_string(amount) + " 回合后自行消逝死亡。";
+        case PowerId::Explosive:
+            return "将在 " + std::to_string(amount) + " 回合后引爆，对玩家造成 30 点伤害。";
+        case PowerId::Hex:
+            return "【减益】每当你打出一张非攻击牌时，将 " + std::to_string(amount) + " 张【晕眩】洗入抽牌堆。";
+        case PowerId::Intangible:
+            return "受到的所有伤害与生命流失降低为 1 点（剩余 " + std::to_string(amount) + " 回合）。";
         case PowerId::Count:
             break;
     }
@@ -198,12 +215,18 @@ MonsterIntentSummary StatusInspector::describeMonsterIntent(const Monster& monst
         }
     }
     if (in.blockGain > 0) {
-        parts.push_back("自身获得 " + std::to_string(in.blockGain) + " 点格挡");
+        parts.push_back(in.blockAllMonsters
+                            ? ("全体敌方获得 " + std::to_string(in.blockGain) + " 点格挡")
+                            : ("自身获得 " + std::to_string(in.blockGain) + " 点格挡"));
+    }
+    if (in.healAllies > 0) {
+        parts.push_back("为全体敌方回复 " + std::to_string(in.healAllies) + " 点生命");
     }
     if (in.buffAmount != 0) {
-        if ((monster.defId == "kin_follower" && in.moveId == 2) ||
+        if (in.buffAllMonsters ||
+            (monster.defId == "kin_follower" && in.moveId == 2) ||
             (monster.defId == "kin_priest" && in.moveId == 4)) {
-            parts.push_back("全体敌方获得 " + std::to_string(in.buffAmount) + " 点【力量】");
+            parts.push_back("全体敌方获得 " + std::to_string(in.buffAmount) + " 层【" + powerNameCn(in.buffPower) + "】");
         } else {
             parts.push_back("自身获得 " + std::to_string(in.buffAmount) + " 层【" + powerNameCn(in.buffPower) + "】");
         }

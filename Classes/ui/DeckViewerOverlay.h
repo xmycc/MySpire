@@ -38,6 +38,11 @@ public:
                           const std::vector<CardInstance>& candidates,
                           int requiredCount,
                           std::function<void(std::vector<CardInstanceId>)> onConfirm);
+
+private:
+    void showCardConfirmDetail(const CardInstance& card,
+                               DeckViewerMode mode,
+                               std::function<void(CardInstanceId)> onPick);
 };
 
 } // namespace spire

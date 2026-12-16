@@ -185,6 +185,14 @@ enum class PowerId {
     Tank,
     BeaconOfHope,
     Flanking,
+    PlatedArmor,
+    Curiosity,
+    TimeWarp,
+    Unawakened,
+    Fading,
+    Explosive,
+    Hex,
+    Intangible,
     Count
 };
 
@@ -280,6 +288,16 @@ inline const char* roomTypeNameCn(RoomType r) noexcept {
     return "未知";
 }
 
+inline const char* actNameCn(int act) noexcept {
+    switch (act) {
+        case 1: return "第一幕 · 塔底";
+        case 2: return "第二幕 · 城市";
+        case 3: return "第三幕 · 终幕";
+        default: break;
+    }
+    return "高塔深处";
+}
+
 inline const char* powerNameCn(PowerId p) noexcept {
     switch (p) {
         case PowerId::Strength:        return "力量";
@@ -334,6 +352,14 @@ inline const char* powerNameCn(PowerId p) noexcept {
         case PowerId::Tank:            return "钢铁守护";
         case PowerId::BeaconOfHope:    return "希望灯塔";
         case PowerId::Flanking:        return "侧翼夹击";
+        case PowerId::PlatedArmor:     return "多层护甲";
+        case PowerId::Curiosity:       return "好奇";
+        case PowerId::TimeWarp:        return "时间扭曲";
+        case PowerId::Unawakened:      return "未觉醒";
+        case PowerId::Fading:          return "消逝";
+        case PowerId::Explosive:       return "自爆倒计时";
+        case PowerId::Hex:             return "妖术诅咒";
+        case PowerId::Intangible:      return "无实体";
         case PowerId::Count:           break;
     }
     return "状态";
@@ -393,6 +419,14 @@ inline const char* powerIconKey(PowerId p) noexcept {
         case PowerId::Tank:            return "power_barricade";
         case PowerId::BeaconOfHope:    return "power_blur";
         case PowerId::Flanking:        return "power_vulnerable";
+        case PowerId::PlatedArmor:     return "power_metallicize";
+        case PowerId::Curiosity:       return "power_enrage";
+        case PowerId::TimeWarp:        return "power_ringing";
+        case PowerId::Unawakened:      return "power_reanimate";
+        case PowerId::Fading:          return "power_doom";
+        case PowerId::Explosive:       return "power_combust";
+        case PowerId::Hex:             return "power_ringing";
+        case PowerId::Intangible:      return "power_blur";
         case PowerId::Count:           break;
     }
     return "power_strength";
@@ -401,7 +435,8 @@ inline const char* powerIconKey(PowerId p) noexcept {
 inline bool isDebuffPower(PowerId p) noexcept {
     return p == PowerId::Vulnerable || p == PowerId::Weak || p == PowerId::Frail ||
            p == PowerId::NoDraw || p == PowerId::LoseStrengthEot || p == PowerId::Poison ||
-           p == PowerId::Doom || p == PowerId::Ringing;
+           p == PowerId::Doom || p == PowerId::Ringing || p == PowerId::Hex ||
+           p == PowerId::Flanking;
 }
 
 } // namespace spire

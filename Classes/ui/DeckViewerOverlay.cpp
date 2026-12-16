@@ -86,7 +86,12 @@ bool DeckViewerOverlay::init(const std::string& title,
             pickBtn->setContentSize(Size(CardNode::kCardWidth * cardScale, CardNode::kCardHeight * cardScale));
             pickBtn->setPosition(Vec2(x, y));
             const CardInstanceId uid = card.uid;
-            pickBtn->addClickEventListener([this, uid, onPick](Ref*) {
+            const CardInstance cardCopy = card;
+            pickBtn->addClickEventListener([this, uid, cardCopy, mode, onPick](Ref*) {
+                if (mode == DeckViewerMode::PickToUpgrade || mode == DeckViewerMode::PickToTransform) {
+                    showCardConfirmDetail(cardCopy, mode, onPick);
+                    return;
+                }
                 auto cb = onPick;
                 removeFromParent();
                 if (cb) cb(uid);
@@ -259,6 +264,129 @@ bool DeckViewerOverlay::initCombatChoice(const std::string& title,
 
     syncUi();
     return true;
+}
+
+void DeckViewerOverlay::showCardConfirmDetail(const CardInstance& card,
+                                              DeckViewerMode mode,
+                                              std::function<void(CardInstanceId)> onPick) {
+    if (auto* prev = getChildByName("confirm_detail_modal")) {
+        prev->removeFromParent();
+    }
+
+    auto* modal = Node::create();
+    modal->setName("confirm_detail_modal");
+    modal->setContentSize(Size(theme::kDesignW, theme::kDesignH));
+
+    auto* dim = LayerColor::create(Color4B(4, 6, 12, 232), theme::kDesignW, theme::kDesignH);
+    modal->addChild(dim, 0);
+
+    auto touchLock = EventListenerTouchOneByOne::create();
+    touchLock->setSwallowTouches(true);
+    touchLock->onTouchBegan = [](Touch*, Event*) { return true; };
+    modal->getEventDispatcher()->addEventListenerWithSceneGraphPriority(touchLock, dim);
+    UiTheme::blockMouseWheelPropagation(dim);
+
+    auto* panel = UiTheme::makePanel(Size(860.0f, 540.0f));
+    panel->setPosition(Vec2(theme::kDesignW * 0.5f, theme::kDesignH * 0.5f));
+    modal->addChild(panel, 1);
+
+    const bool isUpgrade = (mode == DeckViewerMode::PickToUpgrade);
+    auto* hdr = UiTheme::makeLabel(
+        isUpgrade ? "确认升级此卡牌" : "确认蜕变此卡牌",
+        30.0f,
+        isUpgrade ? theme::kGoldText : Color3B(204, 152, 255));
+    hdr->setPosition(Vec2(theme::kDesignW * 0.5f, 594.0f));
+    modal->addChild(hdr, 2);
+
+    const Vec2 leftPos(445.0f, 386.0f);
+    const Vec2 rightPos(835.0f, 386.0f);
+
+    auto* beforeNode = CardNode::create(card, -1, -1, false);
+    beforeNode->setScale(0.92f);
+    beforeNode->setPosition(leftPos);
+    modal->addChild(beforeNode, 3);
+
+    auto* beforeTag = UiTheme::makeLabel(isUpgrade ? "当前状态" : "蜕变前", 16.0f, theme::kMutedText);
+    beforeTag->setPosition(Vec2(leftPos.x, 222.0f));
+    modal->addChild(beforeTag, 3);
+
+    auto* arrowLbl = UiTheme::makeLabel("➜", 42.0f, isUpgrade ? theme::kGoldText : Color3B(188, 132, 255));
+    arrowLbl->setPosition(Vec2(theme::kDesignW * 0.5f, 386.0f));
+    arrowLbl->runAction(RepeatForever::create(Sequence::create(
+        MoveBy::create(0.45f, Vec2(8.0f, 0.0f)),
+        MoveBy::create(0.45f, Vec2(-8.0f, 0.0f)),
+        nullptr)));
+    modal->addChild(arrowLbl, 3);
+
+    const auto* def = card.def();
+    std::string detailLine;
+    if (def) {
+        detailLine = std::string(cardTypeNameCn(def->type)) + " · " + cardRarityNameCn(def->rarity) + "   ";
+    }
+
+    if (isUpgrade) {
+        CardInstance preview = card;
+        preview.upgrade();
+        auto* afterNode = CardNode::create(preview, -1, -1, true);
+        afterNode->setScale(0.92f);
+        afterNode->setPosition(rightPos);
+        modal->addChild(afterNode, 3);
+
+        auto* afterTag = UiTheme::makeLabel("升级后 (+)", 16.0f, theme::kGreenText);
+        afterTag->setPosition(Vec2(rightPos.x, 222.0f));
+        modal->addChild(afterTag, 3);
+
+        const std::string costOld = card.isXCost() ? "X" : std::to_string(card.cost());
+        const std::string costNew = preview.isXCost() ? "X" : std::to_string(preview.cost());
+        detailLine += "耗能 " + costOld + " ➜ " + costNew + "   效果：" + preview.formatDescription(-1, -1);
+    } else {
+        auto* mysteryCard = Node::create();
+        mysteryCard->setPosition(rightPos);
+        auto* box = DrawNode::create();
+        const float hw = 108.0f, hh = 150.0f;
+        box->drawSolidRect(Vec2(-hw, -hh), Vec2(hw, hh), Color4F(0.09f, 0.07f, 0.16f, 0.96f));
+        box->drawRect(Vec2(-hw, -hh), Vec2(hw, hh), Color4F(0.75f, 0.45f, 1.0f, 0.95f));
+        box->drawRect(Vec2(-hw + 8.0f, -hh + 8.0f), Vec2(hw - 8.0f, hh - 8.0f), Color4F(0.36f, 0.78f, 0.96f, 0.65f));
+        mysteryCard->addChild(box, 0);
+        auto* qLbl = UiTheme::makeLabel("?", 76.0f, Color3B(212, 168, 255));
+        qLbl->setPosition(Vec2(0.0f, 24.0f));
+        mysteryCard->addChild(qLbl, 1);
+        auto* mSub = UiTheme::makeLabel("随机同稀有度\n本职业新卡牌", 18.0f, theme::kCreamText, TextHAlignment::CENTER, 180.0f);
+        mSub->setPosition(Vec2(0.0f, -58.0f));
+        mysteryCard->addChild(mSub, 1);
+        modal->addChild(mysteryCard, 3);
+
+        auto* afterTag = UiTheme::makeLabel("随机蜕变结果", 16.0f, Color3B(188, 232, 255));
+        afterTag->setPosition(Vec2(rightPos.x, 222.0f));
+        modal->addChild(afterTag, 3);
+
+        detailLine += "当前效果：" + card.formatDescription(-1, -1);
+    }
+
+    auto* detailLbl = UiTheme::makeLabel(detailLine, 16.5f, theme::kCreamText, TextHAlignment::CENTER, 780.0f);
+    detailLbl->setDimensions(780.0f, 44.0f);
+    detailLbl->setHorizontalAlignment(TextHAlignment::CENTER);
+    detailLbl->setVerticalAlignment(TextVAlignment::CENTER);
+    detailLbl->setOverflow(Label::Overflow::SHRINK);
+    detailLbl->setPosition(Vec2(theme::kDesignW * 0.5f, 182.0f));
+    modal->addChild(detailLbl, 3);
+
+    const CardInstanceId uid = card.uid;
+    auto* confirmBtn = UiTheme::makeButton(isUpgrade ? "确认升级" : "确认蜕变", Size(210.0f, 48.0f), [this, uid, onPick]() {
+        auto cb = onPick;
+        removeFromParent();
+        if (cb) cb(uid);
+    }, true, 20.0f);
+    confirmBtn->setPosition(Vec2(theme::kDesignW * 0.5f - 130.0f, 128.0f));
+    modal->addChild(confirmBtn, 4);
+
+    auto* backBtn = UiTheme::makeButton("返回重选", Size(210.0f, 48.0f), [modal]() {
+        modal->removeFromParent();
+    }, false, 20.0f);
+    backBtn->setPosition(Vec2(theme::kDesignW * 0.5f + 130.0f, 128.0f));
+    modal->addChild(backBtn, 4);
+
+    addChild(modal, 20);
 }
 
 } // namespace spire

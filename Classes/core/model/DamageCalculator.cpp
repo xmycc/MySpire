@@ -208,6 +208,9 @@ HitResolution DamageCalculator::resolveIncomingHit(Combatant& defender,
     if (incomingDamage <= 0 || !defender.isAlive()) {
         return res;
     }
+    if (incomingDamage > 1 && defender.powers().has(PowerId::Intangible)) {
+        incomingDamage = 1;
+    }
     if (type == DamageType::HpLoss) {
         res.hpLost = defender.takeUnblockedHpLoss(incomingDamage);
         return res;

@@ -1,4 +1,5 @@
 #include "ui/PauseMenuOverlay.h"
+#include "core/model/DeveloperApi.h"
 #include "core/model/Types.h"
 #include "scenes/SceneNavigator.h"
 #include "ui/UiTheme.h"
@@ -34,7 +35,7 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
     _eventDispatcher->addEventListenerWithSceneGraphPriority(touchListener, blocker);
     UiTheme::blockMouseWheelPropagation(blocker);
 
-    const float panelH = inRunMode_ ? 560.0f : 430.0f;
+    const float panelH = inRunMode_ ? 610.0f : 490.0f;
     auto* panel = UiTheme::makePanel(Size(620.0f, panelH));
     panel->setPosition(Vec2(theme::kDesignW * 0.5f, theme::kDesignH * 0.5f));
     addChild(panel, 1);
@@ -48,7 +49,8 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
     if (inRunMode_) {
         const auto& run = SceneNavigator::instance().run();
         const std::string sub = std::string(characterNameCn(run.player().characterClass)) +
-                                "  ·  第 " + std::to_string(run.currentFloor()) +
+                                "  ·  " + actNameCn(run.currentAct()) +
+                                " 第 " + std::to_string(run.currentFloor()) +
                                 " 层  ·  生命 " + std::to_string(run.player().hp()) + "/" + std::to_string(run.player().maxHp()) +
                                 "  ·  种子 " + std::to_string(run.rng().masterSeed());
         auto* subLbl = UiTheme::makeLabel(sub, 15.5f, theme::kCreamText);
@@ -134,13 +136,30 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
         abandonBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY));
         addChild(abandonBtn, 3);
         abandonLabel_ = dynamic_cast<Label*>(abandonBtn->getChildByName("btn_label"));
+        rowY -= 54.0f;
     } else {
         auto* closeBtn = UiTheme::makeButton("保存并关闭", Size(260.0f, 48.0f), [this]() {
             closeSelf();
         }, true, 20.0f);
-        closeBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY - 12.0f));
+        closeBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY - 8.0f));
         addChild(closeBtn, 3);
+        rowY -= 60.0f;
     }
+
+    auto* reloadBtn = UiTheme::makeButton("开发者：热重载配置与 Mod (F5)", Size(360.0f, 38.0f), [this]() {
+        std::string summary;
+        const bool ok = DeveloperApi::reloadContentAndMods(&summary);
+        if (auto* old = getChildByName("dev_reload_msg")) old->removeFromParent();
+        auto* msg = UiTheme::makeLabel(summary, 15.0f, ok ? theme::kGreenText : theme::kRedText);
+        msg->setDimensions(560.0f, 24.0f);
+        msg->setHorizontalAlignment(TextHAlignment::CENTER);
+        msg->setOverflow(Label::Overflow::SHRINK);
+        msg->setName("dev_reload_msg");
+        msg->setPosition(Vec2(theme::kDesignW * 0.5f, theme::kDesignH * 0.5f - (inRunMode_ ? 286.0f : 226.0f)));
+        addChild(msg, 5);
+    }, false, 15.5f);
+    reloadBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY - 2.0f));
+    addChild(reloadBtn, 3);
 
     auto* resizeListener = EventListenerCustom::create(GLViewImpl::EVENT_WINDOW_RESIZED, [this](EventCustom*) {
         refreshToggles();

@@ -2,6 +2,7 @@
 #include "core/model/CombatActions.h"
 #include "core/model/ContentDatabase.h"
 #include "core/model/DamageCalculator.h"
+#include "core/model/DeveloperApi.h"
 #include "core/model/MonsterAI.h"
 #include "core/model/Potion.h"
 #include "core/model/Relic.h"
@@ -400,6 +401,10 @@ bool CombatEngine::canPlayCardAs(PlayerId actorId,
         if (outReason) *outReason = "耳鸣状态：本回合最多只能打出 1 张牌";
         return false;
     }
+    if (slot->player->hasRelic("velvet_choker") && slot->cardsPlayedThisTurn >= 6) {
+        if (outReason) *outReason = "天鹅绒颈圈：每回合最多只能打出 6 张牌";
+        return false;
+    }
     const CardInstance* card = findCardInHand(actorId, cardUid);
     if (!card) {
         if (outReason) *outReason = "手牌中未找到该卡牌";
@@ -498,6 +503,21 @@ bool CombatEngine::playCardAs(PlayerId actorId,
         }
     }
 
+    // Awakened One Curiosity triggers whenever a Power card is played!
+    if (def->type == CardType::Power) {
+        for (const auto& m : monsters_) {
+            if (m.isAlive() && m.powers().has(PowerId::Curiosity)) {
+                const int curAmt = m.powers().get(PowerId::Curiosity);
+                actions_.emplaceBottom<ApplyPowerAction>(false, m.uid, PowerId::Strength, curAmt, false);
+            }
+        }
+    }
+
+    // Chosen Hex shuffles Dazed when playing non-Attack cards!
+    if (def->type != CardType::Attack && p.powers().has(PowerId::Hex)) {
+        actions_.emplaceBottom<AddTempCardAction>("dazed", PileDestination::DrawRandom, false, p.powers().get(PowerId::Hex), p.uid);
+    }
+
     // After Image triggers before card effect (e.g. helps Body Slam)
     if (p.powers().has(PowerId::AfterImage)) {
         actions_.emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), p.powers().get(PowerId::AfterImage), p.uid);
@@ -517,6 +537,23 @@ bool CombatEngine::playCardAs(PlayerId actorId,
                                                        DamageType::Thorns, p.uid);
     }
 
+    // Time Eater Time Warp countdown (12 -> 0 triggers +2 Strength and forces turn end)
+    for (auto& m : monsters_) {
+        if (!m.isAlive() || !m.powers().has(PowerId::TimeWarp)) continue;
+        const int left = m.powers().get(PowerId::TimeWarp) - 1;
+        if (left <= 0) {
+            m.powers().set(PowerId::TimeWarp, 12);
+            bus_.publish(PowerChangedEvent{false, m.uid, PowerId::TimeWarp, 12, 11});
+            actions_.emplaceBottom<ApplyPowerAction>(false, m.uid, PowerId::Strength, 2, false);
+            slot.turnEnded = true;
+            turnBarrier_.setPlayerReady(p.uid, true);
+            bus_.publish(PlayerTurnReadyEvent{p.uid, true});
+        } else {
+            m.powers().set(PowerId::TimeWarp, left);
+            bus_.publish(PowerChangedEvent{false, m.uid, PowerId::TimeWarp, left, -1});
+        }
+    }
+
     // Move played card to destination & consume attack-tracking relics AFTER effects/choices resolve
     actions_.emplaceBottom<FinishCardPlayAction>(p.uid);
 
@@ -528,12 +565,19 @@ bool CombatEngine::playCardAs(PlayerId actorId,
 bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
                                        const CardInstance& card,
                                        MonsterInstanceId target,
-                                       PlayerId,
+                                       PlayerId targetAlly,
                                        int xValue) {
     Player& player = *slot.player;
     const PlayerId pid = player.uid;
     const auto* def = card.def();
     const std::string& id = card.defId;
+    if (auto customFn = CardEffectRegistry::findEffect(id)) {
+        customFn(*this, card, pid, target, targetAlly, xValue);
+        return true;
+    }
+    if (def && !def->customEffects.empty()) {
+        return DeveloperApi::executeDeclarativeCardEffects(*this, card, pid, target, targetAlly, xValue);
+    }
     const int blk = previewBlockFor(pid, card);
     CardInstance& mutableCard = *slot.inFlightCard;
     if (id == "strike_r" || id == "strike_g" || id == "shiv" || id == "slice" || id == "backstab" ||
@@ -1919,6 +1963,10 @@ void CombatEngine::finishInFlightCardPlay(PlayerId actorId) {
         s->discardPile.push_back(std::move(card));
         publishPileCounts(*s);
     }
+    if (!isCombatOver() && !s->pendingChoice.active && turnBarrier_.allLivingReady() &&
+        fsm_.currentState() == CombatPhase::PlayerInput) {
+        fsm_.transitionTo(CombatPhase::PlayerTurnEnd);
+    }
 }
 
 void CombatEngine::onPlayerLostHp(int amount, PlayerId playerId) {
@@ -1933,6 +1981,10 @@ void CombatEngine::onPlayerLostHp(int amount, PlayerId playerId) {
             actions_.emplaceBottom<DrawCardsAction>(3, p.uid);
             bus_.publish(RelicTriggeredEvent{"centennial_puzzle", p.uid});
         }
+    }
+    if (p.hasRelic("runic_cube")) {
+        actions_.emplaceBottom<DrawCardsAction>(1, p.uid);
+        bus_.publish(RelicTriggeredEvent{"runic_cube", p.uid});
     }
 
     auto reduceBfb = [](std::vector<CardInstance>& pile) {
@@ -1976,6 +2028,17 @@ void CombatEngine::onMonsterTookUnblockedDamage(Monster& m, int dmg, DamageType 
             const int amt = m.powers().get(PowerId::CurlUp);
             m.powers().remove(PowerId::CurlUp);
             actions_.emplaceTop<GainBlockAction>(false, m.uid, amt);
+        }
+
+        if (m.powers().has(PowerId::PlatedArmor) && m.isAlive()) {
+            const int rem = m.powers().get(PowerId::PlatedArmor) - 1;
+            if (rem <= 0) {
+                m.powers().remove(PowerId::PlatedArmor);
+                bus_.publish(PowerChangedEvent{false, m.uid, PowerId::PlatedArmor, 0, -1});
+            } else {
+                m.powers().set(PowerId::PlatedArmor, rem);
+                bus_.publish(PowerChangedEvent{false, m.uid, PowerId::PlatedArmor, rem, -1});
+            }
         }
     }
 
@@ -2062,6 +2125,9 @@ void CombatEngine::spawnSplitSlimes(MonsterInstanceId parentUid) {
         child.setName(def->name);
         child.spriteKey = def->sprite;
         child.spriteScale = def->scale;
+        child.tintR = def->tint[0];
+        child.tintG = def->tint[1];
+        child.tintB = def->tint[2];
         child.tier = def->tier;
         child.initHp(childHp, childHp);
         const MonsterInstanceId newUid = child.uid;
@@ -2075,6 +2141,23 @@ void CombatEngine::spawnSplitSlimes(MonsterInstanceId parentUid) {
 }
 
 void CombatEngine::onMonsterDied(Monster& m) {
+    if (m.powers().has(PowerId::Unawakened)) {
+        m.powers().remove(PowerId::Unawakened);
+        m.powers().remove(PowerId::Curiosity);
+        m.powers().remove(PowerId::Vulnerable);
+        m.powers().remove(PowerId::Weak);
+        m.powers().remove(PowerId::Poison);
+        m.powers().remove(PowerId::Doom);
+        m.clearBlock();
+        m.initHp(m.maxHp(), m.maxHp());
+        m.aiPhase = 1;
+        m.turnCount = 0;
+        MonsterAIRegistry::rollIntent(m, player(), rng_.stream(RngChannel::CombatAI));
+        bus_.publish(HealedEvent{false, m.uid, m.maxHp(), PlayerId(1)});
+        bus_.publish(PowerChangedEvent{false, m.uid, PowerId::Unawakened, 0, -1});
+        bus_.publish(MonsterIntentChangedEvent{m.uid});
+        return;
+    }
     monstersKilled_ += 1;
     if (m.powers().has(PowerId::SporeCloud)) {
         const int vuln = m.powers().get(PowerId::SporeCloud);

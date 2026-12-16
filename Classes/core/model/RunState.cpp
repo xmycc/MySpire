@@ -96,7 +96,9 @@ void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
     deckIdGen_.reset(1);
     populateStarterDeck(heroClass, masterDeck_, deckIdGen_);
 
-    map_ = MapGenerator::generateAct1(rng_.stream(RngChannel::Map));
+    map_ = MapGenerator::generateAct(1, rng_.stream(RngChannel::Map));
+    currentAct_ = 1;
+    pendingActTransition_ = false;
     currentNodeId_ = MapNodeId::invalid();
     currentFloor_ = 0;
     currentRoomType_ = RoomType::Event;
@@ -166,9 +168,41 @@ void RunState::completeNeowAndOpenMap() {
     fsm_.transitionTo(RunPhase::MapScreen);
 }
 
+void RunState::advanceToNextAct() {
+    if (currentAct_ >= kMaxActs) return;
+    currentAct_ += 1;
+    pendingActTransition_ = false;
+    currentNodeId_ = MapNodeId::invalid();
+    currentFloor_ = 0;
+    currentRoomType_ = RoomType::Event;
+    normalFightCount_ = 0;
+    eliteFightCount_ = 0;
+    usedNormalEncounters_.clear();
+    usedEliteEncounters_.clear();
+    restActionTaken_ = false;
+    treasureOpened_ = false;
+    eventResolved_ = false;
+    eventSummary_.clear();
+    activeEvent_ = nullptr;
+    activeEventId_.clear();
+
+    for (Player* p : partyPlayers()) {
+        if (p) {
+            p->initHp(p->maxHp(), p->maxHp());
+            p->downedInCombat = false;
+        }
+    }
+    map_ = MapGenerator::generateAct(currentAct_, rng_.stream(RngChannel::Map));
+}
+
 void RunState::completeNonCombatRoomAndOpenMap() {
     if (!player_.isAlive()) {
         fsm_.transitionTo(RunPhase::Defeat);
+        return;
+    }
+    if (pendingActTransition_) {
+        advanceToNextAct();
+        fsm_.transitionTo(RunPhase::MapScreen);
         return;
     }
     activeEvent_ = nullptr;
@@ -221,7 +255,14 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
         case RoomType::Event: {
             std::vector<const EventDef*> pool;
             for (const auto& ev : ContentDatabase::instance().allEvents()) {
-                if (ev.id != "neow") pool.push_back(&ev);
+                if (ev.id != "neow" && (ev.act == 0 || ev.act == currentAct_)) {
+                    pool.push_back(&ev);
+                }
+            }
+            if (pool.empty()) {
+                for (const auto& ev : ContentDatabase::instance().allEvents()) {
+                    if (ev.id != "neow") pool.push_back(&ev);
+                }
             }
             if (!pool.empty()) {
                 const int idx = rng_.stream(RngChannel::Event).nextInt(0, static_cast<int>(pool.size()) - 1);
@@ -296,7 +337,14 @@ void RunState::finishCombat(bool victory) {
     }
     if (currentRoomType_ == RoomType::Boss) {
         combat_.reset();
-        fsm_.transitionTo(RunPhase::Victory);
+        if (currentAct_ < kMaxActs) {
+            pendingActTransition_ = true;
+            pendingRewards_ = RewardGenerator::generateCombatRewards(*this, false, true);
+            fsm_.transitionTo(RunPhase::PostCombatReward);
+        } else {
+            pendingActTransition_ = false;
+            fsm_.transitionTo(RunPhase::Victory);
+        }
         return;
     }
     const bool isElite = (currentRoomType_ == RoomType::Elite);
@@ -379,6 +427,9 @@ Monster RunState::makeMonster(const std::string& defId, std::uint32_t uidVal) {
         m.setName(def->name);
         m.spriteKey = def->sprite;
         m.spriteScale = def->scale;
+        m.tintR = def->tint[0];
+        m.tintG = def->tint[1];
+        m.tintB = def->tint[2];
         m.tier = def->tier;
         const int hp = rng_.stream(RngChannel::Monster).nextInt(def->minHp, def->maxHp);
         m.initHp(hp, hp);
@@ -399,6 +450,21 @@ std::vector<Monster> RunState::buildEncounter(RoomType type, int floor, int pref
             out.push_back(makeMonster("kin_follower", 1));
             out.push_back(makeMonster("kin_priest", 2));
             out.push_back(makeMonster("kin_follower", 3));
+        } else if (map_.actBossId == "bronze_automaton") {
+            out.push_back(makeMonster("bronze_orb", 1));
+            out.push_back(makeMonster("bronze_automaton", 2));
+            out.push_back(makeMonster("bronze_orb", 3));
+        } else if (map_.actBossId == "the_collector") {
+            out.push_back(makeMonster("torch_head", 1));
+            out.push_back(makeMonster("the_collector", 2));
+            out.push_back(makeMonster("torch_head", 3));
+        } else if (map_.actBossId == "awakened_one") {
+            out.push_back(makeMonster("cultist", 1));
+            out.push_back(makeMonster("awakened_one", 2));
+            out.push_back(makeMonster("cultist", 3));
+        } else if (map_.actBossId == "donu_deca") {
+            out.push_back(makeMonster("donu", 1));
+            out.push_back(makeMonster("deca", 2));
         } else {
             out.push_back(makeMonster(map_.actBossId, 1));
         }
@@ -428,6 +494,122 @@ std::vector<Monster> RunState::buildEncounter(RoomType type, int floor, int pref
         usedHistory.push_back(chosen);
         return chosen;
     };
+
+    if (currentAct_ == 2) {
+        if (type == RoomType::Elite) {
+            eliteFightCount_ += 1;
+            const int pick = pickUniqueId(0, 2, usedEliteEncounters_);
+            switch (pick) {
+                case 0:
+                    out.push_back(makeMonster("gremlin_leader", 1));
+                    out.push_back(makeMonster("mad_gremlin", 2));
+                    out.push_back(makeMonster("sneaky_gremlin", 3));
+                    break;
+                case 1: out.push_back(makeMonster("book_of_stabbing", 1)); break;
+                default:
+                    out.push_back(makeMonster("blue_slaver", 1));
+                    out.push_back(makeMonster("taskmaster", 2));
+                    out.push_back(makeMonster("red_slaver", 3));
+                    break;
+            }
+            return out;
+        }
+
+        const int fightIdx = normalFightCount_++;
+        const bool useEasyPool = (fightIdx < 2) && (floor <= 2);
+        const int minId = useEasyPool ? 0 : 6;
+        const int maxId = useEasyPool ? 5 : 11;
+        const int pick = pickUniqueId(minId, maxId, usedNormalEncounters_);
+        switch (pick) {
+            case 0:
+                out.push_back(makeMonster("byrd", 1));
+                out.push_back(makeMonster("byrd", 2));
+                break;
+            case 1: out.push_back(makeMonster("chosen", 1)); break;
+            case 2: out.push_back(makeMonster("shelled_parasite", 1)); break;
+            case 3: out.push_back(makeMonster("spheric_guardian", 1)); break;
+            case 4:
+                out.push_back(makeMonster("looter", 1));
+                out.push_back(makeMonster("fungi_beast", 2));
+                break;
+            case 5: out.push_back(makeMonster("snake_plant", 1)); break;
+            case 6:
+                out.push_back(makeMonster("chosen", 1));
+                out.push_back(makeMonster("byrd", 2));
+                break;
+            case 7:
+                out.push_back(makeMonster("centurion", 1));
+                out.push_back(makeMonster("mystic", 2));
+                break;
+            case 8: out.push_back(makeMonster("snecko", 1)); break;
+            case 9:
+                out.push_back(makeMonster("shelled_parasite", 1));
+                out.push_back(makeMonster("fungi_beast", 2));
+                break;
+            case 10: out.push_back(makeMonster("snake_plant", 1)); break;
+            default:
+                out.push_back(makeMonster("spheric_guardian", 1));
+                out.push_back(makeMonster("looter", 2));
+                break;
+        }
+        return out;
+    }
+
+    if (currentAct_ == 3) {
+        if (type == RoomType::Elite) {
+            eliteFightCount_ += 1;
+            const int pick = pickUniqueId(0, 2, usedEliteEncounters_);
+            switch (pick) {
+                case 0: out.push_back(makeMonster("giant_head", 1)); break;
+                case 1: out.push_back(makeMonster("nemesis", 1)); break;
+                default:
+                    out.push_back(makeMonster("reptomancer", 1));
+                    out.push_back(makeMonster("dagger_minion", 2));
+                    out.push_back(makeMonster("dagger_minion", 3));
+                    break;
+            }
+            return out;
+        }
+
+        const int fightIdx = normalFightCount_++;
+        const bool useEasyPool = (fightIdx < 2) && (floor <= 2);
+        const int minId = useEasyPool ? 0 : 5;
+        const int maxId = useEasyPool ? 4 : 9;
+        const int pick = pickUniqueId(minId, maxId, usedNormalEncounters_);
+        switch (pick) {
+            case 0: out.push_back(makeMonster("orb_walker", 1)); break;
+            case 1:
+                out.push_back(makeMonster("darkling", 1));
+                out.push_back(makeMonster("darkling", 2));
+                break;
+            case 2:
+                out.push_back(makeMonster("repulsor", 1));
+                out.push_back(makeMonster("spiker", 2));
+                break;
+            case 3:
+                out.push_back(makeMonster("exploder", 1));
+                out.push_back(makeMonster("repulsor", 2));
+                break;
+            case 4: out.push_back(makeMonster("writhing_mass", 1)); break;
+            case 5: out.push_back(makeMonster("transient", 1)); break;
+            case 6:
+                out.push_back(makeMonster("spiker", 1));
+                out.push_back(makeMonster("exploder", 2));
+                out.push_back(makeMonster("repulsor", 3));
+                break;
+            case 7:
+                out.push_back(makeMonster("darkling", 1));
+                out.push_back(makeMonster("darkling", 2));
+                out.push_back(makeMonster("darkling", 3));
+                break;
+            case 8:
+                out.push_back(makeMonster("orb_walker", 1));
+                out.push_back(makeMonster("spiker", 2));
+                break;
+            default: out.push_back(makeMonster("writhing_mass", 1)); break;
+        }
+        return out;
+    }
 
     if (type == RoomType::Elite) {
         eliteFightCount_ += 1;

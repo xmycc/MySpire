@@ -50,9 +50,12 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
     pickerNode_->setVisible(false);
     addChild(pickerNode_, 10);
 
-    auto* nextBtn = UiTheme::makeButton("继续前进", Size(210.0f, 50.0f), [this]() {
+    const std::string proceedTitle = run.isPendingActTransition()
+                                         ? (run.currentAct() == 1 ? "前往第二幕 · 城市" : "前往第三幕 · 终幕")
+                                         : "继续前进";
+    auto* nextBtn = UiTheme::makeButton(proceedTitle, Size(230.0f, 50.0f), [this]() {
         if (onProceed_) onProceed_();
-    }, true, 22.0f);
+    }, true, 20.0f);
     nextBtn->setPosition(Vec2(theme::kDesignW * 0.5f, 110.0f));
     addChild(nextBtn, 4);
 
@@ -85,6 +88,21 @@ void RewardOverlay::rebuildList() {
             auto& r = run_->pendingRewards();
             run_->grantRelic(r.relicId);
             r.relicClaimed = true;
+            if (onRewardClaimed_) onRewardClaimed_();
+            rebuildList();
+        }, true, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+        y -= 72.0f;
+    }
+
+    if (!rw.extraRelicClaimed && !rw.extraRelicId.empty()) {
+        const auto* rdef = ContentDatabase::instance().findRelic(rw.extraRelicId);
+        const std::string label = "黑星遗物：" + (rdef ? rdef->name : rw.extraRelicId);
+        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+            auto& r = run_->pendingRewards();
+            run_->grantRelic(r.extraRelicId);
+            r.extraRelicClaimed = true;
             if (onRewardClaimed_) onRewardClaimed_();
             rebuildList();
         }, true, 20.0f);

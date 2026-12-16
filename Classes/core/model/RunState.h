@@ -49,6 +49,8 @@ struct CombatEntrySnapshot {
  */
 class RunState {
 public:
+    static constexpr int kMaxActs = 3;
+
     RunState();
 
     void startNewRun(std::uint64_t seed, CharacterClass heroClass = CharacterClass::Ironclad);
@@ -83,6 +85,7 @@ public:
     void completeNeowAndOpenMap();
     void completeNonCombatRoomAndOpenMap();
     void finishCombat(bool victory);
+    void advanceToNextAct();
 
     // Deck & Inventory helpers
     CardInstanceId addCardToMasterDeck(const std::string& defId, bool upgraded = false);
@@ -116,6 +119,11 @@ public:
     const SpireMap& map() const noexcept { return map_; }
     MapNodeId currentNodeId() const noexcept { return currentNodeId_; }
     void setCurrentNodeId(MapNodeId id) noexcept { currentNodeId_ = id; }
+    int currentAct() const noexcept { return currentAct_; }
+    void setCurrentAct(int act) noexcept { currentAct_ = std::clamp(act, 1, kMaxActs); }
+    bool isPendingActTransition() const noexcept { return pendingActTransition_; }
+    void setPendingActTransition(bool pending) noexcept { pendingActTransition_ = pending; }
+    int totalFloor() const noexcept { return (currentAct_ - 1) * SpireMap::kBossFloor + currentFloor_; }
     int currentFloor() const noexcept { return currentFloor_; }
     void setCurrentFloor(int f) noexcept { currentFloor_ = f; }
     RoomType currentRoomType() const noexcept { return currentRoomType_; }
@@ -196,6 +204,8 @@ private:
 
     SpireMap map_;
     MapNodeId currentNodeId_;
+    int currentAct_ = 1;
+    bool pendingActTransition_ = false;
     int currentFloor_ = 0;
     RoomType currentRoomType_ = RoomType::Monster;
 

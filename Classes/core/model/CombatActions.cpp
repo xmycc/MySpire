@@ -42,6 +42,9 @@ void DamageAction::execute(CombatEngine& ctx) {
         }
 
         const bool hasTorii = player.hasRelic("torii");
+        if (amount_ > 1 && player.powers().has(PowerId::Intangible)) {
+            amount_ = 1;
+        }
 
         // Resolve Block + Osty interception + Torii + Beating Remnant cleanly
         HitResolution hit;
@@ -410,10 +413,18 @@ void EnemyExecuteIntentAction::execute(CombatEngine& ctx) {
 
     // 1. Block first if Defend / AttackDefend / DefendBuff
     if (intent.blockGain > 0) {
-        batch.push_back(std::make_unique<GainBlockAction>(false, m->uid, intent.blockGain));
+        if (intent.blockAllMonsters) {
+            for (const auto& allyM : ctx.monsters()) {
+                if (allyM.isAlive()) {
+                    batch.push_back(std::make_unique<GainBlockAction>(false, allyM.uid, intent.blockGain));
+                }
+            }
+        } else {
+            batch.push_back(std::make_unique<GainBlockAction>(false, m->uid, intent.blockGain));
+        }
     }
 
-    // 1b. Special Boss Stun / Heal moves
+    // 1b. Special Boss / Act 2 / Act 3 moves (Stun, Heal, BuffAll, Explosive/Fading)
     if (m->defId == "ceremonial_beast" && intent.moveId == 99) {
         m->aiPhase = 101;
     }
@@ -422,6 +433,19 @@ void EnemyExecuteIntentAction::execute(CombatEngine& ctx) {
             batch.push_back(std::make_unique<HealAction>(false, m->uid, 15));
         } else if (intent.moveId == 5) {
             m->aiPhase += 1;
+        }
+    }
+    if (m->defId == "time_eater" && intent.moveId == 4) {
+        const int halfMax = m->maxHp() / 2;
+        if (m->hp() < halfMax) {
+            batch.push_back(std::make_unique<HealAction>(false, m->uid, halfMax - m->hp()));
+        }
+    }
+    if (intent.healAllies > 0) {
+        for (const auto& allyM : ctx.monsters()) {
+            if (allyM.isAlive()) {
+                batch.push_back(std::make_unique<HealAction>(false, allyM.uid, intent.healAllies));
+            }
         }
     }
 
@@ -437,14 +461,15 @@ void EnemyExecuteIntentAction::execute(CombatEngine& ctx) {
             }
         }
     } else if (intent.blockGain > 0 || intent.buffAmount != 0 || intent.debuffAmount != 0 ||
-               !intent.statusCardId.empty() ||
+               intent.healAllies > 0 || !intent.statusCardId.empty() ||
                (m->defId == "waterfall_giant" && (intent.moveId == 4 || intent.moveId == 5))) {
         ctx.bus().publish(MonsterAttackAnimEvent{m->uid, intent.type, 0});
     }
 
     // 3. Buffs (Strength / Ritual / Enrage / SteamEruption / Team buffs)
     if (intent.buffAmount != 0) {
-        if ((m->defId == "kin_follower" && intent.moveId == 2) ||
+        if (intent.buffAllMonsters ||
+            (m->defId == "kin_follower" && intent.moveId == 2) ||
             (m->defId == "kin_priest" && intent.moveId == 4)) {
             batch.push_back(std::make_unique<BuffAllMonstersAction>(intent.buffPower, intent.buffAmount));
         } else {
@@ -486,6 +511,35 @@ void EnemyExecuteIntentAction::execute(CombatEngine& ctx) {
 
     if (m->powers().has(PowerId::Metallicize)) {
         batch.push_back(std::make_unique<GainBlockAction>(false, m->uid, m->powers().get(PowerId::Metallicize)));
+    }
+    if (m->powers().has(PowerId::PlatedArmor)) {
+        batch.push_back(std::make_unique<GainBlockAction>(false, m->uid, m->powers().get(PowerId::PlatedArmor)));
+    }
+    if (m->powers().has(PowerId::Explosive)) {
+        const int expLeft = m->powers().get(PowerId::Explosive) - 1;
+        if (expLeft <= 0) {
+            m->powers().remove(PowerId::Explosive);
+            for (Player* targetP : living) {
+                batch.push_back(std::make_unique<DamageAction>(
+                    MonsterInstanceId::invalid(), 30, DamageType::Thorns, true, true, m->uid, targetP->uid));
+            }
+            batch.push_back(std::make_unique<DamageAction>(
+                m->uid, m->maxHp() + m->block() + 10, DamageType::HpLoss, true, false));
+        } else {
+            m->powers().set(PowerId::Explosive, expLeft);
+            ctx.bus().publish(PowerChangedEvent{false, m->uid, PowerId::Explosive, expLeft, -1});
+        }
+    }
+    if (m->powers().has(PowerId::Fading)) {
+        const int fadeLeft = m->powers().get(PowerId::Fading) - 1;
+        if (fadeLeft <= 0) {
+            m->powers().remove(PowerId::Fading);
+            batch.push_back(std::make_unique<DamageAction>(
+                m->uid, m->maxHp() + m->block() + 10, DamageType::HpLoss, true, false));
+        } else {
+            m->powers().set(PowerId::Fading, fadeLeft);
+            ctx.bus().publish(PowerChangedEvent{false, m->uid, PowerId::Fading, fadeLeft, -1});
+        }
     }
     if (m->powers().has(PowerId::Ritual)) {
         const int r = m->powers().get(PowerId::Ritual);

@@ -13,6 +13,7 @@
 #include "core/model/CombatEngine.h"
 #include "core/model/ContentDatabase.h"
 #include "core/model/DamageCalculator.h"
+#include "core/model/DeveloperApi.h"
 #include "core/model/EventModel.h"
 #include "core/model/MapGenerator.h"
 #include "core/model/MonsterAI.h"
@@ -2333,6 +2334,356 @@ void testCardAnimationEventsAndEventCardChanges() {
     }
 }
 
+void testAct2Act3ProgressionAndDeveloperInterfaces() {
+    ++gTestsRun;
+
+    // 1. MapGenerator Act 2 & Act 3 invariants
+    RngStream rng2(202602ULL);
+    RngStream rng3(202603ULL);
+    SpireMap map2 = MapGenerator::generateAct(2, rng2);
+    SpireMap map3 = MapGenerator::generateAct(3, rng3);
+    CHECK(map2.actNumber == 2);
+    CHECK(map3.actNumber == 3);
+    const std::set<std::string> act2Bosses{"bronze_automaton", "the_champ", "the_collector"};
+    const std::set<std::string> act3Bosses{"awakened_one", "time_eater", "donu_deca"};
+    CHECK(act2Bosses.count(map2.actBossId) == 1);
+    CHECK(act3Bosses.count(map3.actBossId) == 1);
+    CHECK(!map2.nodesOnFloor(SpireMap::kBossFloor).empty());
+    CHECK(!map3.nodesOnFloor(SpireMap::kBossFloor).empty());
+    for (int f = 1; f <= SpireMap::kNormalFloors; ++f) {
+        for (const MapNode* n : map2.nodesOnFloor(f)) {
+            if (n->type == RoomType::Monster || n->type == RoomType::Elite) CHECK(n->encounterId >= 0);
+        }
+        for (const MapNode* n : map3.nodesOnFloor(f)) {
+            if (n->type == RoomType::Monster || n->type == RoomType::Elite) CHECK(n->encounterId >= 0);
+        }
+    }
+
+    // 2. Full 3-Act RunState progression + SaveManager Act/transition persistence
+    RunState run;
+    run.startNewRun(12345ULL, CharacterClass::Ironclad);
+    CHECK(run.currentAct() == 1);
+    CHECK(!run.isPendingActTransition());
+    run.player().takeUnblockedHpLoss(18);
+    CHECK(run.player().hp() < run.player().maxHp());
+
+    // Enter Act 1 Boss node from floor 15
+    const auto f15_act1 = run.map().nodesOnFloor(SpireMap::kNormalFloors);
+    CHECK(!f15_act1.empty());
+    run.setCurrentNodeId(f15_act1.front()->id);
+    run.setPhase(RunPhase::MapScreen);
+    const auto bossReach1 = run.map().reachableNextNodes(run.currentNodeId());
+    CHECK(bossReach1.size() == 1);
+    CHECK(run.enterMapNode(bossReach1.front()));
+    CHECK(run.currentFloor() == SpireMap::kBossFloor);
+    CHECK(run.currentRoomType() == RoomType::Boss);
+    CHECK(run.combat() != nullptr);
+
+    run.finishCombat(true);
+    CHECK(run.phase() == RunPhase::PostCombatReward);
+    CHECK(run.isPendingActTransition());
+    const std::string& bossRelic1 = run.pendingRewards().relicId;
+    const RelicDef* bossRelicDef1 = ContentDatabase::instance().findRelic(bossRelic1);
+    CHECK(bossRelicDef1 != nullptr && bossRelicDef1->tier == RelicTier::Boss);
+
+    // Save/Load round-trip while pending transition from Act 1 Boss reward -> Act 2
+    const std::string savedAct1Pending = SaveManager::serializeToJson(run);
+    RunState restoredAct1Pending;
+    std::string saveErr;
+    CHECK(SaveManager::deserializeFromJson(savedAct1Pending, restoredAct1Pending, &saveErr));
+    CHECK(restoredAct1Pending.currentAct() == 1);
+    CHECK(restoredAct1Pending.isPendingActTransition());
+    CHECK(restoredAct1Pending.pendingRewards().relicId == bossRelic1);
+
+    // Complete PostCombatReward -> advance to Act 2 with full HP heal
+    run.completeNonCombatRoomAndOpenMap();
+    CHECK(run.currentAct() == 2);
+    CHECK(!run.isPendingActTransition());
+    CHECK(run.phase() == RunPhase::MapScreen);
+    CHECK(run.map().actNumber == 2);
+    CHECK(run.currentFloor() == 0);
+    CHECK(run.player().hp() == run.player().maxHp());
+
+    const std::string savedAct2 = SaveManager::serializeToJson(run);
+    RunState restoredAct2;
+    CHECK(SaveManager::deserializeFromJson(savedAct2, restoredAct2, &saveErr));
+    CHECK(restoredAct2.currentAct() == 2 && restoredAct2.map().actNumber == 2);
+
+    // Reach & clear Act 2 Boss -> advance to Act 3
+    const auto f15_act2 = run.map().nodesOnFloor(SpireMap::kNormalFloors);
+    CHECK(!f15_act2.empty());
+    run.setCurrentNodeId(f15_act2.front()->id);
+    run.setPhase(RunPhase::MapScreen);
+    const auto bossReach2 = run.map().reachableNextNodes(run.currentNodeId());
+    CHECK(bossReach2.size() == 1);
+    CHECK(run.enterMapNode(bossReach2.front()));
+    CHECK(run.totalFloor() == 32);
+    run.finishCombat(true);
+    CHECK(run.phase() == RunPhase::PostCombatReward && run.isPendingActTransition());
+
+    run.completeNonCombatRoomAndOpenMap();
+    CHECK(run.currentAct() == 3 && !run.isPendingActTransition() && run.map().actNumber == 3);
+
+    // Reach & clear Act 3 Boss -> RunPhase::Victory!
+    const auto f15_act3 = run.map().nodesOnFloor(SpireMap::kNormalFloors);
+    CHECK(!f15_act3.empty());
+    run.setCurrentNodeId(f15_act3.front()->id);
+    run.setPhase(RunPhase::MapScreen);
+    const auto bossReach3 = run.map().reachableNextNodes(run.currentNodeId());
+    CHECK(bossReach3.size() == 1);
+    CHECK(run.enterMapNode(bossReach3.front()));
+    CHECK(run.totalFloor() == 48);
+    run.finishCombat(true);
+    CHECK(!run.isPendingActTransition());
+    CHECK(run.phase() == RunPhase::Victory);
+
+    // Helper lambda to construct Monster from ContentDatabase
+    auto makeDbMonster = [](const std::string& id, int overrideHp = -1) {
+        const MonsterDef* def = ContentDatabase::instance().findMonster(id);
+        CHECK(def != nullptr);
+        Monster m;
+        m.uid = MonsterInstanceId(1);
+        m.defId = def->id;
+        m.setName(def->name);
+        const int hp = overrideHp > 0 ? overrideHp : def->maxHp;
+        m.initHp(hp, hp);
+        m.tintR = static_cast<std::uint8_t>(def->tint[0]);
+        m.tintG = static_cast<std::uint8_t>(def->tint[1]);
+        m.tintB = static_cast<std::uint8_t>(def->tint[2]);
+        return m;
+    };
+
+    // 3. Act 3 Awakened One: Curiosity + Unawakened rebirth (Phase 1 -> Phase 2)
+    {
+        RunState r;
+        r.startNewRun(444ULL, CharacterClass::Ironclad);
+        r.startCustomCombat({makeDbMonster("awakened_one", 20)}, false, true);
+        auto* ce = r.combat();
+        ce->flushActions();
+        CHECK(ce->monsters()[0].powers().has(PowerId::Curiosity));
+        CHECK(ce->monsters()[0].powers().has(PowerId::Unawakened));
+        const int curio = ce->monsters()[0].powers().get(PowerId::Curiosity);
+        const int strBefore = ce->monsters()[0].powers().get(PowerId::Strength);
+        ce->addTempCard("inflame", PileDestination::Hand, false);
+        CardInstanceId inflameId;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "inflame") inflameId = c.uid;
+        }
+        CHECK(inflameId.isValid());
+        CHECK(ce->playCard(inflameId));
+        ce->flushActions();
+        CHECK(ce->monsters()[0].powers().get(PowerId::Strength) == strBefore + curio);
+
+        // Kill Phase 1 -> Unawakened triggers rebirth cleanly
+        ce->addTempCard("bludgeon", PileDestination::Hand, true);
+        CardInstanceId bludgeonId;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "bludgeon") bludgeonId = c.uid;
+        }
+        ce->player().energy = 10;
+        CHECK(bludgeonId.isValid() && ce->playCard(bludgeonId, ce->monsters()[0].uid));
+        ce->flushActions();
+        CHECK(ce->monsters()[0].isAlive());
+        CHECK(!ce->monsters()[0].powers().has(PowerId::Unawakened));
+        CHECK(!ce->isVictory());
+
+        // Drop Phase 2 HP low and finish off -> Victory
+        ce->monsters()[0].takeUnblockedHpLoss(ce->monsters()[0].hp() - 5);
+        ce->addTempCard("strike_r", PileDestination::Hand, false);
+        CardInstanceId strikeId;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "strike_r") strikeId = c.uid;
+        }
+        CHECK(ce->playCard(strikeId, ce->monsters()[0].uid));
+        ce->flushActions();
+        CHECK(ce->isVictory());
+    }
+
+    // 4. Act 3 Time Eater (TimeWarp countdown) & Boss Relics (Velvet Choker + Philosopher's Stone)
+    {
+        RunState r;
+        r.startNewRun(555ULL, CharacterClass::Ironclad);
+        r.grantRelic("philosophers_stone");
+        r.grantRelic("velvet_choker");
+        r.startCustomCombat({makeDbMonster("time_eater", 200)}, false, true);
+        auto* ce = r.combat();
+        ce->flushActions();
+        CHECK(ce->monsters()[0].powers().get(PowerId::TimeWarp) == 12);
+        CHECK(ce->monsters()[0].powers().get(PowerId::Strength) >= 1); // Philosopher's Stone
+
+        ce->player().energy = 20;
+        for (int i = 0; i < 6; ++i) {
+            ce->addTempCard("anger", PileDestination::Hand, false);
+            CardInstanceId cid;
+            for (const auto& c : ce->hand()) {
+                if (c.defId == "anger") cid = c.uid;
+            }
+            CHECK(cid.isValid() && ce->playCard(cid, ce->monsters()[0].uid));
+            ce->flushActions();
+        }
+        CHECK(ce->monsters()[0].powers().get(PowerId::TimeWarp) == 6);
+
+        // Velvet Choker forbids 7th card play in same turn
+        ce->addTempCard("anger", PileDestination::Hand, false);
+        CardInstanceId card7;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "anger") card7 = c.uid;
+        }
+        std::string blockReason;
+        CHECK(!ce->canPlayCard(card7, ce->monsters()[0].uid, &blockReason));
+
+        // Next turn play 6 more cards -> TimeWarp hits 12 and grants +2 Strength & ends turn
+        const int strBeforeWarp = ce->monsters()[0].powers().get(PowerId::Strength);
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        ce->player().energy = 20;
+        const int turnAfterWarpStart = ce->turnNumber();
+        for (int i = 0; i < 6; ++i) {
+            ce->addTempCard("anger", PileDestination::Hand, false);
+            CardInstanceId cid;
+            for (const auto& c : ce->hand()) {
+                if (c.defId == "anger") cid = c.uid;
+            }
+            CHECK(cid.isValid() && ce->playCard(cid, ce->monsters()[0].uid));
+            ce->flushActions();
+        }
+        CHECK(ce->monsters()[0].powers().get(PowerId::TimeWarp) == 12);
+        CHECK(ce->monsters()[0].powers().get(PowerId::Strength) == strBeforeWarp + 2);
+        CHECK(ce->turnNumber() > turnAfterWarpStart);
+    }
+
+    // 5. Act 2 Shelled Parasite PlatedArmor check
+    {
+        RunState r;
+        r.startNewRun(666ULL, CharacterClass::Ironclad);
+        r.startCustomCombat({makeDbMonster("shelled_parasite", 80)}, false, false);
+        auto* ce = r.combat();
+        ce->flushActions();
+        const int pa0 = ce->monsters()[0].powers().get(PowerId::PlatedArmor);
+        CHECK(pa0 >= 10);
+        ce->addTempCard("bludgeon", PileDestination::Hand, false);
+        CardInstanceId bid;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "bludgeon") bid = c.uid;
+        }
+        CHECK(bid.isValid() && ce->playCard(bid, ce->monsters()[0].uid));
+        ce->flushActions();
+        CHECK(ce->monsters()[0].powers().get(PowerId::PlatedArmor) == pa0 - 1);
+    }
+
+    // 6. Developer API: Mod file loading + declarative card/monster/relic + C++ registries
+    {
+        std::string modErr;
+        const std::string sampleMod = std::string(SPIRE_DATA_DIR) + "/../mods/example_custom_pack.json.sample";
+        CHECK(ContentDatabase::instance().loadModFile(sampleMod, &modErr));
+        const CardDef* modCard = ContentDatabase::instance().findCard("mod_flare_blade");
+        const MonsterDef* modMon = ContentDatabase::instance().findMonster("mod_crystal_golem");
+        const RelicDef* modRelic = ContentDatabase::instance().findRelic("mod_prism_shard");
+        CHECK(modCard != nullptr && !modCard->customEffects.empty());
+        CHECK(modMon != nullptr && modMon->aiMode == "cycle" && modMon->moves.size() >= 2);
+        CHECK(modRelic != nullptr && modRelic->triggers.size() >= 2);
+
+        RunState r;
+        r.startNewRun(777ULL, CharacterClass::Ironclad);
+        r.grantRelic("mod_prism_shard");
+        r.startCustomCombat({makeDbMonster("mod_crystal_golem")}, false, false);
+        auto* ce = r.combat();
+        ce->flushActions();
+        CHECK(ce->player().block() >= 8);
+        CHECK(ce->monsters()[0].powers().get(PowerId::Metallicize) == 5);
+        ce->addTempCard("mod_flare_blade", PileDestination::Hand, false);
+        CardInstanceId mcid;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "mod_flare_blade") mcid = c.uid;
+        }
+        const int hpBefore = ce->monsters()[0].hp();
+        CHECK(mcid.isValid() && ce->playCard(mcid, ce->monsters()[0].uid));
+        ce->flushActions();
+        CHECK(ce->monsters()[0].hp() < hpBefore);
+        CHECK(ce->monsters()[0].powers().get(PowerId::Vulnerable) >= 2);
+
+        // Turn 2 declarative triggerTurn == 2 grants +1 energy
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        CHECK(ce->player().energy >= 4);
+
+        // Custom C++ registries (CardEffectRegistry + MonsterAIRegistry + RelicHookRegistry)
+        bool customCardRan = false;
+        bool customRelicCombatStarted = false;
+        bool customAiDecided = false;
+
+        CardDef cppCard;
+        cppCard.id = "dev_test_spell";
+        cppCard.name = "测试秘术";
+        cppCard.type = CardType::Skill;
+        cppCard.rarity = CardRarity::Special;
+        cppCard.target = TargetType::Self;
+        cppCard.cost = 0;
+        cppCard.desc = "Dev Hook Test";
+        DeveloperApi::registerCustomCard(cppCard, [&](CombatEngine& eng, const CardInstance&, PlayerId, MonsterInstanceId, PlayerId, int) {
+            customCardRan = true;
+            eng.player().gainBlock(7);
+        });
+
+        RelicDef cppRelic;
+        cppRelic.id = "dev_test_relic";
+        cppRelic.name = "测试徽章";
+        cppRelic.tier = RelicTier::Special;
+        cppRelic.icon = "relic_lantern";
+        cppRelic.desc = "Dev Relic Hook Test";
+        CustomRelicHooks rHooks;
+        rHooks.onCombatStart = [&](CombatEngine&, Player&) { customRelicCombatStarted = true; };
+        DeveloperApi::registerCustomRelic(cppRelic, rHooks);
+
+        MonsterDef cppMon;
+        cppMon.id = "dev_test_dummy";
+        cppMon.name = "测试木桩";
+        cppMon.tier = MonsterTier::Normal;
+        cppMon.minHp = 30;
+        cppMon.maxHp = 30;
+        cppMon.sprite = "enemy_cultist";
+        struct DevDummyAI : public IMonsterAI {
+            bool& flag;
+            explicit DevDummyAI(bool& f) : flag(f) {}
+            MonsterIntent rollNextMove(Monster&, const Player&, RngStream&) const override {
+                flag = true;
+                MonsterIntent intent;
+                intent.type = IntentType::Defend;
+                intent.moveId = 1;
+                intent.moveName = "守备";
+                intent.blockGain = 3;
+                return intent;
+            }
+        };
+        DeveloperApi::registerCustomMonster(cppMon, [&]() {
+            return std::make_unique<DevDummyAI>(customAiDecided);
+        });
+
+        RunState rDev;
+        rDev.startNewRun(888ULL, CharacterClass::Ironclad);
+        rDev.grantRelic("dev_test_relic");
+        rDev.startCustomCombat({makeDbMonster("dev_test_dummy")}, false, false);
+        auto* ced = rDev.combat();
+        ced->flushActions();
+        CHECK(customRelicCombatStarted);
+        CHECK(customAiDecided);
+        ced->addTempCard("dev_test_spell", PileDestination::Hand, false);
+        CardInstanceId dcid;
+        for (const auto& c : ced->hand()) {
+            if (c.defId == "dev_test_spell") dcid = c.uid;
+        }
+        CHECK(dcid.isValid() && ced->playCard(dcid));
+        ced->flushActions();
+        CHECK(customCardRan && ced->player().block() >= 7);
+
+        // Clean up custom registrations & reload base ContentDatabase cleanly
+        CardEffectRegistry::clear();
+        RelicHookRegistry::clear();
+        MonsterAIRegistry::clearCustomAIs();
+        CHECK(ContentDatabase::instance().reload(nullptr));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -2354,6 +2705,7 @@ int main() {
     testBalancedDeckColorlessAndNoRepeatEncounters();
     testSeedXCostOstyPotionAndMultiplayerInterfaces();
     testCardAnimationEventsAndEventCardChanges();
+    testAct2Act3ProgressionAndDeveloperInterfaces();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

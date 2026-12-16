@@ -1,6 +1,9 @@
 #include "core/model/MonsterAI.h"
 #include "core/model/CombatEngine.h"
+#include "core/model/ContentDatabase.h"
+#include "core/model/DeveloperApi.h"
 #include <algorithm>
+#include <unordered_map>
 
 namespace spire {
 
@@ -949,6 +952,764 @@ public:
     }
 };
 
+// ============================================================
+// Act 2 Normal / Elite / Boss AI (The City)
+// ============================================================
+
+class ByrdAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream& rng) const override {
+        const int r = rng.nextInt(0, 99);
+        if (r < 45 && !self.lastMoves(1, 2)) {
+            return makeAttack(1, "连环啄击", 1, 5);
+        }
+        if (r < 75 && !self.lastMove(2)) {
+            return makeAttack(2, "俯冲扑击", 12);
+        }
+        MonsterIntent in;
+        in.moveId = 3;
+        in.moveName = "鸣啼振翼";
+        in.type = IntentType::Buff;
+        in.buffPower = PowerId::Strength;
+        in.buffAmount = 1;
+        return in;
+    }
+};
+
+class ChosenAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount == 0) {
+            return makeAttack(1, "猛扑", 18);
+        }
+        if (self.turnCount == 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "妖术降临";
+            in.type = IntentType::StrongDebuff;
+            in.debuffPower = PowerId::Hex;
+            in.debuffAmount = 1;
+            return in;
+        }
+        if (self.turnCount % 2 == 0) {
+            MonsterIntent in = makeAttack(3, "虚弱强袭", 12);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Weak;
+            in.debuffAmount = 2;
+            return in;
+        }
+        return makeAttack(4, "重锤痛击", 21);
+    }
+};
+
+class ShelledParasiteAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::PlatedArmor, 14);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount == 0) {
+            MonsterIntent in = makeAttack(1, "吸吮重击", 10);
+            in.type = IntentType::AttackDefend;
+            in.blockGain = 6;
+            return in;
+        }
+        if (self.turnCount % 2 == 1) {
+            MonsterIntent in = makeAttack(2, "碎壳重落", 18);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Frail;
+            in.debuffAmount = 2;
+            return in;
+        }
+        return makeAttack(3, "连击噬咬", 6, 2);
+    }
+};
+
+class SphericGuardianAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Barricade, 1);
+        self.powers().set(PowerId::Artifact, 3);
+        self.gainBlock(40);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount == 0) {
+            return makeDefend(1, "激活矩阵", 25);
+        }
+        if (self.turnCount == 1) {
+            MonsterIntent in = makeAttack(2, "脆化射线", 10);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Frail;
+            in.debuffAmount = 5;
+            return in;
+        }
+        if (self.turnCount % 2 == 0) {
+            MonsterIntent in = makeAttack(3, "硬化撞击", 10);
+            in.type = IntentType::AttackDefend;
+            in.blockGain = 15;
+            return in;
+        }
+        return makeAttack(4, "连环重击", 10, 2);
+    }
+};
+
+class SnakePlantAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 3 == 2) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "致衰孢子";
+            in.type = IntentType::Debuff;
+            in.debuffPower = PowerId::Frail;
+            in.debuffAmount = 2;
+            return in;
+        }
+        return makeAttack(1, "三连抽打", 7, 3);
+    }
+};
+
+class CenturionAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 3 == 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "圆盾掩护";
+            in.type = IntentType::Defend;
+            in.blockGain = 15;
+            in.blockAllMonsters = true;
+            return in;
+        }
+        if (self.turnCount % 3 == 2) {
+            return makeAttack(3, "三段劈砍", 6, 3);
+        }
+        return makeAttack(1, "重劈", 14);
+    }
+};
+
+class MysticAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        const int cyc = self.turnCount % 3;
+        if (cyc == 0) {
+            MonsterIntent in = makeAttack(1, "虚弱诅咒击", 8);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Weak;
+            in.debuffAmount = 2;
+            return in;
+        }
+        if (cyc == 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "群疗圣光";
+            in.type = IntentType::Buff;
+            in.healAllies = 16;
+            return in;
+        }
+        MonsterIntent in;
+        in.moveId = 3;
+        in.moveName = "群体赐福";
+        in.type = IntentType::Buff;
+        in.buffPower = PowerId::Strength;
+        in.buffAmount = 2;
+        in.buffAllMonsters = true;
+        return in;
+    }
+};
+
+class SneckoAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        const int cyc = self.turnCount % 3;
+        if (cyc == 0) {
+            MonsterIntent in = makeAttack(1, "困惑扫尾", 10);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Vulnerable;
+            in.debuffAmount = 2;
+            return in;
+        }
+        if (cyc == 1) {
+            return makeAttack(2, "巨蛇噬咬", 16);
+        }
+        MonsterIntent in = makeAttack(3, "眩晕凝视", 8);
+        in.type = IntentType::AttackDebuff;
+        in.debuffPower = PowerId::Weak;
+        in.debuffAmount = 2;
+        in.statusCardId = "dazed";
+        in.statusCount = 1;
+        return in;
+    }
+};
+
+class GremlinLeaderAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        const int cyc = self.turnCount % 3;
+        if (cyc == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "振奋号令";
+            in.type = IntentType::Buff;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 3;
+            in.buffAllMonsters = true;
+            in.blockGain = 6;
+            in.blockAllMonsters = true;
+            return in;
+        }
+        if (cyc == 1) {
+            return makeAttack(2, "三重刺击", 6, 3);
+        }
+        MonsterIntent in;
+        in.moveId = 3;
+        in.moveName = "号召小弟";
+        in.type = IntentType::DefendBuff;
+        in.blockGain = 10;
+        in.buffPower = PowerId::Strength;
+        in.buffAmount = 2;
+        return in;
+    }
+};
+
+class BookOfStabbingAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 4 == 2) {
+            return makeAttack(2, "重页猛击", 21);
+        }
+        const int hits = std::min(6, 2 + self.turnCount);
+        return makeAttack(1, "千刀连刺", 6, hits);
+    }
+};
+
+class TaskmasterAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster&, const Player&, RngStream&) const override {
+        MonsterIntent in = makeAttack(1, "严厉鞭笞", 7);
+        in.type = IntentType::AttackDebuff;
+        in.statusCardId = "wound";
+        in.statusCount = 1;
+        return in;
+    }
+};
+
+class BronzeOrbAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 3 == 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "护主屏障";
+            in.type = IntentType::Defend;
+            in.blockGain = 12;
+            in.blockAllMonsters = true;
+            return in;
+        }
+        return makeAttack(1, "光束射击", 8);
+    }
+};
+
+class BronzeAutomatonAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Artifact, 3);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "部署铜球阵列";
+            in.type = IntentType::Buff;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 3;
+            return in;
+        }
+        const int cyc = (self.turnCount - 1) % 5;
+        if (cyc == 0 || cyc == 2) return makeAttack(2, "连锤重击", 7, 2);
+        if (cyc == 1 || cyc == 3) {
+            MonsterIntent in;
+            in.moveId = 3;
+            in.moveName = "能量护盾";
+            in.type = IntentType::DefendBuff;
+            in.blockGain = 9;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 3;
+            return in;
+        }
+        return makeAttack(4, "毁灭超光束", 45);
+    }
+};
+
+class TheChampAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.aiPhase == 0 && self.hp() * 2 <= self.maxHp()) {
+            self.aiPhase = 1;
+            MonsterIntent in;
+            in.moveId = 10;
+            in.moveName = "王者之怒";
+            in.type = IntentType::Buff;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 6;
+            return in;
+        }
+        const int cyc = self.turnCount % 4;
+        if (cyc == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "防御姿态";
+            in.type = IntentType::DefendBuff;
+            in.blockGain = 15;
+            in.buffPower = PowerId::Metallicize;
+            in.buffAmount = 5;
+            return in;
+        }
+        if (cyc == 1) return makeAttack(2, "重劈", 16);
+        if (cyc == 2) {
+            MonsterIntent in = makeAttack(3, "挑衅斩击", 12);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Vulnerable;
+            in.debuffAmount = 2;
+            return in;
+        }
+        if (self.aiPhase >= 1) return makeAttack(4, "终结处刑", 10, 2);
+        MonsterIntent in;
+        in.moveId = 5;
+        in.moveName = "炫耀威吓";
+        in.type = IntentType::Buff;
+        in.buffPower = PowerId::Strength;
+        in.buffAmount = 3;
+        return in;
+    }
+};
+
+class TorchHeadAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster&, const Player&, RngStream&) const override {
+        return makeAttack(1, "冥火冲撞", 7);
+    }
+};
+
+class TheCollectorAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "召唤火炬头";
+            in.type = IntentType::Buff;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 2;
+            return in;
+        }
+        if (self.turnCount % 4 == 3) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "终极收藏诅咒";
+            in.type = IntentType::StrongDebuff;
+            in.debuffPower = PowerId::Weak;
+            in.debuffAmount = 3;
+            return in;
+        }
+        if (self.turnCount % 2 == 1) {
+            MonsterIntent in;
+            in.moveId = 3;
+            in.moveName = "统御加护";
+            in.type = IntentType::DefendBuff;
+            in.blockGain = 15;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 3;
+            in.buffAllMonsters = true;
+            return in;
+        }
+        return makeAttack(4, "火球轰击", 18);
+    }
+};
+
+// ============================================================
+// Act 3 Normal / Elite / Boss AI (The Beyond)
+// ============================================================
+
+class OrbWalkerAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Ritual, 3);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 2 == 0) {
+            MonsterIntent in = makeAttack(1, "灼烧光束", 10);
+            in.type = IntentType::AttackDebuff;
+            in.statusCardId = "burn";
+            in.statusCount = 1;
+            return in;
+        }
+        return makeAttack(2, "重爪撕裂", 15);
+    }
+};
+
+class SpikerAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Thorns, 3);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 2 == 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "尖刺增殖";
+            in.type = IntentType::Buff;
+            in.buffPower = PowerId::Thorns;
+            in.buffAmount = 2;
+            return in;
+        }
+        return makeAttack(1, "尖刺突刺", 7);
+    }
+};
+
+class RepulsorAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 2 == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "眩晕脉冲";
+            in.type = IntentType::Debuff;
+            in.statusCardId = "dazed";
+            in.statusCount = 2;
+            return in;
+        }
+        return makeAttack(2, "斥力撞击", 11);
+    }
+};
+
+class ExploderAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Explosive, 3);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.powers().get(PowerId::Explosive) <= 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "临界自爆";
+            in.type = IntentType::Unknown;
+            return in;
+        }
+        return makeAttack(1, "冲撞", 9);
+    }
+};
+
+class WrithingMassAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream& rng) const override {
+        const int r = (self.turnCount == 0) ? 0 : rng.nextInt(0, 3);
+        if (r == 0) return makeAttack(1, "三连触手拍击", 7, 3);
+        if (r == 1) {
+            MonsterIntent in = makeAttack(2, "蠕动硬击", 15);
+            in.type = IntentType::AttackDefend;
+            in.blockGain = 15;
+            return in;
+        }
+        if (r == 2) {
+            MonsterIntent in = makeAttack(3, "虚弱缠绕", 10);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Weak;
+            in.debuffAmount = 2;
+            return in;
+        }
+        return makeAttack(4, "毁灭重砸", 32);
+    }
+};
+
+class DarklingAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        const int cyc = self.turnCount % 3;
+        if (cyc == 0) return makeAttack(1, "连环啮咬", 8, 2);
+        if (cyc == 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "暗影加固";
+            in.type = IntentType::DefendBuff;
+            in.blockGain = 12;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 2;
+            return in;
+        }
+        return makeAttack(3, "深暗猛击", 14);
+    }
+};
+
+class TransientAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Fading, 5);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        return makeAttack(1, "虚无崩击", 30 + self.turnCount * 10);
+    }
+};
+
+class GiantHeadAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount < 3) {
+            MonsterIntent in = makeAttack(1, "倒数凝视", 13);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Weak;
+            in.debuffAmount = 1;
+            return in;
+        }
+        return makeAttack(2, "时间终至", 30 + (self.turnCount - 3) * 5);
+    }
+};
+
+class NemesisAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 2 == 1) {
+            self.powers().set(PowerId::Intangible, 1);
+        }
+        const int cyc = self.turnCount % 3;
+        if (cyc == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "幽冥灼烧";
+            in.type = IntentType::Debuff;
+            in.statusCardId = "burn";
+            in.statusCount = 3;
+            return in;
+        }
+        if (cyc == 1) return makeAttack(2, "死神三连斩", 6, 3);
+        return makeAttack(3, "灵魂镰刃", 45);
+    }
+};
+
+class DaggerMinionAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount == 0) {
+            MonsterIntent in = makeAttack(1, "毒刃刺击", 9);
+            in.type = IntentType::AttackDebuff;
+            in.statusCardId = "wound";
+            in.statusCount = 1;
+            return in;
+        }
+        return makeAttack(2, "飞刃绝杀", 25);
+    }
+};
+
+class ReptomancerAI final : public IMonsterAI {
+public:
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "唤刃秘术";
+            in.type = IntentType::Buff;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 2;
+            return in;
+        }
+        if (self.turnCount % 2 == 1) {
+            MonsterIntent in = makeAttack(2, "毒牙双噬", 13, 2);
+            in.type = IntentType::AttackDebuff;
+            in.debuffPower = PowerId::Weak;
+            in.debuffAmount = 1;
+            return in;
+        }
+        return makeAttack(3, "蛇影重砍", 30);
+    }
+};
+
+class AwakenedOneAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Curiosity, 1);
+        self.powers().set(PowerId::Unawakened, 1);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.aiPhase == 0) {
+            if (self.turnCount % 3 == 2) return makeAttack(2, "灵魂四连刺", 6, 4);
+            return makeAttack(1, "利爪斩击", 20);
+        }
+        const int cyc = self.turnCount % 3;
+        if (cyc == 0) return makeAttack(3, "黑暗回响", 40);
+        if (cyc == 1) {
+            MonsterIntent in = makeAttack(4, "污泥吐息", 18);
+            in.type = IntentType::AttackDebuff;
+            in.statusCardId = "void";
+            in.statusCount = 0;
+            return in;
+        }
+        return makeAttack(5, "狂乱三连抓", 10, 3);
+    }
+};
+
+class TimeEaterAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::TimeWarp, 12);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.aiPhase == 0 && self.hp() * 2 <= self.maxHp()) {
+            self.aiPhase = 1;
+            MonsterIntent in;
+            in.moveId = 4;
+            in.moveName = "时光倒流";
+            in.type = IntentType::DefendBuff;
+            in.blockGain = 32;
+            in.healAllies = 0;
+            return in;
+        }
+        const int cyc = self.turnCount % 3;
+        if (cyc == 0) return makeAttack(1, "时钟三连击", 7, 3);
+        if (cyc == 1) {
+            MonsterIntent in;
+            in.moveId = 2;
+            in.moveName = "时光涟漪";
+            in.type = IntentType::Defend;
+            in.blockGain = 20;
+            in.debuffPower = PowerId::Weak;
+            in.debuffAmount = 1;
+            return in;
+        }
+        MonsterIntent in = makeAttack(3, "碎时重锤", 26);
+        in.type = IntentType::AttackDebuff;
+        in.debuffPower = PowerId::Frail;
+        in.debuffAmount = 1;
+        return in;
+    }
+};
+
+class DonuAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Artifact, 2);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 2 == 0) {
+            MonsterIntent in;
+            in.moveId = 1;
+            in.moveName = "力量圆环";
+            in.type = IntentType::Buff;
+            in.buffPower = PowerId::Strength;
+            in.buffAmount = 3;
+            in.buffAllMonsters = true;
+            return in;
+        }
+        return makeAttack(2, "双星光束", 10, 2);
+    }
+};
+
+class DecaAI final : public IMonsterAI {
+public:
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        self.powers().set(PowerId::Artifact, 2);
+    }
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream&) const override {
+        if (self.turnCount % 2 == 0) {
+            MonsterIntent in = makeAttack(1, "菱形爆裂", 10, 2);
+            in.type = IntentType::AttackDebuff;
+            in.statusCardId = "dazed";
+            in.statusCount = 2;
+            return in;
+        }
+        MonsterIntent in;
+        in.moveId = 2;
+        in.moveName = "方阵壁垒";
+        in.type = IntentType::DefendBuff;
+        in.blockGain = 16;
+        in.blockAllMonsters = true;
+        in.buffPower = PowerId::PlatedArmor;
+        in.buffAmount = 3;
+        return in;
+    }
+};
+
+// ============================================================
+// Creator Declarative JSON AI + Custom C++ AI Map
+// ============================================================
+
+class DeclarativeMonsterAI final : public IMonsterAI {
+public:
+    explicit DeclarativeMonsterAI(const MonsterDef& def) : def_(def) {}
+
+    void onCombatStart(Monster& self, CombatEngine&, RngStream&) const override {
+        for (const auto& sp : def_.startPowers) {
+            PowerId pid{};
+            if (DeveloperApi::parsePowerId(sp.power, pid)) {
+                self.powers().set(pid, sp.amount);
+            }
+        }
+    }
+
+    MonsterIntent rollNextMove(Monster& self, const Player&, RngStream& rng) const override {
+        if (def_.moves.empty()) {
+            return makeAttack(1, "攻击", 8);
+        }
+        const MonsterMoveSpec* chosen = &def_.moves[0];
+        if (def_.aiMode == "weighted" && def_.moves.size() > 1) {
+            std::vector<const MonsterMoveSpec*> eligible;
+            int totalW = 0;
+            for (const auto& mv : def_.moves) {
+                if (!self.lastMoves(mv.moveId, std::max(1, mv.maxConsecutive))) {
+                    eligible.push_back(&mv);
+                    totalW += std::max(1, mv.weight);
+                }
+            }
+            if (eligible.empty()) {
+                for (const auto& mv : def_.moves) {
+                    eligible.push_back(&mv);
+                    totalW += std::max(1, mv.weight);
+                }
+            }
+            int roll = rng.nextInt(0, std::max(1, totalW) - 1);
+            for (const MonsterMoveSpec* mv : eligible) {
+                const int w = std::max(1, mv->weight);
+                if (roll < w) {
+                    chosen = mv;
+                    break;
+                }
+                roll -= w;
+            }
+        } else {
+            chosen = &def_.moves[static_cast<std::size_t>(self.turnCount) % def_.moves.size()];
+        }
+
+        MonsterIntent in;
+        in.moveId = chosen->moveId;
+        in.moveName = chosen->name;
+        in.type = chosen->intent;
+        in.baseDamage = chosen->damage;
+        in.hitCount = (chosen->damage > 0) ? std::max(1, chosen->hits) : 0;
+        in.blockGain = chosen->block;
+        if (!chosen->debuffPower.empty() && chosen->debuffAmount != 0) {
+            DeveloperApi::parsePowerId(chosen->debuffPower, in.debuffPower);
+            in.debuffAmount = chosen->debuffAmount;
+        }
+        if (!chosen->buffPower.empty() && chosen->buffAmount != 0) {
+            DeveloperApi::parsePowerId(chosen->buffPower, in.buffPower);
+            in.buffAmount = chosen->buffAmount;
+        }
+        in.statusCardId = chosen->statusCardId;
+        in.statusCount = chosen->statusCount;
+        in.healAllies = chosen->healAllies;
+        in.buffAllMonsters = chosen->buffAllMonsters;
+        in.blockAllMonsters = chosen->blockAllMonsters;
+        return in;
+    }
+
+private:
+    MonsterDef def_;
+};
+
+std::unordered_map<std::string, std::function<std::unique_ptr<IMonsterAI>()>>& customAIMap() {
+    static std::unordered_map<std::string, std::function<std::unique_ptr<IMonsterAI>()>> m;
+    return m;
+}
+
 GenericRegistry<std::string, IMonsterAI> buildMonsterAIRegistry() {
     GenericRegistry<std::string, IMonsterAI> reg;
     reg.registerType<JawWormAI>("jaw_worm");
@@ -992,7 +1753,53 @@ GenericRegistry<std::string, IMonsterAI> buildMonsterAIRegistry() {
     reg.registerType<FossilStalkerAI>("fossil_stalker");
     reg.registerType<BygoneEffigyAI>("bygone_effigy");
     reg.registerType<TerrorEelAI>("terror_eel");
+    // Act 2: The City
+    reg.registerType<ByrdAI>("byrd");
+    reg.registerType<ChosenAI>("chosen");
+    reg.registerType<ShelledParasiteAI>("shelled_parasite");
+    reg.registerType<SphericGuardianAI>("spheric_guardian");
+    reg.registerType<SnakePlantAI>("snake_plant");
+    reg.registerType<CenturionAI>("centurion");
+    reg.registerType<MysticAI>("mystic");
+    reg.registerType<SneckoAI>("snecko");
+    reg.registerType<GremlinLeaderAI>("gremlin_leader");
+    reg.registerType<BookOfStabbingAI>("book_of_stabbing");
+    reg.registerType<TaskmasterAI>("taskmaster");
+    reg.registerType<BronzeOrbAI>("bronze_orb");
+    reg.registerType<BronzeAutomatonAI>("bronze_automaton");
+    reg.registerType<TheChampAI>("the_champ");
+    reg.registerType<TorchHeadAI>("torch_head");
+    reg.registerType<TheCollectorAI>("the_collector");
+    // Act 3: The Beyond
+    reg.registerType<OrbWalkerAI>("orb_walker");
+    reg.registerType<SpikerAI>("spiker");
+    reg.registerType<RepulsorAI>("repulsor");
+    reg.registerType<ExploderAI>("exploder");
+    reg.registerType<WrithingMassAI>("writhing_mass");
+    reg.registerType<DarklingAI>("darkling");
+    reg.registerType<TransientAI>("transient");
+    reg.registerType<GiantHeadAI>("giant_head");
+    reg.registerType<NemesisAI>("nemesis");
+    reg.registerType<DaggerMinionAI>("dagger_minion");
+    reg.registerType<ReptomancerAI>("reptomancer");
+    reg.registerType<AwakenedOneAI>("awakened_one");
+    reg.registerType<TimeEaterAI>("time_eater");
+    reg.registerType<DonuAI>("donu");
+    reg.registerType<DecaAI>("deca");
     return reg;
+}
+
+std::unique_ptr<IMonsterAI> resolveAI(const std::string& monsterId) {
+    auto& custom = customAIMap();
+    auto cit = custom.find(monsterId);
+    if (cit != custom.end() && cit->second) {
+        return cit->second();
+    }
+    const auto* def = ContentDatabase::instance().findMonster(monsterId);
+    if (def && !def->moves.empty() && def->aiMode != "builtin") {
+        return std::make_unique<DeclarativeMonsterAI>(*def);
+    }
+    return MonsterAIRegistry::registry().create(monsterId);
 }
 
 } // namespace
@@ -1002,15 +1809,38 @@ const GenericRegistry<std::string, IMonsterAI>& MonsterAIRegistry::registry() {
     return reg;
 }
 
+void MonsterAIRegistry::registerCustomAI(const std::string& monsterId,
+                                         std::function<std::unique_ptr<IMonsterAI>()> factory) {
+    customAIMap()[monsterId] = std::move(factory);
+}
+
+void MonsterAIRegistry::unregisterCustomAI(const std::string& monsterId) {
+    customAIMap().erase(monsterId);
+}
+
+void MonsterAIRegistry::clearCustomAIs() {
+    customAIMap().clear();
+}
+
 void MonsterAIRegistry::initMonster(Monster& monster, CombatEngine& engine, RngStream& rng) {
-    auto ai = registry().create(monster.defId);
+    auto ai = resolveAI(monster.defId);
     if (ai) {
         ai->onCombatStart(monster, engine, rng);
+    }
+    // Apply declarative startPowers even if AI is builtin or fallback (for modded stats on base monsters)
+    const auto* def = ContentDatabase::instance().findMonster(monster.defId);
+    if (def && (def->moves.empty() || def->aiMode == "builtin")) {
+        for (const auto& sp : def->startPowers) {
+            PowerId pid{};
+            if (DeveloperApi::parsePowerId(sp.power, pid)) {
+                monster.powers().set(pid, sp.amount);
+            }
+        }
     }
 }
 
 void MonsterAIRegistry::rollIntent(Monster& monster, const Player& player, RngStream& rng) {
-    auto ai = registry().create(monster.defId);
+    auto ai = resolveAI(monster.defId);
     if (ai) {
         monster.intent = ai->rollNextMove(monster, player, rng);
     } else {

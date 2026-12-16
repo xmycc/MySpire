@@ -20,7 +20,7 @@ int PowerCollection::apply(PowerId id, int delta, bool markJustApplied) {
     const bool isNegativeStat = (id == PowerId::Strength || id == PowerId::Dexterity) && delta < 0;
     const bool isDebuff = (id == PowerId::Vulnerable || id == PowerId::Weak || id == PowerId::Frail ||
                            id == PowerId::NoDraw || id == PowerId::Poison || id == PowerId::LoseStrengthEot ||
-                           id == PowerId::Doom || id == PowerId::Ringing || isNegativeStat);
+                           id == PowerId::Doom || id == PowerId::Ringing || id == PowerId::Hex || isNegativeStat);
     if (isDebuff) {
         auto artIt = map_.find(PowerId::Artifact);
         if (artIt != map_.end() && artIt->second.amount > 0) {
@@ -88,6 +88,14 @@ std::vector<PowerId> PowerCollection::tickEndOfRound() {
     }
     if (map_.erase(PowerId::NoDraw) > 0) {
         changed.push_back(PowerId::NoDraw);
+    }
+    auto intIt = map_.find(PowerId::Intangible);
+    if (intIt != map_.end()) {
+        intIt->second.amount -= 1;
+        changed.push_back(PowerId::Intangible);
+        if (intIt->second.amount <= 0) {
+            map_.erase(intIt);
+        }
     }
     return changed;
 }

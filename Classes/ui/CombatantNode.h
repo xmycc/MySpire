@@ -41,7 +41,8 @@ public:
     bool hitTestWorld(const cocos2d::Vec2& worldPos) const;
 
 private:
-    bool initCommon(const std::string& spriteKey, float scale, const std::string& name, bool isMonster, MonsterInstanceId uid);
+    bool initCommon(const std::string& spriteKey, float scale, const std::string& name, bool isMonster, MonsterInstanceId uid,
+                    cocos2d::Color3B baseTint = cocos2d::Color3B::WHITE);
     void refreshHpAndPowers(int hp, int maxHp, int block, const PowerCollection& powers);
     void redrawHpBars(int block);
     void startIdleAnim();
@@ -56,6 +57,7 @@ private:
     float idleTime_ = 0.0f;
     AnimArchetype archetype_ = AnimArchetype::Hero;
     MonsterInstanceId monsterUid_;
+    cocos2d::Color3B baseTint_ = cocos2d::Color3B::WHITE;
     cocos2d::Size bodySize_{200.0f, 230.0f};
     float hpRatio_ = 1.0f;
     float ghostRatio_ = 1.0f;

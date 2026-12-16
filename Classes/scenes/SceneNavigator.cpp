@@ -1,4 +1,5 @@
 #include "scenes/SceneNavigator.h"
+#include "core/model/DeveloperApi.h"
 #include "core/model/SaveManager.h"
 #include "scenes/CombatScene.h"
 #include "scenes/EventScene.h"
@@ -10,6 +11,7 @@
 #include "scenes/TitleScene.h"
 #include "scenes/TreasureScene.h"
 #include "ui/PauseMenuOverlay.h"
+#include "ui/UiTheme.h"
 
 USING_NS_CC;
 
@@ -160,6 +162,23 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
         }
         if (code == EventKeyboard::KeyCode::KEY_F11) {
             toggleFullscreen();
+        } else if (code == EventKeyboard::KeyCode::KEY_F5) {
+            std::string summary;
+            const bool ok = DeveloperApi::reloadContentAndMods(&summary);
+            if (auto* old = scene->getChildByName("dev_reload_banner")) {
+                old->removeFromParent();
+            }
+            auto* banner = ui::Scale9Sprite::create();
+            auto* lbl = UiTheme::makeLabel(summary, 18.0f, ok ? theme::kGreenText : theme::kRedText);
+            auto* box = DrawNode::create();
+            box->drawSolidRect(Vec2(-360.0f, -20.0f), Vec2(360.0f, 20.0f), Color4F(0.05f, 0.06f, 0.10f, 0.92f));
+            box->drawRect(Vec2(-360.0f, -20.0f), Vec2(360.0f, 20.0f), ok ? Color4F(0.35f, 0.85f, 0.45f, 0.95f) : Color4F(0.92f, 0.30f, 0.30f, 0.95f));
+            banner->addChild(box, 0);
+            banner->addChild(lbl, 1);
+            banner->setName("dev_reload_banner");
+            banner->setPosition(Vec2(640.0f, 650.0f));
+            scene->addChild(banner, 95);
+            banner->runAction(Sequence::create(DelayTime::create(2.2f), RemoveSelf::create(), nullptr));
         } else if (code == EventKeyboard::KeyCode::KEY_RETURN && *altHeld) {
             toggleFullscreen();
         } else if (code == EventKeyboard::KeyCode::KEY_ESCAPE) {
