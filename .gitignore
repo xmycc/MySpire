@@ -39,3 +39,6 @@ __pycache__/
 save_*.json
 settings.json
 *.tmp
+
+# Release installer / distribution artifacts
+dist/
