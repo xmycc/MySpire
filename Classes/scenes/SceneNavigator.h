@@ -3,8 +3,12 @@
 #include "cocos2d.h"
 #include "core/model/RunState.h"
 #include "core/model/UserSettings.h"
+#include "core/multiplayer/NetTransport.h"
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace spire {
 
@@ -21,6 +25,7 @@ public:
     void saveSettings() const;
 
     void startNewRun(std::uint64_t seed, CharacterClass heroClass = CharacterClass::Ironclad);
+    void startCoopRunFromNetwork(std::uint64_t seed, const std::vector<CoopMemberSlot>& members);
     bool continueSavedRun();
     bool hasSavedRun() const;
     std::string savedRunSummary() const;
@@ -29,12 +34,22 @@ public:
     void saveAndReturnToTitle();
     void abandonRun();
 
+    // Multiplayer session management
+    std::shared_ptr<NetMultiplayerTransport> netTransport() const { return netTransport_; }
+    void setNetTransport(std::shared_ptr<NetMultiplayerTransport> net);
+    void disconnectMultiplayer(bool returnToTitle = true);
+    bool isMultiplayerActive() const noexcept { return run_.isMultiplayer() && netTransport_ != nullptr; }
+    bool submitGameCommand(GameCommand cmd);
+    void setOnCoopStateUpdated(std::function<void()> cb) { onCoopStateUpdated_ = std::move(cb); }
+    void pollMultiplayerCommands(float dt);
+
     bool isFullscreen() const;
     void toggleFullscreen();
     void togglePauseMenu(cocos2d::Scene* scene);
     void openSettingsMenu(cocos2d::Scene* scene);
 
     void gotoTitle();
+    void gotoMultiplayerLobby();
     void gotoNeow();
     void gotoMap();
     void enterCurrentRoom();
@@ -47,9 +62,16 @@ private:
     bool isActiveRunPhase(RunPhase phase) const noexcept;
     void replaceWith(cocos2d::Scene* scene);
     void attachGlobalHotkeys(cocos2d::Scene* scene);
+    void ensureCoopScheduler();
+    void stopCoopScheduler();
+    void showCoopDisconnectModal(const std::string& reason);
 
     RunState run_;
     UserSettings settings_;
+    std::shared_ptr<NetMultiplayerTransport> netTransport_;
+    std::function<void()> onCoopStateUpdated_;
+    bool coopSchedulerActive_ = false;
+    bool coopDisconnectHandled_ = false;
 };
 
 } // namespace spire

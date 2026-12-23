@@ -200,11 +200,13 @@ struct CardChoiceRequestedEvent {
     CardChoicePurpose purpose = CardChoicePurpose::DiscardFromHand;
     int requiredCount = 1;
     std::string promptTitle;
+    PlayerId playerId = PlayerId(1);
 };
 
 struct CardChoiceResolvedEvent {
     CardChoicePurpose purpose = CardChoicePurpose::DiscardFromHand;
     int chosenCount = 0;
+    PlayerId playerId = PlayerId(1);
 };
 
 struct RunStateChangedEvent {

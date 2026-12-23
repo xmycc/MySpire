@@ -1,7 +1,9 @@
 #include "core/multiplayer/CoopCoordinator.h"
 #include "core/model/CombatEngine.h"
+#include "core/model/EventModel.h"
 #include "core/model/Potion.h"
 #include "core/model/RunState.h"
+#include "core/model/ShopModel.h"
 #include "json/document.h"
 #include "json/stringbuffer.h"
 #include "json/writer.h"
@@ -60,6 +62,7 @@ std::string serializeCommandToJson(const GameCommand& cmd) {
     w.Key("pingY"); w.Double(cmd.pingY);
     w.Key("rpsMove"); w.Int(static_cast<int>(cmd.rpsMove));
     w.Key("choiceId"); w.String(cmd.choiceId.c_str());
+    w.Key("extraParam"); w.String(cmd.extraParam.c_str());
     w.EndObject();
     return sb.GetString();
 }
@@ -88,6 +91,7 @@ bool deserializeCommandFromJson(const std::string& jsonText, GameCommand& outCmd
     if (doc.HasMember("pingY") && doc["pingY"].IsNumber()) outCmd.pingY = static_cast<float>(doc["pingY"].GetDouble());
     if (doc.HasMember("rpsMove") && doc["rpsMove"].IsInt()) outCmd.rpsMove = static_cast<RpsMove>(doc["rpsMove"].GetInt());
     if (doc.HasMember("choiceId") && doc["choiceId"].IsString()) outCmd.choiceId = doc["choiceId"].GetString();
+    if (doc.HasMember("extraParam") && doc["extraParam"].IsString()) outCmd.extraParam = doc["extraParam"].GetString();
     return true;
 }
 
@@ -269,10 +273,16 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         case CommandType::PlayCard: {
             auto* ce = run.combat();
             if (!ce) return false;
+            if (!ce->actions().isIdle() && ce->phase() != CombatPhase::WaitingForCardChoice) {
+                ce->flushActions();
+            }
             return ce->playCardAs(cmd.actorId, cmd.cardUid, cmd.targetMonster, cmd.targetAlly);
         }
         case CommandType::UsePotion: {
             if (auto* ce = run.combat()) {
+                if (!ce->actions().isIdle() && ce->phase() != CombatPhase::WaitingForCardChoice) {
+                    ce->flushActions();
+                }
                 return ce->usePotionAs(cmd.actorId, cmd.slotIndex, cmd.targetMonster, cmd.targetAlly);
             }
             return PotionExecutor::useOutsideCombat(run, cmd.slotIndex, cmd.targetAlly);
@@ -287,23 +297,182 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         case CommandType::SetTurnReady: {
             auto* ce = run.combat();
             if (!ce) return false;
+            if (!ce->actions().isIdle() && ce->phase() != CombatPhase::WaitingForCardChoice) {
+                ce->flushActions();
+            }
             return ce->setPlayerTurnReady(cmd.actorId, cmd.readyFlag);
         }
         case CommandType::VoteMapNode: {
             run.mapVote().castVote(cmd.actorId, cmd.mapNodeId);
+            if (run.isMultiplayer() && run.phase() == RunPhase::MapScreen) {
+                const int needed = run.requiredRoomReadyCount();
+                if (run.mapVote().hasMajorityOrFull(needed)) {
+                    const auto reachable = run.map().reachableNextNodes(run.currentNodeId());
+                    const MapNodeId chosen = run.mapVote().resolveTarget(reachable, run.rng().stream(RngChannel::Map));
+                    if (chosen.isValid()) {
+                        run.enterMapNode(chosen);
+                    }
+                }
+            }
             return true;
         }
+        case CommandType::EnterMapNode: {
+            return run.enterMapNode(cmd.mapNodeId);
+        }
         case CommandType::RestHeal:
-            return (cmd.actorId == run.player().uid) ? run.applyRestHeal() : false;
-        case CommandType::RestMendAlly:
-            return run.applyRestMend(cmd.actorId, cmd.targetAlly);
-        case CommandType::TreasurePickRelic:
-            return run.treasureDraft().pickRelic(cmd.actorId, cmd.slotIndex);
-        case CommandType::TreasureRpsChoice:
-            return run.treasureDraft().submitRps(cmd.actorId, cmd.rpsMove);
+            return run.applyRestHealForPlayer(cmd.actorId);
+        case CommandType::RestSmith: {
+            if (run.hasPlayerTakenRestAction(cmd.actorId)) return false;
+            const bool ok = run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+            if (ok) run.markPlayerRestAction(cmd.actorId);
+            return ok;
+        }
+        case CommandType::RestMendAlly: {
+            if (run.hasPlayerTakenRestAction(cmd.actorId)) return false;
+            Player* target = run.findPlayerById(cmd.targetAlly);
+            if (!target || target->uid == cmd.actorId || !target->isAlive()) return false;
+            const int healAmt = std::max(1, static_cast<int>(target->maxHp() * 0.30f));
+            target->heal(healAmt);
+            run.markPlayerRestAction(cmd.actorId);
+            return true;
+        }
+        case CommandType::TreasurePickRelic: {
+            const bool ok = run.treasureDraft().pickRelic(cmd.actorId, cmd.slotIndex);
+            if (ok && run.treasureDraft().tryResolve({}, run.rng().stream(RngChannel::Relic))) {
+                for (const auto& kv : run.treasureDraft().awardedRelics()) {
+                    run.grantRelicForPlayer(PlayerId(kv.first), kv.second);
+                }
+                run.setTreasureOpened(true);
+            }
+            return ok;
+        }
+        case CommandType::TreasureRpsChoice: {
+            const bool ok = run.treasureDraft().submitRps(cmd.actorId, cmd.rpsMove);
+            if (ok && run.treasureDraft().tryResolve({}, run.rng().stream(RngChannel::Relic))) {
+                for (const auto& kv : run.treasureDraft().awardedRelics()) {
+                    run.grantRelicForPlayer(PlayerId(kv.first), kv.second);
+                }
+                run.setTreasureOpened(true);
+            }
+            return ok;
+        }
+        case CommandType::CompleteNeow: {
+            if (run.phase() != RunPhase::NeowBlessing) return false;
+            const EventDef* neow = run.activeEvent();
+            if (neow && !run.hasPlayerResolvedEvent(cmd.actorId)) {
+                for (const auto& ch : neow->choices) {
+                    if (ch.id == cmd.choiceId) {
+                        const auto res = EventModel::applyChoiceForPlayer(run, cmd.actorId, ch);
+                        if (res.needsCardSelectionForUpgrade && cmd.cardUid.isValid()) {
+                            run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                        } else if (res.needsCardSelectionForRemove && cmd.cardUid.isValid()) {
+                            run.removeCardFromPlayerDeck(cmd.actorId, cmd.cardUid);
+                        } else if (res.needsCardSelectionForTransform && cmd.cardUid.isValid()) {
+                            run.transformCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                        }
+                        run.markPlayerResolvedEvent(cmd.actorId);
+                        break;
+                    }
+                }
+            }
+            if (!run.isMultiplayer() || run.allPlayersRoomReady()) {
+                run.completeNeowAndOpenMap();
+            } else {
+                run.setPlayerRoomReady(cmd.actorId, true);
+                if (run.allPlayersRoomReady()) {
+                    run.completeNeowAndOpenMap();
+                }
+            }
+            return true;
+        }
+        case CommandType::VoteEventChoice: {
+            const EventDef* ev = run.activeEvent();
+            if (!ev || run.hasPlayerResolvedEvent(cmd.actorId)) return false;
+            for (const auto& ch : ev->choices) {
+                if (ch.id == cmd.choiceId) {
+                    const auto res = EventModel::applyChoiceForPlayer(run, cmd.actorId, ch);
+                    if (res.needsCardSelectionForUpgrade && cmd.cardUid.isValid()) {
+                        run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                    } else if (res.needsCardSelectionForRemove && cmd.cardUid.isValid()) {
+                        run.removeCardFromPlayerDeck(cmd.actorId, cmd.cardUid);
+                    } else if (res.needsCardSelectionForTransform && cmd.cardUid.isValid()) {
+                        run.transformCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                    }
+                    run.markPlayerResolvedEvent(cmd.actorId);
+                    return true;
+                }
+            }
+            return false;
+        }
+        case CommandType::ClaimReward: {
+            Player* p = run.findPlayerById(cmd.actorId);
+            if (!p) return false;
+            const auto& rw = run.pendingRewards();
+            const std::string& kind = cmd.choiceId;
+            if (kind == "gold" && !run.hasClaimedReward(cmd.actorId, 0) && rw.gold > 0) {
+                p->gold += rw.gold;
+                run.markClaimedReward(cmd.actorId, 0);
+                return true;
+            }
+            if (kind == "relic" && !run.hasClaimedReward(cmd.actorId, 1) && !rw.relicId.empty()) {
+                run.grantRelicForPlayer(cmd.actorId, rw.relicId);
+                run.markClaimedReward(cmd.actorId, 1);
+                return true;
+            }
+            if (kind == "extra_relic" && !run.hasClaimedReward(cmd.actorId, 2) && !rw.extraRelicId.empty()) {
+                run.grantRelicForPlayer(cmd.actorId, rw.extraRelicId);
+                run.markClaimedReward(cmd.actorId, 2);
+                return true;
+            }
+            if (kind == "potion" && !run.hasClaimedReward(cmd.actorId, 3) && !rw.potionId.empty()) {
+                if (run.grantPotionForPlayer(cmd.actorId, rw.potionId)) {
+                    run.markClaimedReward(cmd.actorId, 3);
+                    return true;
+                }
+                return false;
+            }
+            if (kind == "card" && !run.hasClaimedReward(cmd.actorId, 4)) {
+                if (cmd.slotIndex >= 0 && cmd.slotIndex < static_cast<int>(rw.cardChoices.size())) {
+                    const auto& c = rw.cardChoices[static_cast<std::size_t>(cmd.slotIndex)];
+                    run.addCardToPlayerDeck(cmd.actorId, c.defId, c.upgraded);
+                }
+                run.markClaimedReward(cmd.actorId, 4);
+                return true;
+            }
+            return false;
+        }
+        case CommandType::ShopAction: {
+            const std::string& op = cmd.choiceId;
+            if (op == "buy_card") {
+                return ShopModel::buyCardForPlayer(run, cmd.actorId, run.activeShop(), cmd.slotIndex);
+            }
+            if (op == "buy_relic") {
+                return ShopModel::buyRelicForPlayer(run, cmd.actorId, run.activeShop(), cmd.slotIndex);
+            }
+            if (op == "buy_potion") {
+                return ShopModel::buyPotionForPlayer(run, cmd.actorId, run.activeShop(), cmd.slotIndex);
+            }
+            if (op == "remove_card") {
+                return ShopModel::removeCardForPlayer(run, cmd.actorId, run.activeShop(), cmd.cardUid);
+            }
+            return false;
+        }
+        case CommandType::RoomReady: {
+            run.setPlayerRoomReady(cmd.actorId, cmd.readyFlag);
+            if (run.allPlayersRoomReady()) {
+                if (run.phase() == RunPhase::NeowBlessing) {
+                    run.completeNeowAndOpenMap();
+                } else {
+                    run.completeNonCombatRoomAndOpenMap();
+                }
+            }
+            return true;
+        }
+        case CommandType::AbandonRun: {
+            run.setPhase(RunPhase::Defeat);
+            return true;
+        }
         case CommandType::MapPing:
-        case CommandType::RestSmith:
-        case CommandType::VoteEventChoice:
             return true;
     }
     return false;

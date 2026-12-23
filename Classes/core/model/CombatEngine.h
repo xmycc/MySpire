@@ -131,6 +131,14 @@ public:
     const std::vector<CardInstance>& drawPile() const noexcept { return slots_[0].drawPile; }
     const std::vector<CardInstance>& discardPile() const noexcept { return slots_[0].discardPile; }
     const std::vector<CardInstance>& exhaustPile() const noexcept { return slots_[0].exhaustPile; }
+    const std::vector<CardInstance>& handOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& drawPileOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& discardPileOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& exhaustPileOf(PlayerId actorId) const;
+    const PendingCardChoice& pendingCardChoiceOf(PlayerId actorId) const;
+    bool isPlayerTurnReady(PlayerId actorId) const;
+    int livingReadyCount() const;
+    int livingPlayerCount() const;
     std::vector<CardInstance> allCombatCards() const;
     std::vector<CardInstance> allCombatCards(PlayerId actorId) const;
 

@@ -2,6 +2,7 @@
 
 #include "core/generic/Random.h"
 #include "core/model/Card.h"
+#include "core/model/Types.h"
 #include <string>
 #include <vector>
 
@@ -44,6 +45,12 @@ public:
     static bool buyRelic(RunState& run, ShopInventory& shop, int index);
     static bool buyPotion(RunState& run, ShopInventory& shop, int index);
     static bool removeCard(RunState& run, ShopInventory& shop, CardInstanceId cardUid);
+
+    static bool buyCardForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index);
+    static bool buyRelicForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index);
+    static bool buyPotionForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index);
+    static bool removeCardForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, CardInstanceId cardUid);
+    static int currentRemovalCostForPlayer(const RunState& run, PlayerId pid);
 };
 
 } // namespace spire

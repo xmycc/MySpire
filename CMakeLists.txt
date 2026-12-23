@@ -21,6 +21,9 @@ if(MSVC)
     target_compile_options(spire_core PUBLIC /utf-8)
     target_compile_definitions(spire_core PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
 endif()
+if(WIN32)
+    target_link_libraries(spire_core PUBLIC ws2_32 iphlpapi)
+endif()
 
 # Headless C++17 test executable
 add_executable(spire_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_main.cpp")

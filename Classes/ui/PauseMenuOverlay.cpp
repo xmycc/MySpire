@@ -48,10 +48,12 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
     float rowY = topY - 104.0f;
     if (inRunMode_) {
         const auto& run = SceneNavigator::instance().run();
-        const std::string sub = std::string(characterNameCn(run.player().characterClass)) +
+        const auto& lp = run.localPlayer();
+        const std::string sub = (run.isMultiplayer() ? "[联机] " : "") +
+                                std::string(characterNameCn(lp.characterClass)) +
                                 "  ·  " + actNameCn(run.currentAct()) +
                                 " 第 " + std::to_string(run.currentFloor()) +
-                                " 层  ·  生命 " + std::to_string(run.player().hp()) + "/" + std::to_string(run.player().maxHp()) +
+                                " 层  ·  生命 " + std::to_string(lp.hp()) + "/" + std::to_string(lp.maxHp()) +
                                 "  ·  种子 " + std::to_string(run.rng().masterSeed());
         auto* subLbl = UiTheme::makeLabel(sub, 15.5f, theme::kCreamText);
         subLbl->setDimensions(564.0f, 28.0f);
@@ -115,7 +117,8 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
         addChild(resumeBtn, 3);
         rowY -= 58.0f;
 
-        auto* saveQuitBtn = UiTheme::makeButton("保存并暂离 (返回主菜单)", Size(360.0f, 46.0f), []() {
+        const bool isCoop = SceneNavigator::instance().run().isMultiplayer();
+        auto* saveQuitBtn = UiTheme::makeButton(isCoop ? "断开联机并返回主菜单" : "保存并暂离 (返回主菜单)", Size(360.0f, 46.0f), []() {
             SceneNavigator::instance().saveAndReturnToTitle();
         }, false, 18.5f);
         saveQuitBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY));

@@ -25,7 +25,7 @@ bool EventScene::init() {
 
     auto* hud = TopHudBar::create(run);
     hud->setOnDeckClicked([this, &run]() {
-        addChild(DeckViewerOverlay::create("当前牌组", run.masterDeck()), 30);
+        addChild(DeckViewerOverlay::create("当前牌组", run.localDeck()), 30);
     });
     addChild(hud, 20);
 
@@ -63,10 +63,18 @@ bool EventScene::init() {
     auto* choiceContainer = Node::create();
     addChild(choiceContainer, 4);
 
-    auto* continueBtn = UiTheme::makeButton("继续前进", Size(210.0f, 50.0f), [&run]() {
-        run.completeNonCombatRoomAndOpenMap();
-        SceneNavigator::instance().gotoMap();
-    }, true, 20.0f);
+    auto* continueBtn = UiTheme::makeButton(run.isMultiplayer() ? "准备前进" : "继续前进", Size(270.0f, 50.0f), [&run]() {
+        if (run.isMultiplayer()) {
+            const bool cur = run.isPlayerRoomReady(run.localPlayerId());
+            GameCommand cmd;
+            cmd.type = CommandType::RoomReady;
+            cmd.readyFlag = !cur;
+            SceneNavigator::instance().submitGameCommand(cmd);
+        } else {
+            run.completeNonCombatRoomAndOpenMap();
+            SceneNavigator::instance().gotoMap();
+        }
+    }, true, 19.0f);
     continueBtn->setPosition(Vec2(845.0f, 185.0f));
     continueBtn->setVisible(false);
     addChild(continueBtn, 5);
@@ -80,7 +88,24 @@ bool EventScene::init() {
         SceneNavigator::instance().saveRun();
     };
 
-    if (run.isEventResolved()) {
+    if (run.isMultiplayer()) {
+        SceneNavigator::instance().setOnCoopStateUpdated([&run, hud, body, choiceContainer, continueBtn]() {
+            if (hud) hud->refresh();
+            const PlayerId myId = run.localPlayerId();
+            if (run.hasPlayerResolvedEvent(myId)) {
+                choiceContainer->setVisible(false);
+                body->setString("你已完成本次事件抉择，点击下方「准备前进」与队友同步继续。");
+                continueBtn->setVisible(true);
+                const bool meReady = run.isPlayerRoomReady(myId);
+                const std::string prog = std::to_string(run.roomReadyCount()) + "/" + std::to_string(run.requiredRoomReadyCount());
+                if (auto* lbl = dynamic_cast<Label*>(continueBtn->getChildByName("btn_label"))) {
+                    lbl->setString(meReady ? ("等待队友 (" + prog + ") · 取消") : ("准备前进 (" + prog + ")"));
+                }
+            }
+        });
+    }
+
+    if (run.hasPlayerResolvedEvent(run.localPlayerId())) {
         body->setString(run.eventSummary().empty() ? "事件已完成，可以继续前进了。" : run.eventSummary());
         continueBtn->setVisible(true);
     } else if (ev && !ev->choices.empty()) {
@@ -92,8 +117,44 @@ bool EventScene::init() {
         const float btnH = std::min(54.0f, step - 10.0f);
         float y = topArea - btnH * 0.5f;
         for (const auto& ch : ev->choices) {
-            const bool avail = EventModel::isChoiceAvailable(run, ch);
+            const bool avail = EventModel::isChoiceAvailableForPlayer(run, run.localPlayerId(), ch);
             auto* btn = UiTheme::makeButton(ch.label, Size(604.0f, btnH), [this, &run, ch, showFinished]() {
+                if (run.isMultiplayer()) {
+                    if (ch.effect.rfind("upgrade_card", 0) == 0) {
+                        addChild(DeckViewerOverlay::create("选择一张卡牌升级", run.localDeck(), DeckViewerMode::PickToUpgrade,
+                                                           [ch](CardInstanceId uid) {
+                                                               GameCommand cmd;
+                                                               cmd.type = CommandType::VoteEventChoice;
+                                                               cmd.choiceId = ch.id;
+                                                               cmd.cardUid = uid;
+                                                               SceneNavigator::instance().submitGameCommand(cmd);
+                                                           }), 35);
+                    } else if (ch.effect.rfind("remove_card", 0) == 0 || ch.effect.rfind("pay_gold_remove", 0) == 0) {
+                        addChild(DeckViewerOverlay::create("选择一张卡牌移除", run.localDeck(), DeckViewerMode::PickToRemove,
+                                                           [ch](CardInstanceId uid) {
+                                                               GameCommand cmd;
+                                                               cmd.type = CommandType::VoteEventChoice;
+                                                               cmd.choiceId = ch.id;
+                                                               cmd.cardUid = uid;
+                                                               SceneNavigator::instance().submitGameCommand(cmd);
+                                                           }), 35);
+                    } else if (ch.effect.rfind("transform_card", 0) == 0) {
+                        addChild(DeckViewerOverlay::create("选择一张卡牌蜕变", run.localDeck(), DeckViewerMode::PickToTransform,
+                                                           [ch](CardInstanceId uid) {
+                                                               GameCommand cmd;
+                                                               cmd.type = CommandType::VoteEventChoice;
+                                                               cmd.choiceId = ch.id;
+                                                               cmd.cardUid = uid;
+                                                               SceneNavigator::instance().submitGameCommand(cmd);
+                                                           }), 35);
+                    } else {
+                        GameCommand cmd;
+                        cmd.type = CommandType::VoteEventChoice;
+                        cmd.choiceId = ch.id;
+                        SceneNavigator::instance().submitGameCommand(cmd);
+                    }
+                    return;
+                }
                 const auto res = EventModel::applyChoice(run, ch);
                 if (!run.player().isAlive()) {
                     SceneNavigator::instance().gotoGameOver(false);

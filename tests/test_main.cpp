@@ -27,12 +27,16 @@
 #include "core/model/UserSettings.h"
 #include "core/multiplayer/CoopCoordinator.h"
 #include "core/multiplayer/IMultiplayerTransport.h"
+#include "core/multiplayer/NetTransport.h"
 
 #include <cassert>
+#include <chrono>
+#include <functional>
 #include <iostream>
 #include <queue>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace spire;
@@ -2684,6 +2688,174 @@ void testAct2Act3ProgressionAndDeveloperInterfaces() {
     }
 }
 
+void testLanAndIpMultiplayerLobbyAndSync() {
+    ++gTestsRun;
+
+    auto waitUntil = [](const std::function<bool()>& pred, int timeoutMs = 4000) -> bool {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (pred()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        return pred();
+    };
+
+    // 1. Parse host:port helper checks
+    std::string h;
+    std::uint16_t p = 0;
+    CHECK(NetUtils::parseHostPort("192.168.1.5", h, p, 27555) && h == "192.168.1.5" && p == 27555);
+    CHECK(NetUtils::parseHostPort("127.0.0.1:28555", h, p, 27555) && h == "127.0.0.1" && p == 28555);
+    CHECK(!NetUtils::parseHostPort("127.0.0.1:99999", h, p, 27555));
+
+    // 2. Start LAN scanner & Host room on test ports
+    LanDiscoveryScanner scanner;
+    CHECK(scanner.start(28556));
+
+    NetMultiplayerTransport host;
+    std::string err;
+    CHECK(host.startHost("HostP1", "测试尖塔房间", 28555, 20261223ULL, 28556, &err));
+    CHECK(host.boundPort() == 28555);
+
+    // LAN scanner discovers room
+    CHECK(waitUntil([&]() {
+        for (const auto& r : scanner.rooms()) {
+            if (r.port == 28555 && r.roomName == "测试尖塔房间" && r.playerCount == 1 && r.joinable) {
+                return true;
+            }
+        }
+        return false;
+    }, 3500));
+
+    // 3. Gate 1: Host CANNOT enter character select with only 1 player connected
+    CHECK(!host.canHostEnterCharacterSelect());
+    CHECK(!host.hostEnterCharacterSelect());
+
+    // 4. Connect Clients 2, 3, 4 via direct IP; reject 5th client (room full 4/4)
+    NetMultiplayerTransport c2, c3, c4, c5;
+    CHECK(c2.connectToHost("127.0.0.1", 28555, "P2", &err));
+    CHECK(c3.connectToHost("127.0.0.1", 28555, "P3", &err));
+    CHECK(c4.connectToHost("127.0.0.1", 28555, "P4", &err));
+    CHECK(waitUntil([&]() { return host.connectedCount() == 4; }));
+
+    std::string rejectErr;
+    CHECK(!c5.connectToHost("127.0.0.1", 28555, "P5", &rejectErr));
+    CHECK(!rejectErr.empty());
+
+    // Disconnect c4 -> 3 players remain; Host can now enter character select
+    c4.shutdown();
+    CHECK(waitUntil([&]() { return host.connectedCount() == 3; }));
+    CHECK(host.canHostEnterCharacterSelect());
+    CHECK(host.hostEnterCharacterSelect());
+    CHECK(waitUntil([&]() {
+        return host.lobbyState().phase == LobbyPhase::CharacterSelect &&
+               c2.lobbyState().phase == LobbyPhase::CharacterSelect &&
+               c3.lobbyState().phase == LobbyPhase::CharacterSelect;
+    }));
+
+    // 5. Gate 2: Host CANNOT start game until all connected players select & confirm
+    CHECK(!host.canHostStartGame());
+    CHECK(!host.hostStartGame());
+
+    CHECK(host.setLocalHero(CharacterClass::Ironclad));
+    CHECK(c2.setLocalHero(CharacterClass::Silent));
+    CHECK(c3.setLocalHero(CharacterClass::Regent));
+
+    CHECK(host.setLocalReady(true));
+    CHECK(c2.setLocalReady(true));
+    CHECK(waitUntil([&]() { return host.connectedCount() == 3; }));
+    // Still blocked with 2/3 confirmed
+    CHECK(!host.canHostStartGame());
+    CHECK(!host.hostStartGame());
+
+    CHECK(c3.setLocalReady(true));
+    CHECK(waitUntil([&]() { return host.canHostStartGame(); }));
+    CHECK(host.hostStartGame(20261223ULL));
+
+    // All 3 peers receive start_run payload
+    StartRunPayload sp1, sp2, sp3;
+    CHECK(waitUntil([&]() { return host.consumeStartRun(sp1); }));
+    CHECK(waitUntil([&]() { return c2.consumeStartRun(sp2); }));
+    CHECK(waitUntil([&]() { return c3.consumeStartRun(sp3); }));
+    CHECK(sp1.seed == 20261223ULL && sp2.seed == 20261223ULL && sp3.seed == 20261223ULL);
+    CHECK(sp1.members.size() == 3 && sp2.members.size() == 3 && sp3.members.size() == 3);
+
+    // 6. Initialize 3 synchronized RunStates and execute commands over real TCP
+    RunState r1, r2, r3;
+    r1.startNewCoopRun(sp1.seed, sp1.members, SessionMode::CoopHost, host.localPlayerId());
+    r2.startNewCoopRun(sp2.seed, sp2.members, SessionMode::CoopClient, c2.localPlayerId());
+    r3.startNewCoopRun(sp3.seed, sp3.members, SessionMode::CoopClient, c3.localPlayerId());
+
+    auto pumpAll = [&]() {
+        bool any = false;
+        for (const auto& cmd : host.pollIncomingCommands()) { CommandDispatcher::apply(r1, cmd); any = true; }
+        for (const auto& cmd : c2.pollIncomingCommands()) { CommandDispatcher::apply(r2, cmd); any = true; }
+        for (const auto& cmd : c3.pollIncomingCommands()) { CommandDispatcher::apply(r3, cmd); any = true; }
+        if (r1.combat() && !r1.combat()->actions().isIdle()) r1.combat()->flushActions();
+        if (r2.combat() && !r2.combat()->actions().isIdle()) r2.combat()->flushActions();
+        if (r3.combat() && !r3.combat()->actions().isIdle()) r3.combat()->flushActions();
+        return any;
+    };
+
+    // Complete Neow for all 3 players (+100 gold)
+    GameCommand n1, n2, n3;
+    n1.type = CommandType::CompleteNeow; n1.choiceId = "neow_gold";
+    n2.type = CommandType::CompleteNeow; n2.choiceId = "neow_gold";
+    n3.type = CommandType::CompleteNeow; n3.choiceId = "neow_gold";
+    CHECK(host.sendCommand(n1));
+    CHECK(c2.sendCommand(n2));
+    CHECK(c3.sendCommand(n3));
+    CHECK(waitUntil([&]() {
+        pumpAll();
+        return r1.phase() == RunPhase::MapScreen &&
+               r2.phase() == RunPhase::MapScreen &&
+               r3.phase() == RunPhase::MapScreen;
+    }));
+
+    // Vote on floor 1 node -> all 3 enter combat together
+    const auto reach1 = r1.map().reachableNextNodes(r1.currentNodeId());
+    CHECK(!reach1.empty());
+    GameCommand v1, v2, v3;
+    v1.type = CommandType::VoteMapNode; v1.mapNodeId = reach1.front();
+    v2.type = CommandType::VoteMapNode; v2.mapNodeId = reach1.front();
+    v3.type = CommandType::VoteMapNode; v3.mapNodeId = reach1.front();
+    CHECK(host.sendCommand(v1));
+    CHECK(c2.sendCommand(v2));
+    CHECK(c3.sendCommand(v3));
+    CHECK(waitUntil([&]() {
+        pumpAll();
+        return r1.phase() == RunPhase::InCombat &&
+               r2.phase() == RunPhase::InCombat &&
+               r3.phase() == RunPhase::InCombat;
+    }));
+
+    // Synchronized end-turn barrier across TCP
+    GameCommand e1, e2, e3;
+    e1.type = CommandType::SetTurnReady; e1.readyFlag = true;
+    e2.type = CommandType::SetTurnReady; e2.readyFlag = true;
+    e3.type = CommandType::SetTurnReady; e3.readyFlag = true;
+    CHECK(host.sendCommand(e1));
+    CHECK(c2.sendCommand(e2));
+    CHECK(c3.sendCommand(e3));
+    CHECK(waitUntil([&]() {
+        pumpAll();
+        return r1.combat() && r2.combat() && r3.combat() &&
+               r1.combat()->turnNumber() >= 2 &&
+               r2.combat()->turnNumber() >= 2 &&
+               r3.combat()->turnNumber() >= 2;
+    }));
+
+    // Verify full deterministic state parity across all 3 networked peers!
+    const std::uint64_t h1 = CommandDispatcher::computeRunStateHash(r1);
+    const std::uint64_t h2 = CommandDispatcher::computeRunStateHash(r2);
+    const std::uint64_t h3 = CommandDispatcher::computeRunStateHash(r3);
+    CHECK(h1 == h2 && h2 == h3);
+
+    c3.shutdown();
+    c2.shutdown();
+    host.shutdown();
+    scanner.stop();
+}
+
 } // namespace
 
 int main() {
@@ -2706,6 +2878,7 @@ int main() {
     testSeedXCostOstyPotionAndMultiplayerInterfaces();
     testCardAnimationEventsAndEventCardChanges();
     testAct2Act3ProgressionAndDeveloperInterfaces();
+    testLanAndIpMultiplayerLobbyAndSync();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

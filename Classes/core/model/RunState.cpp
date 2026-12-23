@@ -85,9 +85,14 @@ void RunState::setupStateMachine() {
 void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
     rng_.reseed(seed);
     sessionMode_ = SessionMode::SinglePlayer;
+    localPlayerId_ = PlayerId(1);
     allies_.clear();
     allyDecks_.clear();
     mapVote_.clear();
+    roomReadyPlayers_.clear();
+    restActionTakenByPlayer_.clear();
+    eventResolvedByPlayer_.clear();
+    clearPerPlayerRewards();
     transport_ = std::make_unique<LocalLoopbackTransport>(SessionMode::SinglePlayer, PlayerId(1));
 
     initPlayerIdentity(player_, PlayerId(1), characterNameCn(heroClass), heroClass);
@@ -156,7 +161,12 @@ void RunState::startNewCoopRun(std::uint64_t seed,
     }
 
     sessionMode_ = (capped > 1 || mode != SessionMode::SinglePlayer) ? mode : SessionMode::SinglePlayer;
+    localPlayerId_ = localId.isValid() ? localId : PlayerId(1);
     mapVote_.clear();
+    roomReadyPlayers_.clear();
+    restActionTakenByPlayer_.clear();
+    eventResolvedByPlayer_.clear();
+    clearPerPlayerRewards();
     transport_ = std::make_unique<LocalLoopbackTransport>(sessionMode_, localId, effectiveMembers);
 }
 
@@ -165,6 +175,9 @@ void RunState::completeNeowAndOpenMap() {
     activeEventId_.clear();
     eventResolved_ = false;
     eventSummary_.clear();
+    roomReadyPlayers_.clear();
+    restActionTakenByPlayer_.clear();
+    eventResolvedByPlayer_.clear();
     fsm_.transitionTo(RunPhase::MapScreen);
 }
 
@@ -185,6 +198,11 @@ void RunState::advanceToNextAct() {
     eventSummary_.clear();
     activeEvent_ = nullptr;
     activeEventId_.clear();
+    mapVote_.clear();
+    roomReadyPlayers_.clear();
+    restActionTakenByPlayer_.clear();
+    eventResolvedByPlayer_.clear();
+    clearPerPlayerRewards();
 
     for (Player* p : partyPlayers()) {
         if (p) {
@@ -232,6 +250,11 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
     eventSummary_.clear();
     activeEvent_ = nullptr;
     activeEventId_.clear();
+    mapVote_.clear();
+    roomReadyPlayers_.clear();
+    restActionTakenByPlayer_.clear();
+    eventResolvedByPlayer_.clear();
+    clearPerPlayerRewards();
 
     switch (node->type) {
         case RoomType::Monster:
@@ -250,6 +273,20 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
             break;
         case RoomType::Treasure:
             pendingRewards_ = RewardGenerator::generateTreasureRewards(*this);
+            if (isMultiplayer()) {
+                std::vector<PlayerId> pids;
+                for (Player* p : partyPlayers()) {
+                    if (p) pids.push_back(p->uid);
+                }
+                std::vector<std::string> offered;
+                if (!pendingRewards_.relicId.empty()) offered.push_back(pendingRewards_.relicId);
+                while (offered.size() < pids.size()) {
+                    const std::string extra = pickUnownedRelicIdForPlayer(player_.uid, RelicTier::Common);
+                    if (extra.empty()) break;
+                    offered.push_back(extra);
+                }
+                treasureDraft_.begin(pids, std::move(offered));
+            }
             fsm_.transitionTo(RunPhase::TreasureRoom);
             break;
         case RoomType::Event: {
@@ -908,6 +945,276 @@ bool RunState::discardPotionForPlayer(PlayerId pid, int slot) {
 bool RunState::applyRestHeal() {
     player_.heal(restHealAmount());
     return true;
+}
+
+Player& RunState::localPlayer() {
+    if (Player* p = findPlayerById(localPlayerId_)) return *p;
+    return player_;
+}
+
+const Player& RunState::localPlayer() const {
+    if (const Player* p = findPlayerById(localPlayerId_)) return *p;
+    return player_;
+}
+
+std::vector<CardInstance>& RunState::deckForPlayer(PlayerId pid) {
+    if (pid == player_.uid) return masterDeck_;
+    for (std::size_t i = 0; i < allies_.size() && i < allyDecks_.size(); ++i) {
+        if (allies_[i].uid == pid) return allyDecks_[i];
+    }
+    return masterDeck_;
+}
+
+const std::vector<CardInstance>& RunState::deckForPlayer(PlayerId pid) const {
+    if (pid == player_.uid) return masterDeck_;
+    for (std::size_t i = 0; i < allies_.size() && i < allyDecks_.size(); ++i) {
+        if (allies_[i].uid == pid) return allyDecks_[i];
+    }
+    return masterDeck_;
+}
+
+CardInstanceId RunState::addCardToPlayerDeck(PlayerId pid, const std::string& defId, bool upgraded) {
+    CardInstance c;
+    c.uid = deckIdGen_.next();
+    c.defId = defId;
+    c.upgraded = upgraded;
+    const CardInstanceId id = c.uid;
+    deckForPlayer(pid).push_back(std::move(c));
+    return id;
+}
+
+bool RunState::removeCardFromPlayerDeck(PlayerId pid, CardInstanceId uid) {
+    auto& deck = deckForPlayer(pid);
+    auto it = std::find_if(deck.begin(), deck.end(), [uid](const CardInstance& c) { return c.uid == uid; });
+    if (it == deck.end()) return false;
+    deck.erase(it);
+    return true;
+}
+
+bool RunState::upgradeCardInPlayerDeck(PlayerId pid, CardInstanceId uid) {
+    auto& deck = deckForPlayer(pid);
+    for (auto& c : deck) {
+        if (c.uid == uid) {
+            if (!c.canUpgrade()) return false;
+            c.upgrade();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool RunState::transformCardInPlayerDeck(PlayerId pid, CardInstanceId uid, std::string* outNewCardName) {
+    Player* p = findPlayerById(pid);
+    const CharacterClass cls = p ? p->characterClass : player_.characterClass;
+    auto& deck = deckForPlayer(pid);
+    for (auto& c : deck) {
+        if (c.uid != uid) continue;
+        const auto* oldDef = c.def();
+        CardRarity targetRarity = oldDef ? oldDef->rarity : CardRarity::Common;
+        if (targetRarity == CardRarity::Basic || targetRarity == CardRarity::Special || targetRarity == CardRarity::Curse) {
+            targetRarity = CardRarity::Common;
+        }
+        auto pool = ContentDatabase::instance().cardsByRarity(targetRarity, cls);
+        if (pool.empty()) return false;
+        const CardDef* picked = pool[static_cast<std::size_t>(
+            rng_.stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
+        c.defId = picked->id;
+        c.upgraded = false;
+        if (outNewCardName) *outNewCardName = c.displayName();
+        return true;
+    }
+    return false;
+}
+
+int RunState::upgradeRandomCardsForPlayer(PlayerId pid, int count, std::vector<CardInstanceId>* outUpgradedUids) {
+    if (outUpgradedUids) outUpgradedUids->clear();
+    auto& deck = deckForPlayer(pid);
+    std::vector<CardInstance*> candidates;
+    for (auto& c : deck) {
+        if (c.canUpgrade()) candidates.push_back(&c);
+    }
+    rng_.stream(RngChannel::Card).shuffle(candidates);
+    int done = 0;
+    for (int i = 0; i < count && i < static_cast<int>(candidates.size()); ++i) {
+        CardInstance* picked = candidates[static_cast<std::size_t>(i)];
+        picked->upgrade();
+        if (outUpgradedUids) outUpgradedUids->push_back(picked->uid);
+        ++done;
+    }
+    return done;
+}
+
+const CardInstance* RunState::findPlayerDeckCard(PlayerId pid, CardInstanceId uid) const {
+    const auto& deck = deckForPlayer(pid);
+    for (const auto& c : deck) {
+        if (c.uid == uid) return &c;
+    }
+    return nullptr;
+}
+
+void RunState::grantRelicForPlayer(PlayerId pid, const std::string& relicId) {
+    Player* p = findPlayerById(pid);
+    if (!p || relicId.empty() || p->hasRelic(relicId)) return;
+    RelicInstance r;
+    r.defId = relicId;
+    r.counter = (relicId == "pen_nib") ? 0 : -1;
+    p->relics.push_back(std::move(r));
+    RelicHooks::onRelicObtainedForPlayer(*p, relicId);
+}
+
+std::string RunState::pickUnownedRelicIdForPlayer(PlayerId pid, RelicTier preferredTier) {
+    const Player* p = findPlayerById(pid);
+    if (!p) p = &player_;
+    const auto& db = ContentDatabase::instance();
+    const char* clsKey = characterClassKey(p->characterClass);
+    std::vector<std::string> candidates;
+    for (const auto* r : db.relicsByTier(preferredTier, p->characterClass)) {
+        if (r && !p->hasRelic(r->id)) candidates.push_back(r->id);
+    }
+    if (candidates.empty()) {
+        for (const auto& r : db.allRelics()) {
+            if (r.tier == RelicTier::Starter || r.tier == RelicTier::Special) continue;
+            if (r.relicClass != "All" && r.relicClass != clsKey) continue;
+            if (!p->hasRelic(r.id)) candidates.push_back(r.id);
+        }
+    }
+    if (candidates.empty()) return "";
+    return candidates[static_cast<std::size_t>(
+        rng_.stream(RngChannel::Relic).nextInt(0, static_cast<int>(candidates.size()) - 1))];
+}
+
+std::string RunState::grantRandomRelicForPlayer(PlayerId pid, RelicTier preferredTier) {
+    const std::string id = pickUnownedRelicIdForPlayer(pid, preferredTier);
+    if (!id.empty()) grantRelicForPlayer(pid, id);
+    return id;
+}
+
+int RunState::restHealAmountForPlayer(PlayerId pid) const {
+    const Player* p = findPlayerById(pid);
+    if (!p) p = &player_;
+    return std::max(1, static_cast<int>(std::floor(p->maxHp() * 0.30f)));
+}
+
+bool RunState::applyRestHealForPlayer(PlayerId pid) {
+    Player* p = findPlayerById(pid);
+    if (!p) return false;
+    if (hasPlayerTakenRestAction(pid)) return false;
+    p->heal(restHealAmountForPlayer(pid));
+    markPlayerRestAction(pid);
+    return true;
+}
+
+bool RunState::hasPlayerTakenRestAction(PlayerId pid) const {
+    if (!isMultiplayer()) return restActionTaken_;
+    return restActionTakenByPlayer_.count(pid.value()) > 0;
+}
+
+void RunState::markPlayerRestAction(PlayerId pid) {
+    restActionTakenByPlayer_.insert(pid.value());
+    if (!isMultiplayer() || pid == localPlayerId_) {
+        restActionTaken_ = true;
+    }
+}
+
+bool RunState::hasPlayerResolvedEvent(PlayerId pid) const {
+    if (!isMultiplayer()) return eventResolved_;
+    return eventResolvedByPlayer_.count(pid.value()) > 0;
+}
+
+void RunState::markPlayerResolvedEvent(PlayerId pid) {
+    eventResolvedByPlayer_.insert(pid.value());
+    if (!isMultiplayer() || pid == localPlayerId_) {
+        eventResolved_ = true;
+    }
+}
+
+void RunState::clearRoomReady() {
+    roomReadyPlayers_.clear();
+}
+
+void RunState::setPlayerRoomReady(PlayerId pid, bool ready) {
+    if (ready) roomReadyPlayers_.insert(pid.value());
+    else roomReadyPlayers_.erase(pid.value());
+}
+
+bool RunState::isPlayerRoomReady(PlayerId pid) const {
+    return roomReadyPlayers_.count(pid.value()) > 0;
+}
+
+int RunState::requiredRoomReadyCount() const {
+    int c = 0;
+    for (const Player* p : partyPlayers()) {
+        if (p) ++c;
+    }
+    return std::max(1, c);
+}
+
+int RunState::roomReadyCount() const {
+    return static_cast<int>(roomReadyPlayers_.size());
+}
+
+bool RunState::allPlayersRoomReady() const {
+    for (const Player* p : partyPlayers()) {
+        if (p && roomReadyPlayers_.count(p->uid.value()) == 0) return false;
+    }
+    return true;
+}
+
+void RunState::clearPerPlayerRewards() {
+    rewardGoldClaimed_.clear();
+    rewardRelicClaimed_.clear();
+    rewardExtraRelicClaimed_.clear();
+    rewardPotionClaimed_.clear();
+    rewardCardClaimed_.clear();
+}
+
+bool RunState::hasClaimedReward(PlayerId pid, int kind) const {
+    if (!isMultiplayer()) {
+        switch (kind) {
+            case 0: return pendingRewards_.goldClaimed;
+            case 1: return pendingRewards_.relicClaimed;
+            case 2: return pendingRewards_.extraRelicClaimed;
+            case 3: return pendingRewards_.potionClaimed;
+            case 4: return pendingRewards_.cardClaimed;
+            default: return false;
+        }
+    }
+    const std::uint32_t v = pid.value();
+    switch (kind) {
+        case 0: return rewardGoldClaimed_.count(v) > 0;
+        case 1: return rewardRelicClaimed_.count(v) > 0;
+        case 2: return rewardExtraRelicClaimed_.count(v) > 0;
+        case 3: return rewardPotionClaimed_.count(v) > 0;
+        case 4: return rewardCardClaimed_.count(v) > 0;
+        default: return false;
+    }
+}
+
+void RunState::markClaimedReward(PlayerId pid, int kind) {
+    const std::uint32_t v = pid.value();
+    switch (kind) {
+        case 0:
+            rewardGoldClaimed_.insert(v);
+            if (!isMultiplayer()) pendingRewards_.goldClaimed = true;
+            break;
+        case 1:
+            rewardRelicClaimed_.insert(v);
+            if (!isMultiplayer()) pendingRewards_.relicClaimed = true;
+            break;
+        case 2:
+            rewardExtraRelicClaimed_.insert(v);
+            if (!isMultiplayer()) pendingRewards_.extraRelicClaimed = true;
+            break;
+        case 3:
+            rewardPotionClaimed_.insert(v);
+            if (!isMultiplayer()) pendingRewards_.potionClaimed = true;
+            break;
+        case 4:
+            rewardCardClaimed_.insert(v);
+            if (!isMultiplayer()) pendingRewards_.cardClaimed = true;
+            break;
+        default: break;
+    }
 }
 
 } // namespace spire

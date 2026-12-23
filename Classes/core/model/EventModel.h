@@ -28,7 +28,9 @@ struct EventExecutionResult {
 class EventModel {
 public:
     static bool isChoiceAvailable(const RunState& run, const EventChoiceDef& choice);
+    static bool isChoiceAvailableForPlayer(const RunState& run, PlayerId pid, const EventChoiceDef& choice);
     static EventExecutionResult applyChoice(RunState& run, const EventChoiceDef& choice);
+    static EventExecutionResult applyChoiceForPlayer(RunState& run, PlayerId pid, const EventChoiceDef& choice);
 };
 
 } // namespace spire

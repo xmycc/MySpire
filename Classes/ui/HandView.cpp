@@ -39,8 +39,11 @@ void HandView::queueIncomingCardAnim(CardInstanceId uid,
     pendingIncoming_[uid.value()] = IncomingAnimHint{sourceZone, batchIndex, batchTotal, extraDelay};
 }
 
-void HandView::syncWithEngine(const CombatEngine& engine, const Monster* hoveredTarget) {
-    const auto& hand = engine.hand();
+void HandView::syncWithEngine(const CombatEngine& engine, const Monster* hoveredTarget, PlayerId actorId) {
+    const auto& hand = engine.handOf(actorId);
+    const Player* actorPtr = const_cast<CombatEngine&>(engine).findPlayer(actorId);
+    const Player& actor = actorPtr ? *actorPtr : engine.player();
+    const bool turnEnded = engine.isPlayerTurnReady(actorId);
     const float spd = fastMode_ ? 0.58f : 1.0f;
 
     // Preserve existing CardNodes by CardInstanceId so hovering/aiming never jumps cards back to spawn
@@ -61,19 +64,22 @@ void HandView::syncWithEngine(const CombatEngine& engine, const Monster* hovered
 
     int defaultNewIdx = 0;
     for (const auto& card : hand) {
-        const int dmg = engine.previewDamage(card, hoveredTarget);
-        const int blk = engine.previewBlock(card);
-        const bool canInput = (engine.phase() == CombatPhase::PlayerInput) && !engine.hasPendingCardChoice();
-        const int effCost = engine.effectiveCardCost(card);
+        const int dmg = engine.previewDamageFor(actorId, card, hoveredTarget);
+        const int blk = engine.previewBlockFor(actorId, card);
+        const bool canInput = (engine.phase() == CombatPhase::PlayerInput) &&
+                              !engine.hasPendingCardChoice(actorId) &&
+                              !turnEnded &&
+                              actor.isAlive();
+        const int effCost = engine.effectiveCardCostFor(actor, card);
         const int sCost = card.starCost();
-        const bool blockedByRinging = engine.isRestrictedByRinging();
+        const bool blockedByRinging = engine.isRestrictedByRinging(actorId);
         const bool affordable = card.isPlayableType() && !blockedByRinging &&
-                                (card.isXCost() ? (engine.player().energy >= 0) : (engine.player().energy >= effCost)) &&
-                                (engine.player().stars >= sCost);
+                                (card.isXCost() ? (actor.energy >= 0) : (actor.energy >= effCost)) &&
+                                (actor.stars >= sCost);
         const bool playable = affordable && canInput;
         const bool showRedCost = !card.isPlayableType() || blockedByRinging ||
-                                 (!card.isXCost() && engine.player().energy < effCost) ||
-                                 (engine.player().stars < sCost);
+                                 (!card.isXCost() && actor.energy < effCost) ||
+                                 (actor.stars < sCost);
 
         auto [node, slot] = takeExisting(card.uid);
         if (node) {

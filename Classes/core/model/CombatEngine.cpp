@@ -1215,6 +1215,57 @@ bool CombatEngine::hasPendingCardChoice(PlayerId actorId) const {
     return s && s->pendingChoice.active;
 }
 
+const std::vector<CardInstance>& CombatEngine::handOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->hand : kEmpty;
+}
+
+const std::vector<CardInstance>& CombatEngine::drawPileOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->drawPile : kEmpty;
+}
+
+const std::vector<CardInstance>& CombatEngine::discardPileOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->discardPile : kEmpty;
+}
+
+const std::vector<CardInstance>& CombatEngine::exhaustPileOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->exhaustPile : kEmpty;
+}
+
+const PendingCardChoice& CombatEngine::pendingCardChoiceOf(PlayerId actorId) const {
+    static const PendingCardChoice kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->pendingChoice : kEmpty;
+}
+
+bool CombatEngine::isPlayerTurnReady(PlayerId actorId) const {
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s && s->turnEnded;
+}
+
+int CombatEngine::livingPlayerCount() const {
+    int c = 0;
+    for (const auto& s : slots_) {
+        if (s.player && s.player->isAlive()) ++c;
+    }
+    return c;
+}
+
+int CombatEngine::livingReadyCount() const {
+    int c = 0;
+    for (const auto& s : slots_) {
+        if (s.player && s.player->isAlive() && s.turnEnded) ++c;
+    }
+    return c;
+}
+
 std::vector<Player*> CombatEngine::party() const {
     std::vector<Player*> out;
     out.reserve(slots_.size());
@@ -1798,7 +1849,7 @@ void CombatEngine::beginCardChoice(CardChoicePurpose purpose, int count, const s
     s->pendingChoice.promptTitle = promptTitle;
     s->pendingChoice.candidates = std::move(candidates);
     fsm_.transitionTo(CombatPhase::WaitingForCardChoice);
-    bus_.publish(CardChoiceRequestedEvent{purpose, req, promptTitle});
+    bus_.publish(CardChoiceRequestedEvent{purpose, req, promptTitle, s->player ? s->player->uid : PlayerId(1)});
 }
 
 bool CombatEngine::resolvePendingCardChoice(const std::vector<CardInstanceId>& chosenUids) {

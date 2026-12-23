@@ -38,15 +38,19 @@ private:
     void playEnergyRejectPulse();
     void spawnRejectHint(const cocos2d::Vec2& worldPos, const std::string& reason);
     void animateCardCast(CardInstanceId uid, MonsterInstanceId target);
-    bool tryPlayCard(CardInstanceId uid, MonsterInstanceId target);
+    bool tryPlayCard(CardInstanceId uid, MonsterInstanceId target, PlayerId targetAlly = PlayerId::invalid());
 
     CombatantNode* findMonsterNode(MonsterInstanceId uid) const;
+    CombatantNode* findHeroNode(PlayerId pid) const;
     CombatantNode* hitTestMonster(const cocos2d::Vec2& worldPos) const;
+    CombatantNode* hitTestAlly(const cocos2d::Vec2& worldPos) const;
 
     cocos2d::Node* arenaLayer_ = nullptr;
     cocos2d::Node* vfxLayer_ = nullptr;
     TopHudBar* hudBar_ = nullptr;
     CombatantNode* heroNode_ = nullptr;
+    std::vector<std::pair<PlayerId, CombatantNode*>> heroNodes_;
+    std::vector<std::pair<PlayerId, cocos2d::Label*>> heroReadyLabels_;
     std::vector<CombatantNode*> monsterNodes_;
 
     HandView* handView_ = nullptr;

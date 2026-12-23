@@ -51,7 +51,7 @@ bool CombatScene::init() {
     hudBar_ = TopHudBar::create(run);
     hudBar_->setOnDeckClicked([this, &run]() {
         if (tooltip_) tooltip_->hide();
-        auto* ov = DeckViewerOverlay::create("完整牌组", run.masterDeck());
+        auto* ov = DeckViewerOverlay::create("当前牌组", run.localDeck());
         ov->setName("modal_overlay");
         addChild(ov, 40);
     });
@@ -60,22 +60,55 @@ bool CombatScene::init() {
     });
     addChild(hudBar_, 25);
 
-    heroNode_ = CombatantNode::createHero(ce->player());
-    heroNode_->setPosition(Vec2(275.0f, 255.0f));
-    arenaLayer_->addChild(heroNode_, 5);
+    const PlayerId localId = run.localPlayerId();
+    const Player& localP = run.localPlayer();
+    heroNodes_.clear();
+    heroReadyLabels_.clear();
+
+    heroNode_ = CombatantNode::createHero(localP);
+    heroNode_->setPosition(Vec2(run.isMultiplayer() ? 310.0f : 275.0f, 255.0f));
+    arenaLayer_->addChild(heroNode_, 6);
+    heroNodes_.push_back({localId, heroNode_});
+
+    if (run.isMultiplayer()) {
+        auto* rLbl = UiTheme::makeLabel("", 13.0f, theme::kGreenText);
+        rLbl->setPosition(heroNode_->getPosition() + Vec2(0.0f, -44.0f));
+        arenaLayer_->addChild(rLbl, 8);
+        heroReadyLabels_.push_back({localId, rLbl});
+
+        static const Vec2 kAllySlots[3] = {
+            Vec2(142.0f, 385.0f),
+            Vec2(246.0f, 468.0f),
+            Vec2(396.0f, 430.0f)
+        };
+        int aIdx = 0;
+        for (Player* p : ce->party()) {
+            if (!p || p->uid == localId || aIdx >= 3) continue;
+            auto* an = CombatantNode::createHero(*p);
+            an->setScale(0.76f);
+            an->setPosition(kAllySlots[aIdx++]);
+            arenaLayer_->addChild(an, 4);
+            heroNodes_.push_back({p->uid, an});
+
+            auto* aReady = UiTheme::makeLabel("", 12.5f, theme::kGreenText);
+            aReady->setPosition(an->getPosition() + Vec2(0.0f, -34.0f));
+            arenaLayer_->addChild(aReady, 8);
+            heroReadyLabels_.push_back({p->uid, aReady});
+        }
+    }
 
     rebuildMonsters();
 
     // Multi-layered Rotating Energy Orb (themed per character)
     std::string orbPrefix = "images/ui/energy_orb_ironclad";
     Color3B glowCol(255, 152, 56);
-    if (ce->player().characterClass == CharacterClass::Silent) {
+    if (localP.characterClass == CharacterClass::Silent) {
         orbPrefix = "images/ui/energy_orb_silent";
         glowCol = Color3B(92, 245, 164);
-    } else if (ce->player().characterClass == CharacterClass::Necrobinder) {
+    } else if (localP.characterClass == CharacterClass::Necrobinder) {
         orbPrefix = "images/ui/energy_orb_necro";
         glowCol = Color3B(188, 120, 255);
-    } else if (ce->player().characterClass == CharacterClass::Regent) {
+    } else if (localP.characterClass == CharacterClass::Regent) {
         orbPrefix = "images/ui/energy_orb_regent";
         glowCol = Color3B(108, 210, 255);
     }
@@ -111,8 +144,8 @@ bool CombatScene::init() {
     energyLabel_ = UiTheme::makeLabel("3/3", 30.0f, Color3B::WHITE);
     energyLabel_->setPosition(Vec2::ZERO);
     energyOrbRoot_->addChild(energyLabel_, 5);
-    lastEnergy_ = ce->player().energy;
-    updateEnergyOrbVisual(ce->player().energy, ce->player().maxEnergy);
+    lastEnergy_ = localP.energy;
+    updateEnergyOrbVisual(localP.energy, localP.maxEnergy);
 
     // Regent Star Counter HUD above energy orb
     starHudRoot_ = Node::create();
@@ -175,17 +208,26 @@ bool CombatScene::init() {
     arenaLayer_->addChild(ostyRoot_, 6);
 
     // End Turn Button
-    endTurnBtn_ = UiTheme::makeButton("结束回合", Size(156.0f, 50.0f), [this]() {
-        auto* engine = SceneNavigator::instance().run().combat();
-        if (engine && !engine->hasPendingCardChoice()) {
+    endTurnBtn_ = UiTheme::makeButton("结束回合", Size(176.0f, 50.0f), [this]() {
+        auto& runRef = SceneNavigator::instance().run();
+        auto* engine = runRef.combat();
+        const PlayerId myId = runRef.localPlayerId();
+        if (engine && !engine->hasPendingCardChoice(myId)) {
             cancelSelection();
-            if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
-                engine->flushActions();
+            if (runRef.isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::SetTurnReady;
+                cmd.readyFlag = !engine->isPlayerTurnReady(myId);
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else {
+                if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
+                    engine->flushActions();
+                }
+                engine->endPlayerTurn();
             }
-            engine->endPlayerTurn();
         }
-    }, false, 20.0f);
-    endTurnBtn_->setPosition(Vec2(1176.0f, 210.0f));
+    }, false, 18.5f);
+    endTurnBtn_->setPosition(Vec2(1166.0f, 210.0f));
     addChild(endTurnBtn_, 15);
 
     turnHintLabel_ = UiTheme::makeLabel("", 15.0f, theme::kGoldText);
@@ -215,11 +257,11 @@ bool CombatScene::init() {
     };
 
     drawCountLabel_ = makePileBtn("images/ui/pile_draw.png", Vec2(64.0f, 72.0f), "抽牌堆",
-                                  [](const CombatEngine& e) { return e.drawPile(); }, drawPileBtn_);
+                                  [](const CombatEngine& e) { return e.drawPileOf(SceneNavigator::instance().run().localPlayerId()); }, drawPileBtn_);
     discardCountLabel_ = makePileBtn("images/ui/pile_discard.png", Vec2(1216.0f, 72.0f), "弃牌堆",
-                                     [](const CombatEngine& e) { return e.discardPile(); }, discardPileBtn_);
+                                     [](const CombatEngine& e) { return e.discardPileOf(SceneNavigator::instance().run().localPlayerId()); }, discardPileBtn_);
     exhaustCountLabel_ = makePileBtn("images/ui/pile_exhaust.png", Vec2(1216.0f, 142.0f), "消耗堆",
-                                     [](const CombatEngine& e) { return e.exhaustPile(); }, exhaustPileBtn_);
+                                     [](const CombatEngine& e) { return e.exhaustPileOf(SceneNavigator::instance().run().localPlayerId()); }, exhaustPileBtn_);
 
     handView_ = HandView::create();
     handView_->setPileWorldPositions(Vec2(64.0f, 72.0f), Vec2(1216.0f, 72.0f), Vec2(1216.0f, 142.0f));
@@ -268,29 +310,36 @@ bool CombatScene::init() {
         if (newHoveredMonster != hoveredMonsterUid_) {
             hoveredMonsterUid_ = newHoveredMonster;
             if (activeCardUid_.isValid()) {
-                handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+                handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_),
+                                          SceneNavigator::instance().run().localPlayerId());
             }
         }
         refreshMonsterTargetHighlights();
         refreshHoverTooltip();
 
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        const Player& myP = SceneNavigator::instance().run().localPlayer();
         if (draggingCard_ && activeCardUid_.isValid()) {
-            const CardInstance* c = engine->findCardInHand(activeCardUid_);
-            if (c && engine->effectiveCardTarget(*c) == TargetType::SingleEnemy) {
+            const CardInstance* c = engine->findCardInHand(myId, activeCardUid_);
+            const TargetType ttype = c ? engine->effectiveCardTargetFor(myP, *c) : TargetType::None;
+            if (c && (ttype == TargetType::SingleEnemy || ttype == TargetType::SingleAlly)) {
                 if (auto* cn = handView_->findCardNode(activeCardUid_)) {
                     const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
-                    arrow_->show(cardOrigin, pos, hoveredMonsterUid_.isValid());
+                    const bool targetOk = (ttype == TargetType::SingleEnemy) ? hoveredMonsterUid_.isValid() : (hitTestAlly(pos) != nullptr);
+                    arrow_->show(cardOrigin, pos, targetOk);
                 }
             } else {
                 arrow_->hide();
                 handView_->setDraggedCard(activeCardUid_, pos);
             }
         } else if (activeCardUid_.isValid()) {
-            const CardInstance* c = engine->findCardInHand(activeCardUid_);
-            if (c && engine->effectiveCardTarget(*c) == TargetType::SingleEnemy) {
+            const CardInstance* c = engine->findCardInHand(myId, activeCardUid_);
+            const TargetType ttype = c ? engine->effectiveCardTargetFor(myP, *c) : TargetType::None;
+            if (c && (ttype == TargetType::SingleEnemy || ttype == TargetType::SingleAlly)) {
                 if (auto* cn = handView_->findCardNode(activeCardUid_)) {
                     const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
-                    arrow_->show(cardOrigin, pos, hoveredMonsterUid_.isValid());
+                    const bool targetOk = (ttype == TargetType::SingleEnemy) ? hoveredMonsterUid_.isValid() : (hitTestAlly(pos) != nullptr);
+                    arrow_->show(cardOrigin, pos, targetOk);
                 }
             }
         } else if (pendingPotionSlot_ >= 0) {
@@ -313,10 +362,19 @@ bool CombatScene::init() {
         }
         if (e->getMouseButton() != EventMouse::MouseButton::BUTTON_LEFT) return;
 
-        // 1. Completing a potion throw on a target monster
+        // 1. Completing a potion throw on a target monster or ally
         if (pendingPotionSlot_ >= 0) {
             if (auto* mn = hitTestMonster(pos)) {
-                engine->usePotion(pendingPotionSlot_, mn->monsterUid());
+                auto& runRef = SceneNavigator::instance().run();
+                if (runRef.isMultiplayer()) {
+                    GameCommand cmd;
+                    cmd.type = CommandType::UsePotion;
+                    cmd.slotIndex = pendingPotionSlot_;
+                    cmd.targetMonster = mn->monsterUid();
+                    SceneNavigator::instance().submitGameCommand(cmd);
+                } else {
+                    engine->usePotion(pendingPotionSlot_, mn->monsterUid());
+                }
             }
             cancelSelection();
             return;
@@ -335,22 +393,26 @@ bool CombatScene::init() {
 
         // 3. Clicking a card in hand
         if (auto* cn = handView_->hitTestCard(pos)) {
+            const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+            const Player& myP = SceneNavigator::instance().run().localPlayer();
             if (!cn->isPlayable()) {
                 cn->playRejectAnimation();
                 std::string reason = "当前无法打出！";
                 if (engine->phase() != CombatPhase::PlayerInput) {
                     reason = "当前不是玩家回合！";
-                } else if (engine->hasPendingCardChoice()) {
+                } else if (engine->isPlayerTurnReady(myId)) {
+                    reason = "你已结束回合，等待队友中！";
+                } else if (engine->hasPendingCardChoice(myId)) {
                     reason = "请先完成当前卡牌选择！";
-                } else if (const CardInstance* c = engine->findCardInHand(cn->cardUid())) {
-                    const int effCost = engine->effectiveCardCost(*c);
+                } else if (const CardInstance* c = engine->findCardInHand(myId, cn->cardUid())) {
+                    const int effCost = engine->effectiveCardCostFor(myP, *c);
                     if (!c->isPlayableType()) {
                         reason = "状态/诅咒牌无法打出！";
-                    } else if (engine->isRestrictedByRinging()) {
+                    } else if (engine->isRestrictedByRinging(myId)) {
                         reason = "耳鸣状态：本回合最多只能打出 1 张牌！";
-                    } else if (c->starCost() > engine->player().stars) {
+                    } else if (c->starCost() > myP.stars) {
                         reason = "星辰不足！（需要 " + std::to_string(c->starCost()) + " 颗）";
-                    } else if (!c->isXCost() && engine->player().energy < effCost) {
+                    } else if (!c->isXCost() && myP.energy < effCost) {
                         reason = "能量不足！（需要 " + std::to_string(effCost) + " 点）";
                         playEnergyRejectPulse();
                     }
@@ -386,13 +448,16 @@ bool CombatScene::init() {
         handView_->clearDrag();
         arrow_->hide();
 
-        const CardInstance* c = engine->findCardInHand(activeCardUid_);
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        const Player& myP = SceneNavigator::instance().run().localPlayer();
+        const CardInstance* c = engine->findCardInHand(myId, activeCardUid_);
         if (!c || !c->def()) {
             cancelSelection();
             return;
         }
 
-        if (engine->effectiveCardTarget(*c) == TargetType::SingleEnemy) {
+        const TargetType effTarget = engine->effectiveCardTargetFor(myP, *c);
+        if (effTarget == TargetType::SingleEnemy) {
             if (auto* mn = hitTestMonster(pos)) {
                 const CardInstanceId uid = activeCardUid_;
                 const MonsterInstanceId target = mn->monsterUid();
@@ -405,6 +470,17 @@ bool CombatScene::init() {
             } else {
                 cancelSelection();
             }
+        } else if (effTarget == TargetType::SingleAlly) {
+            PlayerId allyId = myId;
+            if (auto* an = hitTestAlly(pos)) {
+                for (const auto& pr : heroNodes_) {
+                    if (pr.second == an) { allyId = pr.first; break; }
+                }
+            }
+            if (pos.y > 235.0f || dragDist < 16.0f) {
+                tryPlayCard(activeCardUid_, MonsterInstanceId::invalid(), allyId);
+            }
+            cancelSelection();
         } else {
             // Self / AllEnemies: play if dragged above hand area OR simple click
             if (pos.y > 235.0f || dragDist < 16.0f) {
@@ -419,7 +495,7 @@ bool CombatScene::init() {
         if (hasBlockingOverlay() || draggingCard_) return;
         auto* engine = SceneNavigator::instance().run().combat();
         if (!engine || engine->isCombatOver()) return;
-        const auto& hand = engine->hand();
+        const auto& hand = engine->handOf(SceneNavigator::instance().run().localPlayerId());
         if (hand.empty()) return;
 
         const float delta = e->getScrollY();
@@ -446,6 +522,12 @@ bool CombatScene::init() {
 
     _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
 
+    if (run.isMultiplayer()) {
+        SceneNavigator::instance().setOnCoopStateUpdated([this]() {
+            syncAllNodes();
+        });
+    }
+
     syncAllNodes();
     showTurnBanner(std::string(actNameCn(run.currentAct())) + " · 第 " + std::to_string(run.currentFloor()) + " 层 - 第 1 回合", theme::kGoldText);
     scheduleUpdate();
@@ -456,6 +538,8 @@ void CombatScene::subscribeEvents() {
     auto& bus = SceneNavigator::instance().run().bus();
 
     subscriptions_.push_back(bus.subscribe<EnergyChangedEvent>([this](const EnergyChangedEvent& ev) {
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        if (ev.playerId != myId) return;
         updateEnergyOrbVisual(ev.current, ev.max);
         if (energyOrbRoot_ && lastEnergy_ >= 0 && ev.current != lastEnergy_) {
             energyOrbRoot_->stopActionByTag(9301);
@@ -477,12 +561,13 @@ void CombatScene::subscribeEvents() {
         }
         lastEnergy_ = ev.current;
         auto* engine = SceneNavigator::instance().run().combat();
-        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_), myId);
     }));
 
     subscriptions_.push_back(bus.subscribe<DeckShuffledEvent>([this](const DeckShuffledEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || ev.playerId != engine->player().uid || !vfxLayer_) return;
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        if (!engine || ev.playerId != myId || !vfxLayer_) return;
         const bool fast = SceneNavigator::instance().settings().fastMode;
         CardAnimEffects::playDeckShuffleEffect(
             vfxLayer_,
@@ -502,7 +587,7 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<CardDrawnEvent>([this](const CardDrawnEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || ev.playerId != engine->player().uid || !handView_) return;
+        if (!engine || ev.playerId != SceneNavigator::instance().run().localPlayerId() || !handView_) return;
         const bool fast = SceneNavigator::instance().settings().fastMode;
         const float extraDelay = ev.afterShuffle ? (fast ? 0.16f : 0.28f) : 0.0f;
         handView_->queueIncomingCardAnim(ev.cardUid, ev.sourceZone, ev.batchIndex, ev.batchTotal, extraDelay);
@@ -510,7 +595,7 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<CardDiscardedEvent>([this](const CardDiscardedEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || ev.playerId != engine->player().uid || !handView_ || !vfxLayer_) return;
+        if (!engine || ev.playerId != SceneNavigator::instance().run().localPlayerId() || !handView_ || !vfxLayer_) return;
         const CardZone tz = ev.targetZone;
         handView_->animateAndDetachCardToPile(
             ev.cardUid, tz, ev.batchIndex, ev.batchTotal, vfxLayer_,
@@ -530,7 +615,7 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<CardAddedToPileEvent>([this](const CardAddedToPileEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || ev.playerId != engine->player().uid || !vfxLayer_) return;
+        if (!engine || ev.playerId != SceneNavigator::instance().run().localPlayerId() || !vfxLayer_) return;
         const bool fast = SceneNavigator::instance().settings().fastMode;
         CardInstance snap;
         snap.uid = ev.cardUid;
@@ -563,7 +648,7 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<CardUpgradedInCombatEvent>([this](const CardUpgradedInCombatEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || ev.playerId != engine->player().uid) return;
+        if (!engine || ev.playerId != SceneNavigator::instance().run().localPlayerId()) return;
         const bool fast = SceneNavigator::instance().settings().fastMode;
         if (ev.zone == CardZone::Hand && handView_) {
             if (auto* cn = handView_->findCardNode(ev.cardUid)) {
@@ -580,12 +665,14 @@ void CombatScene::subscribeEvents() {
         }
     }));
 
-    subscriptions_.push_back(bus.subscribe<HandChangedEvent>([this](const HandChangedEvent&) {
+    subscriptions_.push_back(bus.subscribe<HandChangedEvent>([this](const HandChangedEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
-        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        if (engine && ev.playerId == myId) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_), myId);
     }));
 
     subscriptions_.push_back(bus.subscribe<PilesChangedEvent>([this](const PilesChangedEvent& ev) {
+        if (ev.playerId != SceneNavigator::instance().run().localPlayerId()) return;
         drawCountLabel_->setString(std::to_string(ev.drawCount));
         discardCountLabel_->setString(std::to_string(ev.discardCount));
         exhaustCountLabel_->setString(std::to_string(ev.exhaustCount));
@@ -606,17 +693,23 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<CardPlayedEvent>([this](const CardPlayedEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
-        const CharacterClass cls = engine ? engine->player().characterClass : CharacterClass::Ironclad;
-        if (ev.cardType == CardType::Attack) {
-            heroNode_->playAttackAction(true, ev.isAoe, 1);
-            if (ev.isAoe && vfxLayer_) {
-                SpriteAnimLibrary::instance().spawnVfxOnce(
-                    heroSlashVfxKey(cls), vfxLayer_, Vec2(885.0f, 355.0f), 22, 1.35f, false);
+        Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
+        const CharacterClass cls = actor ? actor->characterClass : CharacterClass::Ironclad;
+        CombatantNode* hNode = findHeroNode(ev.playerId);
+        if (hNode) {
+            if (ev.cardType == CardType::Attack) {
+                hNode->playAttackAction(true, ev.isAoe, 1);
+                if (ev.isAoe && vfxLayer_) {
+                    SpriteAnimLibrary::instance().spawnVfxOnce(
+                        heroSlashVfxKey(cls), vfxLayer_, Vec2(885.0f, 355.0f), 22, 1.35f, false);
+                }
+            } else {
+                hNode->playCastAction(ev.cardType == CardType::Power, false);
             }
-        } else {
-            heroNode_->playCastAction(ev.cardType == CardType::Power, false);
         }
-        if (ostyRoot_ && ostyRoot_->isVisible() && engine && engine->player().ostyHp > 0 && ostySprite_) {
+        if (ostyRoot_ && ostyRoot_->isVisible() && engine &&
+            ev.playerId == SceneNavigator::instance().run().localPlayerId() &&
+            engine->findPlayer(ev.playerId) && engine->findPlayer(ev.playerId)->ostyHp > 0 && ostySprite_) {
             ostySprite_->stopActionByTag(9150);
             auto* pulse = Sequence::create(
                 MoveTo::create(0.07f, Vec2(28.0f, 24.0f)),
@@ -645,9 +738,12 @@ void CombatScene::subscribeEvents() {
     subscriptions_.push_back(bus.subscribe<DamageDealtEvent>([this](const DamageDealtEvent& ev) {
         const bool blockBroken = (ev.blocked > 0 && ev.amount > 0);
         auto* engine = SceneNavigator::instance().run().combat();
-        const std::string heroVfx = engine ? heroSlashVfxKey(engine->player().characterClass) : std::string("vfx_slash_fire");
+        Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
+        const std::string heroVfx = actor ? heroSlashVfxKey(actor->characterClass) : std::string("vfx_slash_fire");
         if (ev.targetIsPlayer) {
-            heroNode_->playHitEffect(ev.amount, ev.blocked, blockBroken, "vfx_monster_claw");
+            if (auto* hNode = findHeroNode(ev.playerId)) {
+                hNode->playHitEffect(ev.amount, ev.blocked, blockBroken, "vfx_monster_claw");
+            }
             if (ev.amount >= 8) shakeScreen(7.0f);
         } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
             mn->playHitEffect(ev.amount, ev.blocked, blockBroken, heroVfx);
@@ -658,7 +754,7 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<BlockGainedEvent>([this](const BlockGainedEvent& ev) {
         if (ev.targetIsPlayer) {
-            heroNode_->playBlockGainEffect(ev.amount);
+            if (auto* hNode = findHeroNode(ev.playerId)) hNode->playBlockGainEffect(ev.amount);
         } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
             mn->playBlockGainEffect(ev.amount);
         }
@@ -667,7 +763,7 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<BlockClearedEvent>([this](const BlockClearedEvent& ev) {
         if (ev.targetIsPlayer) {
-            heroNode_->playBlockBreakEffect(false);
+            if (auto* hNode = findHeroNode(ev.playerId)) hNode->playBlockBreakEffect(false);
         } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
             mn->playBlockBreakEffect(false);
         }
@@ -676,7 +772,9 @@ void CombatScene::subscribeEvents() {
 
     subscriptions_.push_back(bus.subscribe<HealedEvent>([this](const HealedEvent& ev) {
         if (ev.targetIsPlayer) {
-            heroNode_->spawnFloatingText("+" + std::to_string(ev.amount) + " 生命", theme::kGreenText);
+            if (auto* hNode = findHeroNode(ev.playerId)) {
+                hNode->spawnFloatingText("+" + std::to_string(ev.amount) + " 生命", theme::kGreenText);
+            }
         }
         syncAllNodes();
     }));
@@ -688,7 +786,7 @@ void CombatScene::subscribeEvents() {
                 const bool debuff = isDebuffPower(ev.power) || ev.delta < 0;
                 const std::string lbl = (ev.delta > 0 ? "+" : "") + std::to_string(ev.delta) + " " + powerNameCn(ev.power);
                 if (ev.targetIsPlayer) {
-                    heroNode_->playPowerPulse(debuff, lbl);
+                    if (auto* hNode = findHeroNode(ev.playerId)) hNode->playPowerPulse(debuff, lbl);
                 } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
                     mn->playPowerPulse(debuff, lbl);
                 }
@@ -697,16 +795,20 @@ void CombatScene::subscribeEvents() {
         syncAllNodes();
     }));
 
-    subscriptions_.push_back(bus.subscribe<StarChangedEvent>([this](const StarChangedEvent&) {
+    subscriptions_.push_back(bus.subscribe<StarChangedEvent>([this](const StarChangedEvent& ev) {
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        if (ev.playerId != myId) return;
         updateHeroCompanionVisuals();
         auto* engine = SceneNavigator::instance().run().combat();
-        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_), myId);
     }));
 
-    subscriptions_.push_back(bus.subscribe<OstyChangedEvent>([this](const OstyChangedEvent&) {
+    subscriptions_.push_back(bus.subscribe<OstyChangedEvent>([this](const OstyChangedEvent& ev) {
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        if (ev.playerId != myId) return;
         updateHeroCompanionVisuals();
         auto* engine = SceneNavigator::instance().run().combat();
-        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+        if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_), myId);
     }));
 
     subscriptions_.push_back(bus.subscribe<MonsterIntentChangedEvent>([this](const MonsterIntentChangedEvent&) {
@@ -731,19 +833,27 @@ void CombatScene::subscribeEvents() {
     }));
 
     subscriptions_.push_back(bus.subscribe<CardChoiceRequestedEvent>([this](const CardChoiceRequestedEvent& ev) {
-        auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || !engine->hasPendingCardChoice()) return;
+        auto& runRef = SceneNavigator::instance().run();
+        const PlayerId myId = runRef.localPlayerId();
+        if (ev.playerId != myId) return;
+        auto* engine = runRef.combat();
+        if (!engine || !engine->hasPendingCardChoice(myId)) return;
         cancelSelection();
         if (auto* prev = getChildByName("modal_overlay")) {
             prev->removeFromParent();
         }
         auto* ov = DeckViewerOverlay::createCombatChoice(
             ev.promptTitle,
-            engine->pendingCardChoice().candidates,
+            engine->pendingCardChoiceOf(myId).candidates,
             ev.requiredCount,
             [this](std::vector<CardInstanceId> picked) {
-                auto* eng = SceneNavigator::instance().run().combat();
-                if (eng) {
+                auto& r = SceneNavigator::instance().run();
+                if (r.isMultiplayer()) {
+                    GameCommand cmd;
+                    cmd.type = CommandType::ResolveCardChoice;
+                    cmd.chosenCardUids = std::move(picked);
+                    SceneNavigator::instance().submitGameCommand(cmd);
+                } else if (auto* eng = r.combat()) {
                     eng->resolvePendingCardChoice(picked);
                 }
                 syncAllNodes();
@@ -785,23 +895,52 @@ void CombatScene::rebuildMonsters() {
 }
 
 void CombatScene::syncAllNodes() {
-    auto* engine = SceneNavigator::instance().run().combat();
+    auto& runRef = SceneNavigator::instance().run();
+    auto* engine = runRef.combat();
     if (!engine) return;
 
-    heroNode_->syncHero(engine->player());
+    const PlayerId myId = runRef.localPlayerId();
+    const Player& myP = runRef.localPlayer();
+
+    for (const auto& pr : heroNodes_) {
+        if (const Player* pl = engine->findPlayer(pr.first)) {
+            pr.second->syncHero(*pl);
+        }
+    }
+    for (const auto& pr : heroReadyLabels_) {
+        const Player* pl = engine->findPlayer(pr.first);
+        if (!pl || !pl->isAlive()) {
+            pr.second->setString(pl ? "已倒地" : "");
+            pr.second->setColor(theme::kRedText);
+        } else if (engine->isPlayerTurnReady(pr.first)) {
+            pr.second->setString("✓ 已结束回合");
+            pr.second->setColor(theme::kGreenText);
+        } else {
+            pr.second->setString("");
+        }
+    }
+
+    if (endTurnBtn_ && runRef.isMultiplayer()) {
+        const bool meReady = engine->isPlayerTurnReady(myId);
+        const std::string prog = std::to_string(engine->livingReadyCount()) + "/" + std::to_string(engine->livingPlayerCount());
+        if (auto* lbl = dynamic_cast<Label*>(endTurnBtn_->getChildByName("btn_label"))) {
+            lbl->setString(meReady ? ("等待队友 (" + prog + ")") : ("结束回合 (" + prog + ")"));
+        }
+    }
+
     for (auto* mn : monsterNodes_) {
         if (const Monster* m = engine->findMonster(mn->monsterUid())) {
-            mn->syncMonster(*m, engine->player());
+            mn->syncMonster(*m, myP);
         }
     }
     hudBar_->refresh();
-    updateEnergyOrbVisual(engine->player().energy, engine->player().maxEnergy);
+    updateEnergyOrbVisual(myP.energy, myP.maxEnergy);
     updateHeroCompanionVisuals();
-    lastEnergy_ = engine->player().energy;
-    drawCountLabel_->setString(std::to_string(engine->drawPile().size()));
-    discardCountLabel_->setString(std::to_string(engine->discardPile().size()));
-    exhaustCountLabel_->setString(std::to_string(engine->exhaustPile().size()));
-    handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_));
+    lastEnergy_ = myP.energy;
+    drawCountLabel_->setString(std::to_string(engine->drawPileOf(myId).size()));
+    discardCountLabel_->setString(std::to_string(engine->discardPileOf(myId).size()));
+    exhaustCountLabel_->setString(std::to_string(engine->exhaustPileOf(myId).size()));
+    handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_), myId);
     refreshMonsterTargetHighlights();
     refreshHoverTooltip();
 }
@@ -816,8 +955,10 @@ bool CombatScene::isSingleEnemyTargetingActive() const {
     if (!engine || engine->isCombatOver()) return false;
     if (pendingPotionSlot_ >= 0) return true;
     if (activeCardUid_.isValid()) {
-        if (const CardInstance* c = engine->findCardInHand(activeCardUid_)) {
-            return engine->effectiveCardTarget(*c) == TargetType::SingleEnemy;
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        const Player& myP = SceneNavigator::instance().run().localPlayer();
+        if (const CardInstance* c = engine->findCardInHand(myId, activeCardUid_)) {
+            return engine->effectiveCardTargetFor(myP, *c) == TargetType::SingleEnemy;
         }
     }
     return false;
@@ -849,7 +990,7 @@ void CombatScene::updateEnergyOrbVisual(int current, int max) {
 void CombatScene::updateHeroCompanionVisuals() {
     auto* engine = SceneNavigator::instance().run().combat();
     if (!engine) return;
-    const auto& pl = engine->player();
+    const auto& pl = SceneNavigator::instance().run().localPlayer();
 
     if (starHudRoot_ && starLabel_) {
         const bool showStars = (pl.characterClass == CharacterClass::Regent) || (pl.stars > 0);
@@ -943,6 +1084,12 @@ void CombatScene::update(float dt) {
                         });
                     ov->setName("modal_overlay");
                     addChild(ov, 50);
+                    if (run.isMultiplayer()) {
+                        SceneNavigator::instance().setOnCoopStateUpdated([this, ov]() {
+                            if (hudBar_) hudBar_->refresh();
+                            if (ov) ov->refresh();
+                        });
+                    }
                 }),
                 nullptr));
         }
@@ -950,11 +1097,14 @@ void CombatScene::update(float dt) {
 }
 
 void CombatScene::onPotionSlotClicked(int slot) {
-    auto* engine = SceneNavigator::instance().run().combat();
-    if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice()) return;
-    if (slot < 0 || slot >= static_cast<int>(engine->player().potions.size())) return;
+    auto& runRef = SceneNavigator::instance().run();
+    auto* engine = runRef.combat();
+    const PlayerId myId = runRef.localPlayerId();
+    const Player& myP = runRef.localPlayer();
+    if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice(myId)) return;
+    if (slot < 0 || slot >= static_cast<int>(myP.potions.size())) return;
 
-    const std::string pid = engine->player().potions[static_cast<std::size_t>(slot)].defId;
+    const std::string pid = myP.potions[static_cast<std::size_t>(slot)].defId;
     const auto* def = ContentDatabase::instance().findPotion(pid);
     if (!def) return;
 
@@ -963,7 +1113,15 @@ void CombatScene::onPotionSlotClicked(int slot) {
         return;
     }
     if (def->target == TargetType::Self) {
-        engine->usePotion(slot, MonsterInstanceId::invalid());
+        if (runRef.isMultiplayer()) {
+            GameCommand cmd;
+            cmd.type = CommandType::UsePotion;
+            cmd.slotIndex = slot;
+            cmd.targetAlly = myId;
+            SceneNavigator::instance().submitGameCommand(cmd);
+        } else {
+            engine->usePotion(slot, MonsterInstanceId::invalid());
+        }
         cancelSelection();
         return;
     }
@@ -1092,20 +1250,30 @@ void CombatScene::animateCardCast(CardInstanceId uid, MonsterInstanceId target) 
         });
 }
 
-bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target) {
-    auto* engine = SceneNavigator::instance().run().combat();
-    if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice()) return false;
+bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target, PlayerId targetAlly) {
+    auto& runRef = SceneNavigator::instance().run();
+    auto* engine = runRef.combat();
+    const PlayerId myId = runRef.localPlayerId();
+    if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice(myId)) return false;
 
     if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
         engine->flushActions();
         syncAllNodes();
-        if (engine->isCombatOver() || engine->hasPendingCardChoice()) {
+        if (engine->isCombatOver() || engine->hasPendingCardChoice(myId)) {
             return false;
         }
     }
 
-    if (!engine->canPlayCard(uid, target)) {
+    if (!engine->canPlayCardAs(myId, uid, target, targetAlly)) {
         return false;
+    }
+    if (runRef.isMultiplayer()) {
+        GameCommand cmd;
+        cmd.type = CommandType::PlayCard;
+        cmd.cardUid = uid;
+        cmd.targetMonster = target;
+        cmd.targetAlly = targetAlly;
+        return SceneNavigator::instance().submitGameCommand(cmd);
     }
     animateCardCast(uid, target);
     return engine->playCard(uid, target);
@@ -1130,9 +1298,23 @@ CombatantNode* CombatScene::findMonsterNode(MonsterInstanceId uid) const {
     return nullptr;
 }
 
+CombatantNode* CombatScene::findHeroNode(PlayerId pid) const {
+    for (const auto& pr : heroNodes_) {
+        if (pr.first == pid) return pr.second;
+    }
+    return heroNode_;
+}
+
 CombatantNode* CombatScene::hitTestMonster(const Vec2& worldPos) const {
     for (auto* mn : monsterNodes_) {
         if (mn->hitTestWorld(worldPos)) return mn;
+    }
+    return nullptr;
+}
+
+CombatantNode* CombatScene::hitTestAlly(const Vec2& worldPos) const {
+    for (const auto& pr : heroNodes_) {
+        if (pr.second && pr.second->hitTestWorld(worldPos)) return pr.second;
     }
     return nullptr;
 }

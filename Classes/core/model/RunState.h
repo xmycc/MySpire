@@ -15,6 +15,7 @@
 #include "core/multiplayer/IMultiplayerTransport.h"
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace spire {
@@ -79,6 +80,45 @@ public:
     bool grantPotionForPlayer(PlayerId pid, const std::string& potionId);
     bool discardPotionForPlayer(PlayerId pid, int slot);
     bool applyRestMend(PlayerId healerId, PlayerId targetAllyId);
+
+    // Local-player & per-player co-op helpers
+    PlayerId localPlayerId() const noexcept { return localPlayerId_; }
+    void setLocalPlayerId(PlayerId id) noexcept { localPlayerId_ = id.isValid() ? id : PlayerId(1); }
+    Player& localPlayer();
+    const Player& localPlayer() const;
+    std::vector<CardInstance>& deckForPlayer(PlayerId pid);
+    const std::vector<CardInstance>& deckForPlayer(PlayerId pid) const;
+    std::vector<CardInstance>& localDeck() { return deckForPlayer(localPlayerId_); }
+    const std::vector<CardInstance>& localDeck() const { return deckForPlayer(localPlayerId_); }
+
+    CardInstanceId addCardToPlayerDeck(PlayerId pid, const std::string& defId, bool upgraded = false);
+    bool removeCardFromPlayerDeck(PlayerId pid, CardInstanceId uid);
+    bool upgradeCardInPlayerDeck(PlayerId pid, CardInstanceId uid);
+    bool transformCardInPlayerDeck(PlayerId pid, CardInstanceId uid, std::string* outNewCardName = nullptr);
+    int upgradeRandomCardsForPlayer(PlayerId pid, int count, std::vector<CardInstanceId>* outUpgradedUids = nullptr);
+    const CardInstance* findPlayerDeckCard(PlayerId pid, CardInstanceId uid) const;
+    void grantRelicForPlayer(PlayerId pid, const std::string& relicId);
+    std::string pickUnownedRelicIdForPlayer(PlayerId pid, RelicTier preferredTier);
+    std::string grantRandomRelicForPlayer(PlayerId pid, RelicTier preferredTier);
+
+    int restHealAmountForPlayer(PlayerId pid) const;
+    bool applyRestHealForPlayer(PlayerId pid);
+    bool hasPlayerTakenRestAction(PlayerId pid) const;
+    void markPlayerRestAction(PlayerId pid);
+    bool hasPlayerResolvedEvent(PlayerId pid) const;
+    void markPlayerResolvedEvent(PlayerId pid);
+
+    void clearRoomReady();
+    void setPlayerRoomReady(PlayerId pid, bool ready = true);
+    bool isPlayerRoomReady(PlayerId pid) const;
+    int roomReadyCount() const;
+    int requiredRoomReadyCount() const;
+    bool allPlayersRoomReady() const;
+
+    // Reward claim kinds: 0=gold, 1=relic, 2=extraRelic, 3=potion, 4=card
+    void clearPerPlayerRewards();
+    bool hasClaimedReward(PlayerId pid, int kind) const;
+    void markClaimedReward(PlayerId pid, int kind);
 
     // Map & Room flow
     bool enterMapNode(MapNodeId nodeId);
@@ -233,11 +273,21 @@ private:
     std::vector<int> usedEliteEncounters_;
 
     SessionMode sessionMode_ = SessionMode::SinglePlayer;
+    PlayerId localPlayerId_ = PlayerId(1);
     std::vector<Player> allies_;
     std::vector<std::vector<CardInstance>> allyDecks_;
     MapVoteSession mapVote_;
     TreasureRpsDraft treasureDraft_;
     std::unique_ptr<IMultiplayerTransport> transport_;
+
+    std::unordered_set<std::uint32_t> roomReadyPlayers_;
+    std::unordered_set<std::uint32_t> restActionTakenByPlayer_;
+    std::unordered_set<std::uint32_t> eventResolvedByPlayer_;
+    std::unordered_set<std::uint32_t> rewardGoldClaimed_;
+    std::unordered_set<std::uint32_t> rewardRelicClaimed_;
+    std::unordered_set<std::uint32_t> rewardExtraRelicClaimed_;
+    std::unordered_set<std::uint32_t> rewardPotionClaimed_;
+    std::unordered_set<std::uint32_t> rewardCardClaimed_;
 };
 
 } // namespace spire

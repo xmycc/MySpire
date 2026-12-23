@@ -25,7 +25,7 @@ bool NeowScene::init() {
 
     auto* hud = TopHudBar::create(run);
     hud->setOnDeckClicked([this, &run]() {
-        auto* ov = DeckViewerOverlay::create("当前牌组", run.masterDeck());
+        auto* ov = DeckViewerOverlay::create("当前牌组", run.localDeck());
         ov->setName("modal_overlay");
         addChild(ov, 30);
     });
@@ -62,6 +62,31 @@ bool NeowScene::init() {
     body->setPosition(Vec2(845.0f, 546.0f));
     addChild(body, 3);
 
+    auto* choiceContainer = Node::create();
+    addChild(choiceContainer, 4);
+
+    auto* waitLabel = UiTheme::makeLabel("", 18.0f, theme::kGreenText, TextHAlignment::CENTER, 600.0f);
+    waitLabel->setPosition(Vec2(845.0f, 220.0f));
+    waitLabel->setVisible(false);
+    addChild(waitLabel, 4);
+
+    auto refreshCoop = [&run, hud, choiceContainer, waitLabel]() {
+        if (hud) hud->refresh();
+        if (!run.isMultiplayer()) return;
+        const bool chosen = run.hasPlayerResolvedEvent(run.localPlayerId());
+        if (chosen) {
+            choiceContainer->setVisible(false);
+            waitLabel->setVisible(true);
+            waitLabel->setString("已选择赐福！等待队友完成 (" +
+                                 std::to_string(run.roomReadyCount()) + "/" +
+                                 std::to_string(run.requiredRoomReadyCount()) + ")...");
+        }
+    };
+
+    if (run.isMultiplayer()) {
+        SceneNavigator::instance().setOnCoopStateUpdated(refreshCoop);
+    }
+
     if (neow && !neow->choices.empty()) {
         const float bodyBottom = 546.0f - std::max(44.0f, body->getContentSize().height);
         const float topArea = bodyBottom - 18.0f;
@@ -71,7 +96,31 @@ bool NeowScene::init() {
         const float btnH = std::min(50.0f, step - 8.0f);
         float y = topArea - btnH * 0.5f;
         for (const auto& ch : neow->choices) {
-            auto* btn = UiTheme::makeButton(ch.label, Size(604.0f, btnH), [this, &run, hud, ch]() {
+            auto* btn = UiTheme::makeButton(ch.label, Size(604.0f, btnH), [this, &run, hud, ch, refreshCoop]() {
+                if (run.isMultiplayer()) {
+                    if (ch.effect.rfind("upgrade_card", 0) == 0) {
+                        auto* ov = DeckViewerOverlay::create(
+                            "选择一张牌进行升级",
+                            run.localDeck(),
+                            DeckViewerMode::PickToUpgrade,
+                            [&run, ch](CardInstanceId uid) {
+                                GameCommand cmd;
+                                cmd.type = CommandType::CompleteNeow;
+                                cmd.choiceId = ch.id;
+                                cmd.cardUid = uid;
+                                SceneNavigator::instance().submitGameCommand(cmd);
+                            });
+                        addChild(ov, 35);
+                    } else {
+                        GameCommand cmd;
+                        cmd.type = CommandType::CompleteNeow;
+                        cmd.choiceId = ch.id;
+                        SceneNavigator::instance().submitGameCommand(cmd);
+                    }
+                    refreshCoop();
+                    return;
+                }
+
                 const auto res = EventModel::applyChoice(run, ch);
                 hud->refresh();
                 if (res.needsCardSelectionForUpgrade) {
@@ -107,11 +156,12 @@ bool NeowScene::init() {
                 }
             }, true, 17.5f);
             btn->setPosition(Vec2(845.0f, y));
-            addChild(btn, 4);
+            choiceContainer->addChild(btn);
             y -= step;
         }
     }
 
+    refreshCoop();
     return true;
 }
 

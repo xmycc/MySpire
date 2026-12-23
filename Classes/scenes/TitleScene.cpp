@@ -77,30 +77,78 @@ bool TitleScene::init() {
     const float btnX = 212.0f;
 
     if (hasSave) {
-        auto* contBtn = UiTheme::makeButton("继续上次冒险", Size(256.0f, 50.0f), []() {
+        auto* contBtn = UiTheme::makeButton("继续上次冒险", Size(256.0f, 44.0f), []() {
             SceneNavigator::instance().continueSavedRun();
-        }, true, 20.0f);
-        contBtn->setPosition(Vec2(btnX, 460.0f));
+        }, true, 19.0f);
+        contBtn->setPosition(Vec2(btnX, 474.0f));
         addChild(contBtn, 4);
 
         const std::string summary = SceneNavigator::instance().savedRunSummary();
-        auto* sumLbl = UiTheme::makeLabel(summary.empty() ? "存在未完成的冒险存档" : summary, 13.0f, theme::kGoldText,
+        auto* sumLbl = UiTheme::makeLabel(summary.empty() ? "存在未完成的冒险存档" : summary, 12.5f, theme::kGoldText,
                                           TextHAlignment::CENTER, 276.0f);
-        sumLbl->setDimensions(276.0f, 36.0f);
+        sumLbl->setDimensions(276.0f, 28.0f);
         sumLbl->setVerticalAlignment(TextVAlignment::CENTER);
         sumLbl->setOverflow(Label::Overflow::SHRINK);
-        sumLbl->setPosition(Vec2(btnX, 418.0f));
+        sumLbl->setPosition(Vec2(btnX, 438.0f));
         addChild(sumLbl, 4);
 
+        auto* newBtn = UiTheme::makeButton("开始新冒险", Size(256.0f, 42.0f), [this]() {
+            std::uint64_t finalSeed = seed_;
+            SeedCodec::parseSeedString(customSeedInput_, finalSeed);
+            SceneNavigator::instance().startNewRun(finalSeed, selectedClass_);
+        }, false, 18.5f);
+        newBtn->setPosition(Vec2(btnX, 392.0f));
+        addChild(newBtn, 4);
+
+        auto* coopBtn = UiTheme::makeButton("多人联机 (2-4人)", Size(256.0f, 42.0f), []() {
+            SceneNavigator::instance().gotoMultiplayerLobby();
+        }, false, 18.5f);
+        coopBtn->setPosition(Vec2(btnX, 340.0f));
+        addChild(coopBtn, 4);
+
+        auto* compBtn = UiTheme::makeButton("卡牌图鉴", Size(256.0f, 42.0f), [this]() {
+            std::vector<CardInstance> allCards;
+            std::uint32_t uid = 1;
+            for (const auto& def : ContentDatabase::instance().allCards()) {
+                CardInstance ci;
+                ci.uid = CardInstanceId(uid++);
+                ci.defId = def.id;
+                allCards.push_back(std::move(ci));
+            }
+            auto* ov = DeckViewerOverlay::create("全卡牌图鉴 (" + std::to_string(allCards.size()) + " 张)", allCards);
+            ov->setName("modal_overlay");
+            addChild(ov, 25);
+        }, false, 18.5f);
+        compBtn->setPosition(Vec2(btnX, 288.0f));
+        addChild(compBtn, 4);
+
+        auto* settingsBtn = UiTheme::makeButton("游戏设置", Size(256.0f, 42.0f), [this]() {
+            SceneNavigator::instance().openSettingsMenu(this);
+        }, false, 18.5f);
+        settingsBtn->setPosition(Vec2(btnX, 236.0f));
+        addChild(settingsBtn, 4);
+
+        auto* quitBtn = UiTheme::makeButton("退出游戏", Size(256.0f, 42.0f), []() {
+            Director::getInstance()->end();
+        }, false, 18.5f);
+        quitBtn->setPosition(Vec2(btnX, 184.0f));
+        addChild(quitBtn, 4);
+    } else {
         auto* newBtn = UiTheme::makeButton("开始新冒险", Size(256.0f, 48.0f), [this]() {
             std::uint64_t finalSeed = seed_;
             SeedCodec::parseSeedString(customSeedInput_, finalSeed);
             SceneNavigator::instance().startNewRun(finalSeed, selectedClass_);
-        }, false, 19.5f);
-        newBtn->setPosition(Vec2(btnX, 362.0f));
+        }, true, 20.0f);
+        newBtn->setPosition(Vec2(btnX, 452.0f));
         addChild(newBtn, 4);
 
-        auto* compBtn = UiTheme::makeButton("卡牌图鉴", Size(256.0f, 46.0f), [this]() {
+        auto* coopBtn = UiTheme::makeButton("多人联机 (2-4人)", Size(256.0f, 46.0f), []() {
+            SceneNavigator::instance().gotoMultiplayerLobby();
+        }, false, 19.0f);
+        coopBtn->setPosition(Vec2(btnX, 390.0f));
+        addChild(coopBtn, 4);
+
+        auto* compBtn = UiTheme::makeButton("卡牌图鉴", Size(256.0f, 44.0f), [this]() {
             std::vector<CardInstance> allCards;
             std::uint32_t uid = 1;
             for (const auto& def : ContentDatabase::instance().allCards()) {
@@ -113,55 +161,19 @@ bool TitleScene::init() {
             ov->setName("modal_overlay");
             addChild(ov, 25);
         }, false, 19.0f);
-        compBtn->setPosition(Vec2(btnX, 298.0f));
+        compBtn->setPosition(Vec2(btnX, 330.0f));
         addChild(compBtn, 4);
 
-        auto* settingsBtn = UiTheme::makeButton("游戏设置", Size(256.0f, 46.0f), [this]() {
+        auto* settingsBtn = UiTheme::makeButton("游戏设置", Size(256.0f, 44.0f), [this]() {
             SceneNavigator::instance().openSettingsMenu(this);
         }, false, 19.0f);
-        settingsBtn->setPosition(Vec2(btnX, 236.0f));
+        settingsBtn->setPosition(Vec2(btnX, 272.0f));
         addChild(settingsBtn, 4);
 
-        auto* quitBtn = UiTheme::makeButton("退出游戏", Size(256.0f, 46.0f), []() {
+        auto* quitBtn = UiTheme::makeButton("退出游戏", Size(256.0f, 44.0f), []() {
             Director::getInstance()->end();
         }, false, 19.0f);
-        quitBtn->setPosition(Vec2(btnX, 174.0f));
-        addChild(quitBtn, 4);
-    } else {
-        auto* newBtn = UiTheme::makeButton("开始新冒险", Size(256.0f, 52.0f), [this]() {
-            std::uint64_t finalSeed = seed_;
-            SeedCodec::parseSeedString(customSeedInput_, finalSeed);
-            SceneNavigator::instance().startNewRun(finalSeed, selectedClass_);
-        }, true, 21.0f);
-        newBtn->setPosition(Vec2(btnX, 430.0f));
-        addChild(newBtn, 4);
-
-        auto* compBtn = UiTheme::makeButton("卡牌图鉴", Size(256.0f, 48.0f), [this]() {
-            std::vector<CardInstance> allCards;
-            std::uint32_t uid = 1;
-            for (const auto& def : ContentDatabase::instance().allCards()) {
-                CardInstance ci;
-                ci.uid = CardInstanceId(uid++);
-                ci.defId = def.id;
-                allCards.push_back(std::move(ci));
-            }
-            auto* ov = DeckViewerOverlay::create("全卡牌图鉴 (" + std::to_string(allCards.size()) + " 张)", allCards);
-            ov->setName("modal_overlay");
-            addChild(ov, 25);
-        }, false, 20.0f);
-        compBtn->setPosition(Vec2(btnX, 356.0f));
-        addChild(compBtn, 4);
-
-        auto* settingsBtn = UiTheme::makeButton("游戏设置", Size(256.0f, 48.0f), [this]() {
-            SceneNavigator::instance().openSettingsMenu(this);
-        }, false, 20.0f);
-        settingsBtn->setPosition(Vec2(btnX, 286.0f));
-        addChild(settingsBtn, 4);
-
-        auto* quitBtn = UiTheme::makeButton("退出游戏", Size(256.0f, 48.0f), []() {
-            Director::getInstance()->end();
-        }, false, 20.0f);
-        quitBtn->setPosition(Vec2(btnX, 216.0f));
+        quitBtn->setPosition(Vec2(btnX, 214.0f));
         addChild(quitBtn, 4);
     }
 

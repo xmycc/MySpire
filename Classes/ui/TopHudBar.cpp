@@ -35,7 +35,7 @@ bool TopHudBar::init(RunState& run) {
     }
     addChild(bg, 0);
 
-    auto* title = UiTheme::makeLabel(characterNameCn(run_->player().characterClass), 18.0f, theme::kGoldText);
+    auto* title = UiTheme::makeLabel(characterNameCn(run_->localPlayer().characterClass), 18.0f, theme::kGoldText);
     title->setAnchorPoint(Vec2(0.0f, 0.5f));
     title->setDimensions(104.0f, 28.0f);
     title->setVerticalAlignment(TextVAlignment::CENTER);
@@ -169,7 +169,7 @@ void TopHudBar::hidePotionPopup() {
 
 void TopHudBar::showPotionPopup(int slot) {
     if (!run_ || !potionPopup_) return;
-    const auto& potions = run_->player().potions;
+    const auto& potions = run_->localPlayer().potions;
     if (slot < 0 || slot >= static_cast<int>(potions.size())) {
         hidePotionPopup();
         return;
@@ -239,7 +239,14 @@ void TopHudBar::showPotionPopup(int slot) {
             hidePotionPopup();
             onPotionUseRequested_(slot);
         } else if (!combatNow && PotionExecutor::canUseOutsideCombat(def->id)) {
-            if (PotionExecutor::useOutsideCombat(*run_, slot)) {
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::UsePotion;
+                cmd.slotIndex = slot;
+                cmd.targetAlly = run_->localPlayerId();
+                SceneNavigator::instance().submitGameCommand(cmd);
+                hidePotionPopup();
+            } else if (PotionExecutor::useOutsideCombat(*run_, slot)) {
                 hidePotionPopup();
                 SceneNavigator::instance().saveRun();
                 refresh();
@@ -253,7 +260,13 @@ void TopHudBar::showPotionPopup(int slot) {
 
     auto* discardBtn = UiTheme::makeButton("丢弃", Size(94.0f, 36.0f), [this, slot]() {
         if (!run_) return;
-        if (run_->discardPotion(slot)) {
+        if (run_->isMultiplayer()) {
+            GameCommand cmd;
+            cmd.type = CommandType::DiscardPotion;
+            cmd.slotIndex = slot;
+            SceneNavigator::instance().submitGameCommand(cmd);
+            hidePotionPopup();
+        } else if (run_->discardPotion(slot)) {
             hidePotionPopup();
             SceneNavigator::instance().saveRun();
             refresh();
@@ -268,12 +281,12 @@ void TopHudBar::showPotionPopup(int slot) {
 
 void TopHudBar::refresh() {
     if (!run_) return;
-    const auto& p = run_->player();
+    const auto& p = run_->localPlayer();
     hpLabel_->setString(std::to_string(p.hp()) + "/" + std::to_string(p.maxHp()));
     goldLabel_->setString(std::to_string(p.gold));
     floorLabel_->setString(std::string(actNameCn(run_->currentAct())) + " · 第" + std::to_string(run_->currentFloor()) + "层");
     if (deckCountLabel_) {
-        deckCountLabel_->setString("牌组(" + std::to_string(run_->masterDeck().size()) + ")");
+        deckCountLabel_->setString("牌组(" + std::to_string(run_->localDeck().size()) + ")");
     }
     if (openPotionSlot_ >= static_cast<int>(p.potions.size())) {
         hidePotionPopup();

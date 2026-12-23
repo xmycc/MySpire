@@ -175,4 +175,57 @@ bool ShopModel::removeCard(RunState& run, ShopInventory& shop, CardInstanceId ca
     return true;
 }
 
+int ShopModel::currentRemovalCostForPlayer(const RunState& run, PlayerId pid) {
+    const Player* p = run.findPlayerById(pid);
+    if (!p) p = &run.player();
+    if (p->hasRelic("smiling_mask")) return 50;
+    return 75 + 25 * run.shopRemovalsUsed();
+}
+
+bool ShopModel::buyCardForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index) {
+    Player* p = run.findPlayerById(pid);
+    if (!p || index < 0 || index >= static_cast<int>(shop.cards.size())) return false;
+    auto& entry = shop.cards[static_cast<std::size_t>(index)];
+    if (entry.sold || p->gold < entry.price) return false;
+    p->gold -= entry.price;
+    run.addCardToPlayerDeck(pid, entry.card.defId, entry.card.upgraded);
+    entry.sold = true;
+    return true;
+}
+
+bool ShopModel::buyRelicForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index) {
+    Player* p = run.findPlayerById(pid);
+    if (!p || index < 0 || index >= static_cast<int>(shop.relics.size())) return false;
+    auto& entry = shop.relics[static_cast<std::size_t>(index)];
+    if (entry.sold || p->gold < entry.price) return false;
+    p->gold -= entry.price;
+    run.grantRelicForPlayer(pid, entry.relicId);
+    entry.sold = true;
+    return true;
+}
+
+bool ShopModel::buyPotionForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index) {
+    Player* p = run.findPlayerById(pid);
+    if (!p || index < 0 || index >= static_cast<int>(shop.potions.size())) return false;
+    auto& entry = shop.potions[static_cast<std::size_t>(index)];
+    if (entry.sold || p->gold < entry.price) return false;
+    if (static_cast<int>(p->potions.size()) >= p->maxPotionSlots) return false;
+    p->gold -= entry.price;
+    run.grantPotionForPlayer(pid, entry.potionId);
+    entry.sold = true;
+    return true;
+}
+
+bool ShopModel::removeCardForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, CardInstanceId cardUid) {
+    Player* p = run.findPlayerById(pid);
+    if (!p || shop.removalUsedThisShop) return false;
+    const int price = currentRemovalCostForPlayer(run, pid);
+    if (p->gold < price) return false;
+    if (!run.removeCardFromPlayerDeck(pid, cardUid)) return false;
+    p->gold -= price;
+    run.incrementShopRemovals();
+    shop.removalUsedThisShop = true;
+    return true;
+}
+
 } // namespace spire

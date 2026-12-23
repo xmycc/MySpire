@@ -53,7 +53,7 @@ bool MapScene::init() {
 
     auto* hud = TopHudBar::create(run);
     hud->setOnDeckClicked([this, &run]() {
-        auto* ov = DeckViewerOverlay::create("当前牌组", run.masterDeck());
+        auto* ov = DeckViewerOverlay::create("当前牌组", run.localDeck());
         ov->setName("modal_overlay");
         addChild(ov, 30);
     });
@@ -105,6 +105,13 @@ bool MapScene::init() {
     bossLbl->setOverflow(Label::Overflow::SHRINK);
     bossLbl->setPosition(Vec2(1158.0f, 174.0f));
     addChild(bossLbl, 5);
+
+    Label* voteStatusLbl = nullptr;
+    if (run.isMultiplayer()) {
+        voteStatusLbl = UiTheme::makeLabel("路线投票: 0/" + std::to_string(run.requiredRoomReadyCount()), 14.0f, theme::kBlueText);
+        voteStatusLbl->setPosition(Vec2(1158.0f, 148.0f));
+        addChild(voteStatusLbl, 5);
+    }
 
     // Scrollable Spire Map
     auto* scroll = ui::ScrollView::create();
@@ -177,6 +184,9 @@ bool MapScene::init() {
     auto* nodeGlowDraw = DrawNode::create();
     scroll->addChild(nodeGlowDraw, 2);
 
+    auto* voteOverlay = Node::create();
+    scroll->addChild(voteOverlay, 9);
+
     auto* hoverBadge = Node::create();
     auto* hoverBg = DrawNode::create();
     hoverBg->drawSolidRect(Vec2(-52.0f, -13.0f), Vec2(52.0f, 13.0f), Color4F(0.08f, 0.09f, 0.14f, 0.92f));
@@ -228,7 +238,12 @@ bool MapScene::init() {
             const MapNodeId targetId = n.id;
             const std::string rName = roomTypeNameCn(n.type);
             btn->addClickEventListener([&run, targetId](Ref*) {
-                if (run.enterMapNode(targetId)) {
+                if (run.isMultiplayer()) {
+                    GameCommand cmd;
+                    cmd.type = CommandType::VoteMapNode;
+                    cmd.mapNodeId = targetId;
+                    SceneNavigator::instance().submitGameCommand(cmd);
+                } else if (run.enterMapNode(targetId)) {
                     SceneNavigator::instance().enterCurrentRoom();
                 }
             });
@@ -262,6 +277,38 @@ bool MapScene::init() {
     const float currentFrac = std::clamp(1.0f - (static_cast<float>(run.currentFloor()) / 15.0f), 0.0f, 1.0f);
     scroll->jumpToPercentVertical(currentFrac * 100.0f);
 
+    if (run.isMultiplayer()) {
+        auto refreshVotes = [&run, voteOverlay, voteStatusLbl, nodePos]() {
+            if (!voteOverlay) return;
+            voteOverlay->removeAllChildren();
+            const auto& votes = run.mapVote().votes();
+            if (voteStatusLbl) {
+                voteStatusLbl->setString("路线投票: " + std::to_string(votes.size()) + "/" + std::to_string(run.requiredRoomReadyCount()));
+            }
+            std::unordered_map<std::uint32_t, int> counts;
+            for (const auto& kv : votes) counts[kv.second.value()] += 1;
+            for (const auto& kv : counts) {
+                const MapNode* n = run.map().findNode(MapNodeId(kv.first));
+                if (!n) continue;
+                const Vec2 p = nodePos(*n) + Vec2(28.0f, 22.0f);
+                auto* b = DrawNode::create();
+                b->drawSolidCircle(p, 13.0f, 0.0f, 18, Color4F(0.14f, 0.56f, 0.96f, 0.95f));
+                b->drawCircle(p, 13.0f, 0.0f, 18, false, Color4F(0.98f, 0.92f, 0.65f, 0.95f));
+                voteOverlay->addChild(b, 0);
+                auto* t = UiTheme::makeLabel(std::to_string(kv.second), 13.0f, Color3B::WHITE);
+                t->setPosition(p);
+                voteOverlay->addChild(t, 1);
+            }
+        };
+        refreshVotes();
+        if (run.phase() != RunPhase::PostCombatReward) {
+            SceneNavigator::instance().setOnCoopStateUpdated([refreshVotes, hud]() {
+                if (hud) hud->refresh();
+                refreshVotes();
+            });
+        }
+    }
+
     if (run.phase() == RunPhase::PostCombatReward) {
         auto* ov = RewardOverlay::create(
             run,
@@ -275,6 +322,12 @@ bool MapScene::init() {
             });
         ov->setName("modal_overlay");
         addChild(ov, 50);
+        if (run.isMultiplayer()) {
+            SceneNavigator::instance().setOnCoopStateUpdated([hud, ov]() {
+                if (hud) hud->refresh();
+                if (ov) ov->refresh();
+            });
+        }
     }
 
     return true;
