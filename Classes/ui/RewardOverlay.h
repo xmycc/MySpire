@@ -12,6 +12,7 @@ public:
                                  std::function<void()> onProceed,
                                  std::function<void()> onRewardClaimed = nullptr);
     bool init(RunState& run, std::function<void()> onProceed, std::function<void()> onRewardClaimed);
+    void refresh();
 
 private:
     void rebuildList();
@@ -22,6 +23,7 @@ private:
     std::function<void()> onRewardClaimed_;
     cocos2d::Node* contentNode_ = nullptr;
     cocos2d::Node* pickerNode_ = nullptr;
+    cocos2d::Label* nextBtnLabel_ = nullptr;
 };
 
 } // namespace spire

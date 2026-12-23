@@ -9,11 +9,20 @@
 namespace spire {
 
 inline constexpr int kMaxCoopPlayers = 4;
+inline constexpr std::uint16_t kDefaultMultiplayerPort = 27555;
+inline constexpr std::uint16_t kDefaultLanDiscoveryPort = 27556;
 
 enum class SessionMode {
     SinglePlayer = 0,
     CoopHost,
     CoopClient
+};
+
+enum class LobbyPhase {
+    Disconnected = 0,
+    WaitingRoom,
+    CharacterSelect,
+    InGame
 };
 
 enum class RpsMove {
@@ -29,6 +38,31 @@ struct CoopMemberSlot {
     CharacterClass heroClass = CharacterClass::Ironclad;
     bool connected = true;
     bool ready = false;
+};
+
+struct DiscoveredLanRoom {
+    std::string hostIp;
+    std::uint16_t port = kDefaultMultiplayerPort;
+    std::string roomName;
+    std::string hostName;
+    int playerCount = 1;
+    int maxPlayers = kMaxCoopPlayers;
+    bool joinable = true;
+    std::uint64_t lastSeenMs = 0;
+};
+
+struct LobbyState {
+    std::string roomName;
+    LobbyPhase phase = LobbyPhase::Disconnected;
+    std::uint64_t seed = 0;
+    std::uint16_t port = kDefaultMultiplayerPort;
+    std::vector<CoopMemberSlot> members;
+};
+
+struct StartRunPayload {
+    bool valid = false;
+    std::uint64_t seed = 0;
+    std::vector<CoopMemberSlot> members;
 };
 
 class CoopScaling {
@@ -64,7 +98,13 @@ enum class CommandType {
     RestMendAlly,
     TreasurePickRelic,
     TreasureRpsChoice,
-    VoteEventChoice
+    VoteEventChoice,
+    CompleteNeow,
+    EnterMapNode,
+    ClaimReward,
+    ShopAction,
+    RoomReady,
+    AbandonRun
 };
 
 struct GameCommand {
@@ -82,6 +122,7 @@ struct GameCommand {
     float pingY = 0.0f;
     RpsMove rpsMove = RpsMove::None;
     std::string choiceId;
+    std::string extraParam;
 };
 
 std::string serializeCommandToJson(const GameCommand& cmd);

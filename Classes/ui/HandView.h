@@ -18,7 +18,7 @@ public:
     static HandView* create();
     bool init() override;
 
-    void syncWithEngine(const CombatEngine& engine, const Monster* hoveredTarget);
+    void syncWithEngine(const CombatEngine& engine, const Monster* hoveredTarget, PlayerId actorId = PlayerId(1));
     void updateLayout(float dt);
 
     CardNode* hitTestCard(const cocos2d::Vec2& worldPos) const;

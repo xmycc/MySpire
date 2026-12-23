@@ -36,16 +36,29 @@ bool AppDelegate::applicationDidFinishLaunching() {
     auto fu = FileUtils::getInstance();
     fu->addSearchPath("Resources");
 
+    std::string modsDir;
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    modsDir = fu->getWritablePath() + "mods";
+#else
     const std::string dataPath = fu->fullPathForFilename("data/cards.json");
-    std::string dataDir = "Resources/data";
     if (!dataPath.empty()) {
         const auto pos = dataPath.find_last_of("/\\");
         if (pos != std::string::npos) {
-            dataDir = dataPath.substr(0, pos);
+            const std::string dataDir = dataPath.substr(0, pos);
+            const auto parentPos = dataDir.find_last_of("/\\");
+            if (parentPos != std::string::npos) {
+                modsDir = dataDir.substr(0, parentPos) + "/mods";
+            }
         }
     }
+#endif
+
+    auto assetReader = [fu](const std::string& rel, std::string& outText) -> bool {
+        outText = fu->getStringFromFile("data/" + rel);
+        return !outText.empty();
+    };
     std::string err;
-    if (!spire::ContentDatabase::instance().loadFromDirectory(dataDir, &err)) {
+    if (!spire::ContentDatabase::instance().loadFromReader(assetReader, modsDir, &err)) {
         CCLOG("ContentDatabase load failed: %s", err.c_str());
     }
 

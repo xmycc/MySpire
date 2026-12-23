@@ -38,15 +38,19 @@ private:
     void playEnergyRejectPulse();
     void spawnRejectHint(const cocos2d::Vec2& worldPos, const std::string& reason);
     void animateCardCast(CardInstanceId uid, MonsterInstanceId target);
-    bool tryPlayCard(CardInstanceId uid, MonsterInstanceId target);
+    bool tryPlayCard(CardInstanceId uid, MonsterInstanceId target, PlayerId targetAlly = PlayerId::invalid());
 
     CombatantNode* findMonsterNode(MonsterInstanceId uid) const;
+    CombatantNode* findHeroNode(PlayerId pid) const;
     CombatantNode* hitTestMonster(const cocos2d::Vec2& worldPos) const;
+    CombatantNode* hitTestAlly(const cocos2d::Vec2& worldPos) const;
 
     cocos2d::Node* arenaLayer_ = nullptr;
     cocos2d::Node* vfxLayer_ = nullptr;
     TopHudBar* hudBar_ = nullptr;
     CombatantNode* heroNode_ = nullptr;
+    std::vector<std::pair<PlayerId, CombatantNode*>> heroNodes_;
+    std::vector<std::pair<PlayerId, cocos2d::Label*>> heroReadyLabels_;
     std::vector<CombatantNode*> monsterNodes_;
 
     HandView* handView_ = nullptr;
@@ -75,14 +79,19 @@ private:
     cocos2d::ui::Button* exhaustPileBtn_ = nullptr;
     cocos2d::Label* turnHintLabel_ = nullptr;
     cocos2d::ui::Button* endTurnBtn_ = nullptr;
+    cocos2d::ui::Button* cancelTargetBtn_ = nullptr;
 
-    // Drag / Click / Potion targeting state
+    // Unified Touch / Drag / Tap-to-Target / Potion / Tooltip state
     CardInstanceId activeCardUid_;
+    CardInstanceId tappedPreviewCardUid_;
     bool draggingCard_ = false;
     cocos2d::Vec2 dragStartPos_;
     int pendingPotionSlot_ = -1;
     MonsterInstanceId hoveredMonsterUid_;
-    bool hoveredHero_ = false;
+    PlayerId hoveredHeroId_ = PlayerId::invalid();
+    MonsterInstanceId inspectedMonsterUid_;
+    PlayerId inspectedHeroId_ = PlayerId::invalid();
+    bool suppressCardHoverOnRelease_ = false;
 
     std::vector<TypedEventBus::ScopedSubscription> subscriptions_;
     bool wasResolvingActions_ = false;

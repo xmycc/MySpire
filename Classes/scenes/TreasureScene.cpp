@@ -24,7 +24,7 @@ bool TreasureScene::init() {
 
     auto* hud = TopHudBar::create(run);
     hud->setOnDeckClicked([this, &run]() {
-        addChild(DeckViewerOverlay::create("当前牌组", run.masterDeck()), 30);
+        addChild(DeckViewerOverlay::create("当前牌组", run.localDeck()), 30);
     });
     addChild(hud, 20);
 
@@ -45,6 +45,7 @@ bool TreasureScene::init() {
     addChild(hint, 3);
 
     auto openRewardModal = [this, &run, hud]() {
+        if (auto* old = getChildByName("modal_overlay")) old->removeFromParent();
         auto* ov = RewardOverlay::create(
             run,
             [&run]() {
@@ -57,6 +58,12 @@ bool TreasureScene::init() {
             });
         ov->setName("modal_overlay");
         addChild(ov, 40);
+        if (run.isMultiplayer()) {
+            SceneNavigator::instance().setOnCoopStateUpdated([ov, hud]() {
+                if (hud) hud->refresh();
+                if (ov) ov->refresh();
+            });
+        }
     };
 
     if (opened_) {

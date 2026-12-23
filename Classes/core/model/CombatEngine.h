@@ -14,6 +14,8 @@
 
 namespace spire {
 
+enum class PileDestination;
+
 struct PendingCardChoice {
     bool active = false;
     CardChoicePurpose purpose = CardChoicePurpose::DiscardFromHand;
@@ -131,6 +133,14 @@ public:
     const std::vector<CardInstance>& drawPile() const noexcept { return slots_[0].drawPile; }
     const std::vector<CardInstance>& discardPile() const noexcept { return slots_[0].discardPile; }
     const std::vector<CardInstance>& exhaustPile() const noexcept { return slots_[0].exhaustPile; }
+    const std::vector<CardInstance>& handOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& drawPileOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& discardPileOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& exhaustPileOf(PlayerId actorId) const;
+    const PendingCardChoice& pendingCardChoiceOf(PlayerId actorId) const;
+    bool isPlayerTurnReady(PlayerId actorId) const;
+    int livingReadyCount() const;
+    int livingPlayerCount() const;
     std::vector<CardInstance> allCombatCards() const;
     std::vector<CardInstance> allCombatCards(PlayerId actorId) const;
 
@@ -150,7 +160,7 @@ public:
     // Internal callbacks invoked by CombatActions
     void drawCardsImmediate(int count, PlayerId actorId = PlayerId(1));
     void addTempCard(const std::string& cardId, int pileDestInt, bool upgraded, PlayerId actorId = PlayerId(1));
-    void addTempCard(const std::string& cardId, enum class PileDestination dest, bool upgraded, PlayerId actorId = PlayerId(1));
+    void addTempCard(const std::string& cardId, PileDestination dest, bool upgraded, PlayerId actorId = PlayerId(1));
     bool hasCardInCombatPiles(const std::string& defId, PlayerId actorId = PlayerId(1)) const;
     bool retrieveCardToHand(const std::string& defId, PlayerId actorId = PlayerId(1));
     void refreshHandDisplay(PlayerId actorId = PlayerId(1));

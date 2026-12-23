@@ -17,6 +17,8 @@ bool RestScene::init() {
     if (!Scene::init()) return false;
 
     auto& run = SceneNavigator::instance().run();
+    const bool isCoop = run.isMultiplayer();
+    const PlayerId myId = run.localPlayerId();
 
     auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_campfire.png", Size(1280, 720), Color4B(28, 18, 16, 255));
     bg->setPosition(Vec2(640.0f, 360.0f));
@@ -24,7 +26,7 @@ bool RestScene::init() {
 
     hud_ = TopHudBar::create(run);
     hud_->setOnDeckClicked([this]() {
-        addChild(DeckViewerOverlay::create("当前牌组", SceneNavigator::instance().run().masterDeck()), 30);
+        addChild(DeckViewerOverlay::create("当前牌组", SceneNavigator::instance().run().localDeck()), 30);
     });
     addChild(hud_, 20);
 
@@ -32,7 +34,7 @@ bool RestScene::init() {
     title->setPosition(Vec2(640.0f, 595.0f));
     addChild(title, 2);
 
-    const bool alreadyDone = run.isRestActionTaken();
+    const bool alreadyDone = run.hasPlayerTakenRestAction(myId);
     actionTaken_ = alreadyDone;
 
     statusLbl_ = UiTheme::makeLabel(
@@ -42,39 +44,60 @@ bool RestScene::init() {
     statusLbl_->setPosition(Vec2(640.0f, 545.0f));
     addChild(statusLbl_, 2);
 
-    const int healAmt = run.restHealAmount();
-    restBtn_ = UiTheme::makeButton("休息 (回复 " + std::to_string(healAmt) + " 生命)", Size(290.0f, 58.0f), nullptr, true, 20.0f);
-    smithBtn_ = UiTheme::makeButton("锻造 (升级 1 张卡牌)", Size(290.0f, 58.0f), nullptr, false, 20.0f);
-    proceedBtn_ = UiTheme::makeButton("继续前进", Size(220.0f, 50.0f), []() {
+    const int healAmt = run.restHealAmountForPlayer(myId);
+    restBtn_ = UiTheme::makeButton("休息 (回复 " + std::to_string(healAmt) + " 生命)", Size(290.0f, 58.0f), nullptr, true, 19.0f);
+    smithBtn_ = UiTheme::makeButton("锻造 (升级 1 张卡牌)", Size(290.0f, 58.0f), nullptr, false, 19.0f);
+    proceedBtn_ = UiTheme::makeButton(isCoop ? "准备前进" : "继续前进", Size(280.0f, 50.0f), []() {
         auto& r = SceneNavigator::instance().run();
-        r.completeNonCombatRoomAndOpenMap();
-        SceneNavigator::instance().gotoMap();
-    }, true, 20.0f);
+        if (r.isMultiplayer()) {
+            const bool meReady = r.isPlayerRoomReady(r.localPlayerId());
+            GameCommand cmd;
+            cmd.type = CommandType::RoomReady;
+            cmd.readyFlag = !meReady;
+            SceneNavigator::instance().submitGameCommand(cmd);
+        } else {
+            r.completeNonCombatRoomAndOpenMap();
+            SceneNavigator::instance().gotoMap();
+        }
+    }, true, 19.0f);
     proceedBtn_->setPosition(Vec2(640.0f, 118.0f));
     proceedBtn_->setVisible(alreadyDone);
     addChild(proceedBtn_, 4);
 
-    restBtn_->setPosition(Vec2(455.0f, 440.0f));
+    restBtn_->setPosition(Vec2(isCoop ? 320.0f : 455.0f, 440.0f));
     restBtn_->setEnabled(!alreadyDone);
     if (alreadyDone) restBtn_->setOpacity(130);
-    restBtn_->addClickEventListener([this, healAmt](Ref*) {
+    restBtn_->addClickEventListener([this, healAmt, isCoop](Ref*) {
         if (actionTaken_) return;
-        SceneNavigator::instance().run().applyRestHeal();
-        markDoneUi("你安稳地休息了一会儿，回复了 " + std::to_string(healAmt) + " 点生命！");
+        if (isCoop) {
+            GameCommand cmd;
+            cmd.type = CommandType::RestHeal;
+            SceneNavigator::instance().submitGameCommand(cmd);
+        } else {
+            SceneNavigator::instance().run().applyRestHeal();
+            markDoneUi("你安稳地休息了一会儿，回复了 " + std::to_string(healAmt) + " 点生命！");
+        }
     });
     addChild(restBtn_, 4);
 
-    smithBtn_->setPosition(Vec2(825.0f, 440.0f));
+    smithBtn_->setPosition(Vec2(isCoop ? 640.0f : 825.0f, 440.0f));
     smithBtn_->setEnabled(!alreadyDone);
     if (alreadyDone) smithBtn_->setOpacity(130);
-    smithBtn_->addClickEventListener([this](Ref*) {
+    smithBtn_->addClickEventListener([this, isCoop](Ref*) {
         if (actionTaken_) return;
         auto* ov = DeckViewerOverlay::create(
             "选择一张卡牌进行锻造升级",
-            SceneNavigator::instance().run().masterDeck(),
+            SceneNavigator::instance().run().localDeck(),
             DeckViewerMode::PickToUpgrade,
-            [this](CardInstanceId uid) {
+            [this, isCoop](CardInstanceId uid) {
                 if (actionTaken_) return;
+                if (isCoop) {
+                    GameCommand cmd;
+                    cmd.type = CommandType::RestSmith;
+                    cmd.cardUid = uid;
+                    SceneNavigator::instance().submitGameCommand(cmd);
+                    return;
+                }
                 auto& r = SceneNavigator::instance().run();
                 const CardInstance* beforePtr = r.findMasterDeckCard(uid);
                 CardInstance beforeCopy = beforePtr ? *beforePtr : CardInstance{};
@@ -93,13 +116,60 @@ bool RestScene::init() {
     });
     addChild(smithBtn_, 4);
 
+    ui::Button* mendBtn = nullptr;
+    if (isCoop) {
+        Player* bestAlly = nullptr;
+        for (Player* p : run.partyPlayers()) {
+            if (!p || p->uid == myId || !p->isAlive()) continue;
+            if (!bestAlly || p->hp() < bestAlly->hp()) bestAlly = p;
+        }
+        const std::string mendTitle = bestAlly
+                                          ? ("治疗队友\n(" + bestAlly->name() + " +30%)")
+                                          : "治疗队友 (无可用目标)";
+        mendBtn = UiTheme::makeButton(mendTitle, Size(290.0f, 58.0f), [this, bestAlly]() {
+            if (actionTaken_ || !bestAlly) return;
+            GameCommand cmd;
+            cmd.type = CommandType::RestMendAlly;
+            cmd.targetAlly = bestAlly->uid;
+            SceneNavigator::instance().submitGameCommand(cmd);
+        }, false, 16.5f);
+        mendBtn->setPosition(Vec2(960.0f, 440.0f));
+        const bool canMend = !alreadyDone && bestAlly != nullptr;
+        mendBtn->setEnabled(canMend);
+        if (!canMend) mendBtn->setOpacity(130);
+        addChild(mendBtn, 4);
+    }
+
+    if (isCoop) {
+        SceneNavigator::instance().setOnCoopStateUpdated([this, &run, myId, mendBtn]() {
+            if (hud_) hud_->refresh();
+            const bool doneNow = run.hasPlayerTakenRestAction(myId);
+            if (doneNow && !actionTaken_) {
+                markDoneUi("休整完成！点击下方「准备前进」与队友同步出发。");
+            }
+            if (mendBtn && doneNow) {
+                mendBtn->setEnabled(false);
+                mendBtn->setOpacity(130);
+            }
+            if (proceedBtn_) {
+                const bool meReady = run.isPlayerRoomReady(myId);
+                const std::string prog = std::to_string(run.roomReadyCount()) + "/" + std::to_string(run.requiredRoomReadyCount());
+                if (auto* lbl = dynamic_cast<Label*>(proceedBtn_->getChildByName("btn_label"))) {
+                    lbl->setString(meReady ? ("等待队友 (" + prog + ") · 取消") : ("准备前进 (" + prog + ")"));
+                }
+            }
+        });
+    }
+
     return true;
 }
 
 void RestScene::markDoneUi(const std::string& msg) {
     actionTaken_ = true;
     auto& run = SceneNavigator::instance().run();
-    run.setRestActionTaken(true);
+    if (!run.isMultiplayer()) {
+        run.setRestActionTaken(true);
+    }
     if (hud_) hud_->refresh();
     if (statusLbl_) statusLbl_->setString(msg);
     if (restBtn_) {
@@ -112,6 +182,12 @@ void RestScene::markDoneUi(const std::string& msg) {
     }
     if (proceedBtn_) {
         proceedBtn_->setVisible(true);
+        if (run.isMultiplayer()) {
+            const std::string prog = std::to_string(run.roomReadyCount()) + "/" + std::to_string(run.requiredRoomReadyCount());
+            if (auto* lbl = dynamic_cast<Label*>(proceedBtn_->getChildByName("btn_label"))) {
+                lbl->setString("准备前进 (" + prog + ")");
+            }
+        }
     }
     SceneNavigator::instance().saveRun();
 }

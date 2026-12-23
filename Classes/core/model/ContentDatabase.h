@@ -3,6 +3,7 @@
 #include "core/generic/DataTable.h"
 #include "core/model/Types.h"
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -139,9 +140,12 @@ struct EventDef {
  */
 class ContentDatabase {
 public:
+    using TextReaderFn = std::function<bool(const std::string& relativePath, std::string& outText)>;
+
     static ContentDatabase& instance();
 
     bool loadFromDirectory(const std::string& dataDir, std::string* outError = nullptr);
+    bool loadFromReader(TextReaderFn reader, const std::string& externalModsDir = "", std::string* outError = nullptr);
     bool reload(std::string* outError = nullptr);
     bool loadModFile(const std::string& modJsonPath, std::string* outError = nullptr);
     int loadModsFromDirectory(const std::string& modsDir,
@@ -183,6 +187,7 @@ private:
     ContentDatabase();
 
     bool loadEventsFile(const std::string& path, std::string* outError, bool upsertMode = false);
+    bool loadEventsJsonString(const std::string& jsonText, std::string* outError, bool upsertMode = false);
 
     GenericTable<std::string, CardDef> cards_;
     GenericTable<std::string, MonsterDef> monsters_;
@@ -190,6 +195,8 @@ private:
     GenericTable<std::string, PotionDef> potions_;
     std::vector<EventDef> events_;
     std::string dataDir_;
+    std::string externalModsDir_;
+    TextReaderFn reader_;
     std::vector<std::string> loadedMods_;
     bool loaded_ = false;
 };

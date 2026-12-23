@@ -1,10 +1,12 @@
 #include "scenes/SceneNavigator.h"
 #include "core/model/DeveloperApi.h"
 #include "core/model/SaveManager.h"
+#include "core/multiplayer/CoopCoordinator.h"
 #include "scenes/CombatScene.h"
 #include "scenes/EventScene.h"
 #include "scenes/GameOverScene.h"
 #include "scenes/MapScene.h"
+#include "scenes/MultiplayerLobbyScene.h"
 #include "scenes/NeowScene.h"
 #include "scenes/RestScene.h"
 #include "scenes/ShopScene.h"
@@ -66,22 +68,171 @@ std::string SceneNavigator::savedRunSummary() const {
 }
 
 void SceneNavigator::saveRun() const {
+    if (run_.isMultiplayer()) return;
     if (isActiveRunPhase(run_.phase())) {
         SaveManager::saveToFile(run_, saveFilePath());
     }
 }
 
 void SceneNavigator::clearSavedRun() const {
+    if (run_.isMultiplayer()) return;
     SaveManager::deleteSaveFile(saveFilePath());
 }
 
 void SceneNavigator::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
+    if (netTransport_) {
+        netTransport_->shutdown();
+        netTransport_.reset();
+    }
+    stopCoopScheduler();
+    coopDisconnectHandled_ = false;
     run_.startNewRun(seed, heroClass);
     saveRun();
     gotoNeow();
 }
 
+void SceneNavigator::setNetTransport(std::shared_ptr<NetMultiplayerTransport> net) {
+    if (netTransport_ && netTransport_ != net) {
+        netTransport_->shutdown();
+    }
+    netTransport_ = std::move(net);
+    coopDisconnectHandled_ = false;
+}
+
+void SceneNavigator::disconnectMultiplayer(bool returnToTitle) {
+    stopCoopScheduler();
+    onCoopStateUpdated_ = nullptr;
+    if (netTransport_) {
+        netTransport_->shutdown();
+        netTransport_.reset();
+    }
+    coopDisconnectHandled_ = false;
+    run_.setSessionMode(SessionMode::SinglePlayer);
+    run_.allies().clear();
+    run_.allyDecks().clear();
+    run_.setLocalPlayerId(PlayerId(1));
+    run_.setPhase(RunPhase::MainMenu);
+    if (returnToTitle) {
+        gotoTitle();
+    }
+}
+
+void SceneNavigator::startCoopRunFromNetwork(std::uint64_t seed, const std::vector<CoopMemberSlot>& members) {
+    if (!netTransport_) return;
+    const SessionMode mode = netTransport_->mode();
+    const PlayerId localId = netTransport_->localPlayerId();
+    coopDisconnectHandled_ = false;
+
+    run_.startNewCoopRun(seed, members, mode, localId);
+    run_.setTransport(std::make_unique<SharedNetTransportAdapter>(netTransport_));
+    ensureCoopScheduler();
+    gotoNeow();
+}
+
+bool SceneNavigator::submitGameCommand(GameCommand cmd) {
+    if (!run_.isMultiplayer() || !netTransport_) {
+        cmd.actorId = run_.localPlayerId();
+        return CommandDispatcher::apply(run_, cmd);
+    }
+    cmd.actorId = netTransport_->localPlayerId();
+    return netTransport_->sendCommand(cmd);
+}
+
+void SceneNavigator::ensureCoopScheduler() {
+    if (coopSchedulerActive_) return;
+    coopSchedulerActive_ = true;
+    Director::getInstance()->getScheduler()->schedule(
+        [this](float dt) { pollMultiplayerCommands(dt); },
+        this, 0.0f, false, "coop_net_poll");
+}
+
+void SceneNavigator::stopCoopScheduler() {
+    if (!coopSchedulerActive_) return;
+    coopSchedulerActive_ = false;
+    Director::getInstance()->getScheduler()->unschedule("coop_net_poll", this);
+}
+
+void SceneNavigator::pollMultiplayerCommands(float) {
+    if (!netTransport_ || !run_.isMultiplayer()) return;
+    if (!netTransport_->isConnected()) {
+        if (!coopDisconnectHandled_) {
+            coopDisconnectHandled_ = true;
+            const std::string reason = netTransport_->disconnectReason().empty()
+                                           ? "与房主的连接已断开"
+                                           : netTransport_->disconnectReason();
+            showCoopDisconnectModal(reason);
+        }
+        return;
+    }
+
+    const auto cmds = netTransport_->pollIncomingCommands();
+    if (cmds.empty()) return;
+
+    const RunPhase startPhase = run_.phase();
+    bool anyApplied = false;
+    for (const auto& cmd : cmds) {
+        if (CommandDispatcher::apply(run_, cmd)) {
+            anyApplied = true;
+            if (cmd.type == CommandType::SetTurnReady ||
+                cmd.type == CommandType::VoteMapNode ||
+                cmd.type == CommandType::RoomReady) {
+                netTransport_->sendStateChecksum(cmd.sequence, CommandDispatcher::computeRunStateHash(run_));
+            }
+        }
+    }
+    if (!anyApplied) return;
+
+    if (run_.phase() != startPhase) {
+        enterCurrentRoom();
+    } else if (onCoopStateUpdated_) {
+        auto cb = onCoopStateUpdated_;
+        cb();
+    }
+}
+
+void SceneNavigator::showCoopDisconnectModal(const std::string& reason) {
+    Scene* scene = Director::getInstance()->getRunningScene();
+    if (!scene || scene->getChildByName("coop_disconnect_overlay")) return;
+
+    auto* ov = Node::create();
+    ov->setName("coop_disconnect_overlay");
+    ov->setContentSize(Size(theme::kDesignW, theme::kDesignH));
+
+    auto* bg = LayerColor::create(Color4B(4, 6, 12, 220), theme::kDesignW, theme::kDesignH);
+    ov->addChild(bg, 0);
+
+    auto* touch = EventListenerTouchOneByOne::create();
+    touch->setSwallowTouches(true);
+    touch->onTouchBegan = [](Touch*, Event*) { return true; };
+    scene->getEventDispatcher()->addEventListenerWithSceneGraphPriority(touch, bg);
+
+    auto* panel = UiTheme::makePanel(Size(480.0f, 240.0f));
+    panel->setPosition(Vec2(640.0f, 360.0f));
+    ov->addChild(panel, 1);
+
+    auto* title = UiTheme::makeLabel("联机已断开", 28.0f, theme::kRedText);
+    title->setPosition(Vec2(640.0f, 430.0f));
+    ov->addChild(title, 2);
+
+    auto* msg = UiTheme::makeLabel(reason, 18.0f, theme::kCreamText, TextHAlignment::CENTER, 420.0f);
+    msg->setPosition(Vec2(640.0f, 368.0f));
+    ov->addChild(msg, 2);
+
+    auto* okBtn = UiTheme::makeButton("返回主菜单", Size(220.0f, 46.0f), [this]() {
+        disconnectMultiplayer(true);
+    }, true, 18.5f);
+    okBtn->setPosition(Vec2(640.0f, 294.0f));
+    ov->addChild(okBtn, 2);
+
+    scene->addChild(ov, 120);
+}
+
 bool SceneNavigator::continueSavedRun() {
+    if (netTransport_) {
+        netTransport_->shutdown();
+        netTransport_.reset();
+    }
+    stopCoopScheduler();
     std::string err;
     if (!SaveManager::loadFromFile(run_, saveFilePath(), &err)) {
         return false;
@@ -92,11 +243,21 @@ bool SceneNavigator::continueSavedRun() {
 }
 
 void SceneNavigator::saveAndReturnToTitle() {
+    if (run_.isMultiplayer()) {
+        disconnectMultiplayer(true);
+        return;
+    }
     saveRun();
     gotoTitle();
 }
 
 void SceneNavigator::abandonRun() {
+    if (run_.isMultiplayer()) {
+        GameCommand cmd;
+        cmd.type = CommandType::AbandonRun;
+        submitGameCommand(cmd);
+        return;
+    }
     clearSavedRun();
     run_.setPhase(RunPhase::Defeat);
     gotoGameOver(false);
@@ -184,7 +345,9 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
         } else if (code == EventKeyboard::KeyCode::KEY_ESCAPE) {
             if (auto* pauseOv = scene->getChildByName("pause_overlay")) {
                 pauseOv->removeFromParent();
-            } else if (isActiveRunPhase(run_.phase()) && dynamic_cast<TitleScene*>(scene) == nullptr) {
+            } else if (isActiveRunPhase(run_.phase()) &&
+                       dynamic_cast<TitleScene*>(scene) == nullptr &&
+                       dynamic_cast<MultiplayerLobbyScene*>(scene) == nullptr) {
                 togglePauseMenu(scene);
             } else if (isFullscreen()) {
                 toggleFullscreen();
@@ -197,11 +360,32 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
         }
     };
     scene->getEventDispatcher()->addEventListenerWithSceneGraphPriority(kb, scene);
+#else
+    // Mobile hardware Back button support (Android KEY_BACK / KEY_ESCAPE)
+    auto* kb = EventListenerKeyboard::create();
+    kb->onKeyReleased = [this, scene](EventKeyboard::KeyCode code, Event*) {
+        if (code != EventKeyboard::KeyCode::KEY_BACK && code != EventKeyboard::KeyCode::KEY_ESCAPE) {
+            return;
+        }
+        if (auto* pauseOv = scene->getChildByName("pause_overlay")) {
+            pauseOv->removeFromParent();
+        } else if (auto* modal = scene->getChildByName("modal_overlay")) {
+            modal->removeFromParent();
+        } else if (isActiveRunPhase(run_.phase()) &&
+                   dynamic_cast<TitleScene*>(scene) == nullptr &&
+                   dynamic_cast<MultiplayerLobbyScene*>(scene) == nullptr) {
+            togglePauseMenu(scene);
+        } else if (dynamic_cast<MultiplayerLobbyScene*>(scene) != nullptr) {
+            gotoTitle();
+        }
+    };
+    scene->getEventDispatcher()->addEventListenerWithSceneGraphPriority(kb, scene);
 #endif
 }
 
 void SceneNavigator::replaceWith(Scene* scene) {
     if (!scene) return;
+    onCoopStateUpdated_ = nullptr;
     attachGlobalHotkeys(scene);
     auto* dir = Director::getInstance();
     if (dir->getRunningScene()) {
@@ -213,6 +397,10 @@ void SceneNavigator::replaceWith(Scene* scene) {
 
 void SceneNavigator::gotoTitle() {
     replaceWith(TitleScene::createScene());
+}
+
+void SceneNavigator::gotoMultiplayerLobby() {
+    replaceWith(MultiplayerLobbyScene::createScene());
 }
 
 void SceneNavigator::gotoNeow() {
@@ -264,7 +452,15 @@ void SceneNavigator::enterCurrentRoom() {
 }
 
 void SceneNavigator::gotoGameOver(bool victory) {
-    clearSavedRun();
+    if (run_.isMultiplayer()) {
+        stopCoopScheduler();
+        if (netTransport_) {
+            netTransport_->shutdown();
+            netTransport_.reset();
+        }
+    } else {
+        clearSavedRun();
+    }
     replaceWith(GameOverScene::createScene(victory));
 }
 

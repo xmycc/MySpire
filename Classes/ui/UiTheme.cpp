@@ -70,6 +70,7 @@ ui::Button* UiTheme::makeButton(const std::string& text,
         if (onClick) onClick();
     });
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
     auto hovered = std::make_shared<bool>(false);
     auto* mouse = EventListenerMouse::create();
     mouse->onMouseMove = [btn, size, hovered](EventMouse* e) {
@@ -96,12 +97,14 @@ ui::Button* UiTheme::makeButton(const std::string& text,
         }
     };
     btn->getEventDispatcher()->addEventListenerWithSceneGraphPriority(mouse, btn);
+#endif
 
     return btn;
 }
 
 void UiTheme::enableMouseWheelScroll(ui::ScrollView* scroll, float stepPixels, bool fullWindow) {
     if (!scroll) return;
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
     struct WheelState {
         float targetY = 0.0f;
         bool active = false;
@@ -136,10 +139,15 @@ void UiTheme::enableMouseWheelScroll(ui::ScrollView* scroll, float stepPixels, b
         e->stopPropagation();
     };
     scroll->getEventDispatcher()->addEventListenerWithSceneGraphPriority(listener, scroll);
+#else
+    (void)stepPixels;
+    (void)fullWindow;
+#endif
 }
 
 void UiTheme::blockMouseWheelPropagation(Node* blocker) {
     if (!blocker) return;
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
     auto* listener = EventListenerMouse::create();
     listener->onMouseScroll = [blocker](EventMouse* e) {
         if (!blocker->isRunning()) return;
@@ -149,6 +157,7 @@ void UiTheme::blockMouseWheelPropagation(Node* blocker) {
         e->stopPropagation();
     };
     blocker->getEventDispatcher()->addEventListenerWithSceneGraphPriority(listener, blocker);
+#endif
 }
 
 } // namespace spire

@@ -1,5 +1,6 @@
 #include "ui/RewardOverlay.h"
 #include "core/model/ContentDatabase.h"
+#include "scenes/SceneNavigator.h"
 #include "ui/CardNode.h"
 #include "ui/UiTheme.h"
 
@@ -39,7 +40,7 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
     panel->setPosition(Vec2(theme::kDesignW * 0.5f, theme::kDesignH * 0.5f + 16.0f));
     addChild(panel, 1);
 
-    auto* title = UiTheme::makeLabel("战利品", 32.0f, theme::kGoldText);
+    auto* title = UiTheme::makeLabel(run.isMultiplayer() ? "联机战利品 (各自领取)" : "战利品", 30.0f, theme::kGoldText);
     title->setPosition(Vec2(theme::kDesignW * 0.5f, 578.0f));
     addChild(title, 2);
 
@@ -53,71 +54,58 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
     const std::string proceedTitle = run.isPendingActTransition()
                                          ? (run.currentAct() == 1 ? "前往第二幕 · 城市" : "前往第三幕 · 终幕")
                                          : "继续前进";
-    auto* nextBtn = UiTheme::makeButton(proceedTitle, Size(230.0f, 50.0f), [this]() {
-        if (onProceed_) onProceed_();
-    }, true, 20.0f);
+    auto* nextBtn = UiTheme::makeButton(proceedTitle, Size(290.0f, 50.0f), [this]() {
+        if (run_->isMultiplayer()) {
+            const bool curReady = run_->isPlayerRoomReady(run_->localPlayerId());
+            GameCommand cmd;
+            cmd.type = CommandType::RoomReady;
+            cmd.readyFlag = !curReady;
+            SceneNavigator::instance().submitGameCommand(cmd);
+        } else if (onProceed_) {
+            onProceed_();
+        }
+    }, true, 18.5f);
     nextBtn->setPosition(Vec2(theme::kDesignW * 0.5f, 110.0f));
     addChild(nextBtn, 4);
+    nextBtnLabel_ = dynamic_cast<Label*>(nextBtn->getChildByName("btn_label"));
 
-    rebuildList();
+    refresh();
     return true;
+}
+
+void RewardOverlay::refresh() {
+    if (!run_) return;
+    if (nextBtnLabel_) {
+        if (run_->isMultiplayer()) {
+            const bool meReady = run_->isPlayerRoomReady(run_->localPlayerId());
+            const std::string prog = std::to_string(run_->roomReadyCount()) + "/" + std::to_string(run_->requiredRoomReadyCount());
+            nextBtnLabel_->setString(meReady ? ("等待队友 (" + prog + ") · 取消") : ("准备前进 (" + prog + ")"));
+        } else {
+            nextBtnLabel_->setString(run_->isPendingActTransition()
+                                         ? (run_->currentAct() == 1 ? "前往第二幕 · 城市" : "前往第三幕 · 终幕")
+                                         : "继续前进");
+        }
+    }
+    rebuildList();
 }
 
 void RewardOverlay::rebuildList() {
     contentNode_->removeAllChildren();
     auto& rw = run_->pendingRewards();
+    const PlayerId myId = run_->localPlayerId();
     float y = 500.0f;
 
-    if (!rw.goldClaimed && rw.gold > 0) {
+    if (!run_->hasClaimedReward(myId, 0) && rw.gold > 0) {
         auto* btn = UiTheme::makeButton("金币 +" + std::to_string(rw.gold), Size(380.0f, 54.0f), [this]() {
-            auto& r = run_->pendingRewards();
-            run_->player().gold += r.gold;
-            r.goldClaimed = true;
-            if (onRewardClaimed_) onRewardClaimed_();
-            rebuildList();
-        }, false, 20.0f);
-        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
-        contentNode_->addChild(btn);
-        y -= 72.0f;
-    }
-
-    if (!rw.relicClaimed && !rw.relicId.empty()) {
-        const auto* rdef = ContentDatabase::instance().findRelic(rw.relicId);
-        const std::string label = "遗物：" + (rdef ? rdef->name : rw.relicId);
-        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
-            auto& r = run_->pendingRewards();
-            run_->grantRelic(r.relicId);
-            r.relicClaimed = true;
-            if (onRewardClaimed_) onRewardClaimed_();
-            rebuildList();
-        }, true, 20.0f);
-        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
-        contentNode_->addChild(btn);
-        y -= 72.0f;
-    }
-
-    if (!rw.extraRelicClaimed && !rw.extraRelicId.empty()) {
-        const auto* rdef = ContentDatabase::instance().findRelic(rw.extraRelicId);
-        const std::string label = "黑星遗物：" + (rdef ? rdef->name : rw.extraRelicId);
-        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
-            auto& r = run_->pendingRewards();
-            run_->grantRelic(r.extraRelicId);
-            r.extraRelicClaimed = true;
-            if (onRewardClaimed_) onRewardClaimed_();
-            rebuildList();
-        }, true, 20.0f);
-        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
-        contentNode_->addChild(btn);
-        y -= 72.0f;
-    }
-
-    if (!rw.potionClaimed && !rw.potionId.empty()) {
-        const auto* pdef = ContentDatabase::instance().findPotion(rw.potionId);
-        const std::string label = "药水：" + (pdef ? pdef->name : rw.potionId);
-        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
-            auto& r = run_->pendingRewards();
-            if (run_->grantPotion(r.potionId)) {
-                r.potionClaimed = true;
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ClaimReward;
+                cmd.choiceId = "gold";
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else {
+                auto& r = run_->pendingRewards();
+                run_->player().gold += r.gold;
+                r.goldClaimed = true;
                 if (onRewardClaimed_) onRewardClaimed_();
                 rebuildList();
             }
@@ -127,7 +115,74 @@ void RewardOverlay::rebuildList() {
         y -= 72.0f;
     }
 
-    if (!rw.cardClaimed && !rw.cardChoices.empty()) {
+    if (!run_->hasClaimedReward(myId, 1) && !rw.relicId.empty()) {
+        const auto* rdef = ContentDatabase::instance().findRelic(rw.relicId);
+        const std::string label = "遗物：" + (rdef ? rdef->name : rw.relicId);
+        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ClaimReward;
+                cmd.choiceId = "relic";
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else {
+                auto& r = run_->pendingRewards();
+                run_->grantRelic(r.relicId);
+                r.relicClaimed = true;
+                if (onRewardClaimed_) onRewardClaimed_();
+                rebuildList();
+            }
+        }, true, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+        y -= 72.0f;
+    }
+
+    if (!run_->hasClaimedReward(myId, 2) && !rw.extraRelicId.empty()) {
+        const auto* rdef = ContentDatabase::instance().findRelic(rw.extraRelicId);
+        const std::string label = "黑星遗物：" + (rdef ? rdef->name : rw.extraRelicId);
+        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ClaimReward;
+                cmd.choiceId = "extra_relic";
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else {
+                auto& r = run_->pendingRewards();
+                run_->grantRelic(r.extraRelicId);
+                r.extraRelicClaimed = true;
+                if (onRewardClaimed_) onRewardClaimed_();
+                rebuildList();
+            }
+        }, true, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+        y -= 72.0f;
+    }
+
+    if (!run_->hasClaimedReward(myId, 3) && !rw.potionId.empty()) {
+        const auto* pdef = ContentDatabase::instance().findPotion(rw.potionId);
+        const std::string label = "药水：" + (pdef ? pdef->name : rw.potionId);
+        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ClaimReward;
+                cmd.choiceId = "potion";
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else {
+                auto& r = run_->pendingRewards();
+                if (run_->grantPotion(r.potionId)) {
+                    r.potionClaimed = true;
+                    if (onRewardClaimed_) onRewardClaimed_();
+                    rebuildList();
+                }
+            }
+        }, false, 20.0f);
+        btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
+        contentNode_->addChild(btn);
+        y -= 72.0f;
+    }
+
+    if (!run_->hasClaimedReward(myId, 4) && !rw.cardChoices.empty()) {
         auto* btn = UiTheme::makeButton("将一张卡牌加入牌组 (3选1)", Size(380.0f, 54.0f), [this]() {
             showCardPicker();
         }, true, 20.0f);
@@ -163,12 +218,21 @@ void RewardOverlay::showCardPicker() {
         pick->setScale9Enabled(true);
         pick->setContentSize(Size(CardNode::kCardWidth * 0.95f, CardNode::kCardHeight * 0.95f));
         pick->setPosition(Vec2(x, 370.0f));
-        pick->addClickEventListener([this, card](Ref*) {
-            run_->addCardToMasterDeck(card.defId, card.upgraded);
-            run_->pendingRewards().cardClaimed = true;
-            pickerNode_->setVisible(false);
-            if (onRewardClaimed_) onRewardClaimed_();
-            rebuildList();
+        pick->addClickEventListener([this, card, i](Ref*) {
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ClaimReward;
+                cmd.choiceId = "card";
+                cmd.slotIndex = i;
+                SceneNavigator::instance().submitGameCommand(cmd);
+                pickerNode_->setVisible(false);
+            } else {
+                run_->addCardToMasterDeck(card.defId, card.upgraded);
+                run_->pendingRewards().cardClaimed = true;
+                pickerNode_->setVisible(false);
+                if (onRewardClaimed_) onRewardClaimed_();
+                rebuildList();
+            }
         });
         pickerNode_->addChild(pick, 3);
     }

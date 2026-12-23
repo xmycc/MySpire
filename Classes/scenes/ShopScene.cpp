@@ -30,7 +30,7 @@ bool ShopScene::init() {
 
     hudBar_ = TopHudBar::create(run);
     hudBar_->setOnDeckClicked([this, &run]() {
-        addChild(DeckViewerOverlay::create("当前牌组", run.masterDeck()), 30);
+        addChild(DeckViewerOverlay::create("当前牌组", run.localDeck()), 30);
     });
     addChild(hudBar_, 20);
 
@@ -41,12 +41,31 @@ bool ShopScene::init() {
     shelfLayer_ = Node::create();
     addChild(shelfLayer_, 5);
 
-    auto* leaveBtn = UiTheme::makeButton("离开商店", Size(180.0f, 46.0f), [&run]() {
-        run.completeNonCombatRoomAndOpenMap();
-        SceneNavigator::instance().gotoMap();
-    }, false, 20.0f);
-    leaveBtn->setPosition(Vec2(1140.0f, 60.0f));
+    auto* leaveBtn = UiTheme::makeButton(run.isMultiplayer() ? "准备离开" : "离开商店", Size(230.0f, 46.0f), [&run]() {
+        if (run.isMultiplayer()) {
+            const bool cur = run.isPlayerRoomReady(run.localPlayerId());
+            GameCommand cmd;
+            cmd.type = CommandType::RoomReady;
+            cmd.readyFlag = !cur;
+            SceneNavigator::instance().submitGameCommand(cmd);
+        } else {
+            run.completeNonCombatRoomAndOpenMap();
+            SceneNavigator::instance().gotoMap();
+        }
+    }, false, 18.5f);
+    leaveBtn->setPosition(Vec2(1110.0f, 60.0f));
     addChild(leaveBtn, 6);
+
+    if (run.isMultiplayer()) {
+        SceneNavigator::instance().setOnCoopStateUpdated([this, &run, leaveBtn]() {
+            rebuildShelf();
+            const bool meReady = run.isPlayerRoomReady(run.localPlayerId());
+            const std::string prog = std::to_string(run.roomReadyCount()) + "/" + std::to_string(run.requiredRoomReadyCount());
+            if (auto* lbl = dynamic_cast<Label*>(leaveBtn->getChildByName("btn_label"))) {
+                lbl->setString(meReady ? ("等待队友 (" + prog + ")") : ("准备离开 (" + prog + ")"));
+            }
+        });
+    }
 
     rebuildShelf();
     return true;
@@ -70,7 +89,7 @@ void ShopScene::rebuildShelf() {
             shelfLayer_->addChild(soldLbl);
             continue;
         }
-        auto* cn = CardNode::create(sc.card, -1, -1, run.player().gold >= sc.price);
+        auto* cn = CardNode::create(sc.card, -1, -1, run.localPlayer().gold >= sc.price);
         cn->setScale(cardScale);
         cn->setPosition(Vec2(x, y));
         shelfLayer_->addChild(cn, 1);
@@ -85,7 +104,7 @@ void ShopScene::rebuildShelf() {
         }
 
         auto* priceLbl = UiTheme::makeLabel(std::to_string(sc.price) + " G", 17.0f,
-                                            run.player().gold >= sc.price ? theme::kGoldText : theme::kRedText);
+                                            run.localPlayer().gold >= sc.price ? theme::kGoldText : theme::kRedText);
         priceLbl->setPosition(Vec2(x, y - 98.0f));
         shelfLayer_->addChild(priceLbl, 2);
 
@@ -94,7 +113,13 @@ void ShopScene::rebuildShelf() {
         btn->setContentSize(Size(CardNode::kCardWidth * cardScale, CardNode::kCardHeight * cardScale));
         btn->setPosition(Vec2(x, y));
         btn->addClickEventListener([this, &run, &shop, i](Ref*) {
-            if (ShopModel::buyCard(run, shop, i)) {
+            if (run.isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ShopAction;
+                cmd.choiceId = "buy_card";
+                cmd.slotIndex = i;
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else if (ShopModel::buyCard(run, shop, i)) {
                 msgLabel_->setString("购买成功！卡牌已加入牌组。");
                 SceneNavigator::instance().saveRun();
                 rebuildShelf();
@@ -118,7 +143,13 @@ void ShopScene::rebuildShelf() {
         btn->setPosition(Vec2(x, y));
         btn->setScale(1.05f);
         btn->addClickEventListener([this, &run, &shop, i, rdef](Ref*) {
-            if (ShopModel::buyRelic(run, shop, i)) {
+            if (run.isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ShopAction;
+                cmd.choiceId = "buy_relic";
+                cmd.slotIndex = i;
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else if (ShopModel::buyRelic(run, shop, i)) {
                 msgLabel_->setString(std::string("购得遗物：") + (rdef ? rdef->name : ""));
                 SceneNavigator::instance().saveRun();
                 rebuildShelf();
@@ -137,7 +168,7 @@ void ShopScene::rebuildShelf() {
         shelfLayer_->addChild(nameLbl, 2);
 
         auto* pLbl = UiTheme::makeLabel(std::to_string(sr.price) + " G", 16.0f,
-                                        run.player().gold >= sr.price ? theme::kGoldText : theme::kRedText);
+                                        run.localPlayer().gold >= sr.price ? theme::kGoldText : theme::kRedText);
         pLbl->setPosition(Vec2(x, y - 64.0f));
         shelfLayer_->addChild(pLbl, 2);
     }
@@ -155,7 +186,13 @@ void ShopScene::rebuildShelf() {
         btn->setPosition(Vec2(x, y));
         btn->setScale(0.95f);
         btn->addClickEventListener([this, &run, &shop, i, pdef](Ref*) {
-            if (ShopModel::buyPotion(run, shop, i)) {
+            if (run.isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::ShopAction;
+                cmd.choiceId = "buy_potion";
+                cmd.slotIndex = i;
+                SceneNavigator::instance().submitGameCommand(cmd);
+            } else if (ShopModel::buyPotion(run, shop, i)) {
                 msgLabel_->setString(std::string("购得药水：") + (pdef ? pdef->name : ""));
                 SceneNavigator::instance().saveRun();
                 rebuildShelf();
@@ -174,28 +211,34 @@ void ShopScene::rebuildShelf() {
         shelfLayer_->addChild(nLbl, 2);
 
         auto* pLbl = UiTheme::makeLabel(std::to_string(sp.price) + " G", 16.0f,
-                                        run.player().gold >= sp.price ? theme::kGoldText : theme::kRedText);
+                                        run.localPlayer().gold >= sp.price ? theme::kGoldText : theme::kRedText);
         pLbl->setPosition(Vec2(x, y - 64.0f));
         shelfLayer_->addChild(pLbl, 2);
     }
 
     // Card Removal Service bottom-right
-    const int remCost = ShopModel::currentRemovalCost(run);
+    const int remCost = ShopModel::currentRemovalCostForPlayer(run, run.localPlayerId());
     const std::string remText = shop.removalUsedThisShop
                                     ? "本次已删牌"
                                     : ("删牌服务\n" + std::to_string(remCost) + " G");
     auto* remBtn = UiTheme::makeButton(remText, Size(160.0f, 78.0f), [this, &run, &shop, remCost]() {
         if (shop.removalUsedThisShop) return;
-        if (run.player().gold < remCost) {
+        if (run.localPlayer().gold < remCost) {
             msgLabel_->setString("金币不足以删除卡牌！");
             return;
         }
         auto* ov = DeckViewerOverlay::create(
             "选择要从牌组永久移除的卡牌",
-            run.masterDeck(),
+            run.localDeck(),
             DeckViewerMode::PickToRemove,
             [this, &run, &shop](CardInstanceId uid) {
-                if (ShopModel::removeCard(run, shop, uid)) {
+                if (run.isMultiplayer()) {
+                    GameCommand cmd;
+                    cmd.type = CommandType::ShopAction;
+                    cmd.choiceId = "remove_card";
+                    cmd.cardUid = uid;
+                    SceneNavigator::instance().submitGameCommand(cmd);
+                } else if (ShopModel::removeCard(run, shop, uid)) {
                     msgLabel_->setString("已永久移除选定卡牌！");
                     SceneNavigator::instance().saveRun();
                     rebuildShelf();

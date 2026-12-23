@@ -35,7 +35,7 @@ bool TopHudBar::init(RunState& run) {
     }
     addChild(bg, 0);
 
-    auto* title = UiTheme::makeLabel(characterNameCn(run_->player().characterClass), 18.0f, theme::kGoldText);
+    auto* title = UiTheme::makeLabel(characterNameCn(run_->localPlayer().characterClass), 18.0f, theme::kGoldText);
     title->setAnchorPoint(Vec2(0.0f, 0.5f));
     title->setDimensions(104.0f, 28.0f);
     title->setVerticalAlignment(TextVAlignment::CENTER);
@@ -79,6 +79,37 @@ bool TopHudBar::init(RunState& run) {
     relicRow_->setPosition(Vec2(610.0f, 28.0f));
     addChild(relicRow_, 2);
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* mapBtn = UiTheme::makeButton("地图", Size(78.0f, 40.0f), [this]() {
+        hidePotionPopup();
+        if (onMapClicked_) {
+            onMapClicked_();
+        } else {
+            showTooltip("完成当前房间后即可返回地图", 996.0f);
+        }
+    }, false, 16.0f);
+    mapBtn->setPosition(Vec2(996.0f, 28.0f));
+    addChild(mapBtn, 2);
+
+    auto* deckBtn = UiTheme::makeButton("牌组", Size(108.0f, 40.0f), [this]() {
+        hidePotionPopup();
+        if (onDeckClicked_) onDeckClicked_();
+    }, true, 16.0f);
+    deckBtn->setPosition(Vec2(1100.0f, 28.0f));
+    addChild(deckBtn, 2);
+    deckCountLabel_ = dynamic_cast<Label*>(deckBtn->getChildByName("btn_label"));
+
+    auto* pauseBtn = UiTheme::makeButton("暂停", Size(84.0f, 40.0f), [this]() {
+        hidePotionPopup();
+        if (onPauseClicked_) {
+            onPauseClicked_();
+        } else {
+            SceneNavigator::instance().togglePauseMenu(Director::getInstance()->getRunningScene());
+        }
+    }, false, 16.0f);
+    pauseBtn->setPosition(Vec2(1214.0f, 28.0f));
+    addChild(pauseBtn, 2);
+#else
     auto* mapBtn = UiTheme::makeButton("地图", Size(64.0f, 36.0f), [this]() {
         hidePotionPopup();
         if (onMapClicked_) {
@@ -122,6 +153,7 @@ bool TopHudBar::init(RunState& run) {
         }
     });
     _eventDispatcher->addEventListenerWithSceneGraphPriority(resizeListener, this);
+#endif
 
     tooltipBox_ = Node::create();
     tooltipBox_->setPosition(Vec2(640.0f, -34.0f));
@@ -169,7 +201,7 @@ void TopHudBar::hidePotionPopup() {
 
 void TopHudBar::showPotionPopup(int slot) {
     if (!run_ || !potionPopup_) return;
-    const auto& potions = run_->player().potions;
+    const auto& potions = run_->localPlayer().potions;
     if (slot < 0 || slot >= static_cast<int>(potions.size())) {
         hidePotionPopup();
         return;
@@ -239,7 +271,14 @@ void TopHudBar::showPotionPopup(int slot) {
             hidePotionPopup();
             onPotionUseRequested_(slot);
         } else if (!combatNow && PotionExecutor::canUseOutsideCombat(def->id)) {
-            if (PotionExecutor::useOutsideCombat(*run_, slot)) {
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::UsePotion;
+                cmd.slotIndex = slot;
+                cmd.targetAlly = run_->localPlayerId();
+                SceneNavigator::instance().submitGameCommand(cmd);
+                hidePotionPopup();
+            } else if (PotionExecutor::useOutsideCombat(*run_, slot)) {
                 hidePotionPopup();
                 SceneNavigator::instance().saveRun();
                 refresh();
@@ -253,7 +292,13 @@ void TopHudBar::showPotionPopup(int slot) {
 
     auto* discardBtn = UiTheme::makeButton("丢弃", Size(94.0f, 36.0f), [this, slot]() {
         if (!run_) return;
-        if (run_->discardPotion(slot)) {
+        if (run_->isMultiplayer()) {
+            GameCommand cmd;
+            cmd.type = CommandType::DiscardPotion;
+            cmd.slotIndex = slot;
+            SceneNavigator::instance().submitGameCommand(cmd);
+            hidePotionPopup();
+        } else if (run_->discardPotion(slot)) {
             hidePotionPopup();
             SceneNavigator::instance().saveRun();
             refresh();
@@ -268,12 +313,12 @@ void TopHudBar::showPotionPopup(int slot) {
 
 void TopHudBar::refresh() {
     if (!run_) return;
-    const auto& p = run_->player();
+    const auto& p = run_->localPlayer();
     hpLabel_->setString(std::to_string(p.hp()) + "/" + std::to_string(p.maxHp()));
     goldLabel_->setString(std::to_string(p.gold));
     floorLabel_->setString(std::string(actNameCn(run_->currentAct())) + " · 第" + std::to_string(run_->currentFloor()) + "层");
     if (deckCountLabel_) {
-        deckCountLabel_->setString("牌组(" + std::to_string(run_->masterDeck().size()) + ")");
+        deckCountLabel_->setString("牌组(" + std::to_string(run_->localDeck().size()) + ")");
     }
     if (openPotionSlot_ >= static_cast<int>(p.potions.size())) {
         hidePotionPopup();

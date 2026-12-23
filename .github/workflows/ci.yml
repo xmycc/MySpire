@@ -1,0 +1,47 @@
+name: Core C++17 CI
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  core-tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch RapidJSON header (for headless core build)
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/Tencent/rapidjson.git "${{ runner.temp }}/rapidjson"
+          mkdir -p "${{ runner.temp }}/cocos_ext"
+          cp -r "${{ runner.temp }}/rapidjson/include/json" "${{ runner.temp }}/cocos_ext/" 2>/dev/null || \
+          cp -r "${{ runner.temp }}/rapidjson/include/rapidjson" "${{ runner.temp }}/cocos_ext/json"
+
+      - name: Configure headless core + tests
+        run: >
+          cmake -S . -B build-ci
+          -DBUILD_COCOS_APP=OFF
+          -DBUILD_SPIRE_TESTS=ON
+          -DCOCOS2DX_ROOT_PATH=${{ runner.temp }}/dummy_cocos
+          -DCMAKE_CXX_FLAGS="-I${{ runner.temp }}/cocos_ext"
+
+      - name: Build spire_tests
+        run: cmake --build build-ci --config Release --target spire_tests
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          if [ -f build-ci/Release/spire_tests.exe ]; then
+            ./build-ci/Release/spire_tests.exe
+          else
+            ./build-ci/spire_tests
+          fi
+
+      - name: Validate Resources data & assets
+        run: python tools/dev_studio_web.py --validate
