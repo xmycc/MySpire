@@ -14,6 +14,8 @@
 
 namespace spire {
 
+enum class PileDestination;
+
 struct PendingCardChoice {
     bool active = false;
     CardChoicePurpose purpose = CardChoicePurpose::DiscardFromHand;
@@ -158,7 +160,7 @@ public:
     // Internal callbacks invoked by CombatActions
     void drawCardsImmediate(int count, PlayerId actorId = PlayerId(1));
     void addTempCard(const std::string& cardId, int pileDestInt, bool upgraded, PlayerId actorId = PlayerId(1));
-    void addTempCard(const std::string& cardId, enum class PileDestination dest, bool upgraded, PlayerId actorId = PlayerId(1));
+    void addTempCard(const std::string& cardId, PileDestination dest, bool upgraded, PlayerId actorId = PlayerId(1));
     bool hasCardInCombatPiles(const std::string& defId, PlayerId actorId = PlayerId(1)) const;
     bool retrieveCardToHand(const std::string& defId, PlayerId actorId = PlayerId(1));
     void refreshHandDisplay(PlayerId actorId = PlayerId(1));

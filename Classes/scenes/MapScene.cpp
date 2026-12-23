@@ -248,6 +248,7 @@ bool MapScene::init() {
                 }
             });
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
             auto hovered = std::make_shared<bool>(false);
             auto* mListener = EventListenerMouse::create();
             mListener->onMouseMove = [btn, baseScale, hovered, hoverBadge, hoverLbl, pos, rName](EventMouse* e) {
@@ -270,6 +271,11 @@ bool MapScene::init() {
                 }
             };
             btn->getEventDispatcher()->addEventListenerWithSceneGraphPriority(mListener, btn);
+#else
+            (void)rName;
+            (void)hoverBadge;
+            (void)hoverLbl;
+#endif
         }
     }
 

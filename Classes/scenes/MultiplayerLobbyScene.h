@@ -9,6 +9,8 @@
 
 namespace spire {
 
+class TouchInputField;
+
 class MultiplayerLobbyScene : public cocos2d::Scene {
 public:
     static cocos2d::Scene* createScene();
@@ -17,26 +19,16 @@ public:
     CREATE_FUNC(MultiplayerLobbyScene);
 
 private:
-    enum class InputField {
-        None = 0,
-        Nickname,
-        IpAddress,
-        Port,
-        Seed
-    };
-
     void rebuildCurrentView();
     void buildEntryBrowser();
     void buildWaitingRoom(const LobbyState& st);
     void buildCharacterSelect(const LobbyState& st);
-    void refreshInputLabels();
     void refreshLanList();
     void updateHeroShowcase(CharacterClass cls);
     void setStatus(const std::string& msg, bool isError = false);
     void leaveLobbyToEntry(const std::string& reason = "");
     std::string buildLobbySignature(const LobbyState& st) const;
     std::string buildLanSignature(const std::vector<DiscoveredLanRoom>& rooms) const;
-    std::string readClipboardText() const;
 
     cocos2d::Node* contentLayer_ = nullptr;
     cocos2d::Label* statusLabel_ = nullptr;
@@ -49,10 +41,7 @@ private:
     std::string lastLobbySig_;
     std::string lastLanSig_;
     float lanRefreshTimer_ = 0.0f;
-    float caretTimer_ = 0.0f;
-    bool caretVisible_ = true;
 
-    InputField focusedField_ = InputField::None;
     std::string nickname_;
     std::string ipInput_ = "127.0.0.1:27555";
     std::string portInput_ = "27555";
@@ -60,14 +49,11 @@ private:
     std::string statusText_;
     bool statusIsError_ = false;
 
-    // Input visual refs for EntryBrowser
-    struct InputBoxVisual {
-        cocos2d::Rect rect;
-        cocos2d::DrawNode* bg = nullptr;
-        cocos2d::Label* label = nullptr;
-        InputField field = InputField::None;
-    };
-    std::vector<InputBoxVisual> inputBoxes_;
+    // Cross-platform touch-friendly input fields (EditBox on mobile, DrawNode+Label on desktop)
+    TouchInputField* nickField_ = nullptr;
+    TouchInputField* portField_ = nullptr;
+    TouchInputField* seedField_ = nullptr;
+    TouchInputField* ipField_ = nullptr;
 
     // Character select showcase refs
     cocos2d::Sprite* heroShowcase_ = nullptr;

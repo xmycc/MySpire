@@ -16,7 +16,11 @@ namespace spire {
  */
 class RngStream {
 public:
-    explicit RngStream(std::uint64_t seed = 0x5EED123456789ABCULL) noexcept {
+    RngStream() noexcept {
+        reseed(0x5EED123456789ABCULL);
+    }
+
+    explicit RngStream(std::uint64_t seed) noexcept {
         reseed(seed);
     }
 

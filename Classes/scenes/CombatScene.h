@@ -79,14 +79,19 @@ private:
     cocos2d::ui::Button* exhaustPileBtn_ = nullptr;
     cocos2d::Label* turnHintLabel_ = nullptr;
     cocos2d::ui::Button* endTurnBtn_ = nullptr;
+    cocos2d::ui::Button* cancelTargetBtn_ = nullptr;
 
-    // Drag / Click / Potion targeting state
+    // Unified Touch / Drag / Tap-to-Target / Potion / Tooltip state
     CardInstanceId activeCardUid_;
+    CardInstanceId tappedPreviewCardUid_;
     bool draggingCard_ = false;
     cocos2d::Vec2 dragStartPos_;
     int pendingPotionSlot_ = -1;
     MonsterInstanceId hoveredMonsterUid_;
-    bool hoveredHero_ = false;
+    PlayerId hoveredHeroId_ = PlayerId::invalid();
+    MonsterInstanceId inspectedMonsterUid_;
+    PlayerId inspectedHeroId_ = PlayerId::invalid();
+    bool suppressCardHoverOnRelease_ = false;
 
     std::vector<TypedEventBus::ScopedSubscription> subscriptions_;
     bool wasResolvingActions_ = false;

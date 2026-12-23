@@ -79,6 +79,37 @@ bool TopHudBar::init(RunState& run) {
     relicRow_->setPosition(Vec2(610.0f, 28.0f));
     addChild(relicRow_, 2);
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* mapBtn = UiTheme::makeButton("地图", Size(78.0f, 40.0f), [this]() {
+        hidePotionPopup();
+        if (onMapClicked_) {
+            onMapClicked_();
+        } else {
+            showTooltip("完成当前房间后即可返回地图", 996.0f);
+        }
+    }, false, 16.0f);
+    mapBtn->setPosition(Vec2(996.0f, 28.0f));
+    addChild(mapBtn, 2);
+
+    auto* deckBtn = UiTheme::makeButton("牌组", Size(108.0f, 40.0f), [this]() {
+        hidePotionPopup();
+        if (onDeckClicked_) onDeckClicked_();
+    }, true, 16.0f);
+    deckBtn->setPosition(Vec2(1100.0f, 28.0f));
+    addChild(deckBtn, 2);
+    deckCountLabel_ = dynamic_cast<Label*>(deckBtn->getChildByName("btn_label"));
+
+    auto* pauseBtn = UiTheme::makeButton("暂停", Size(84.0f, 40.0f), [this]() {
+        hidePotionPopup();
+        if (onPauseClicked_) {
+            onPauseClicked_();
+        } else {
+            SceneNavigator::instance().togglePauseMenu(Director::getInstance()->getRunningScene());
+        }
+    }, false, 16.0f);
+    pauseBtn->setPosition(Vec2(1214.0f, 28.0f));
+    addChild(pauseBtn, 2);
+#else
     auto* mapBtn = UiTheme::makeButton("地图", Size(64.0f, 36.0f), [this]() {
         hidePotionPopup();
         if (onMapClicked_) {
@@ -122,6 +153,7 @@ bool TopHudBar::init(RunState& run) {
         }
     });
     _eventDispatcher->addEventListenerWithSceneGraphPriority(resizeListener, this);
+#endif
 
     tooltipBox_ = Node::create();
     tooltipBox_->setPosition(Vec2(640.0f, -34.0f));

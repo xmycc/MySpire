@@ -2,19 +2,10 @@
 #include "core/generic/Random.h"
 #include "scenes/SceneNavigator.h"
 #include "ui/SpriteAnimator.h"
+#include "ui/TouchInputField.h"
 #include "ui/UiTheme.h"
 #include <chrono>
 #include <sstream>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
 USING_NS_CC;
 
@@ -96,107 +87,6 @@ bool MultiplayerLobbyScene::init() {
     statusLabel_->setPosition(Vec2(640.0f, 44.0f));
     addChild(statusLabel_, 10);
 
-    // Input focus touch listener
-    auto* touch = EventListenerTouchOneByOne::create();
-    touch->onTouchBegan = [this](Touch* t, Event*) {
-        const Vec2 p = t->getLocation();
-        InputField hit = InputField::None;
-        for (const auto& box : inputBoxes_) {
-            if (box.rect.containsPoint(p)) {
-                hit = box.field;
-                break;
-            }
-        }
-        if (focusedField_ != hit) {
-            focusedField_ = hit;
-            caretTimer_ = 0.0f;
-            caretVisible_ = true;
-            refreshInputLabels();
-        }
-        return false;
-    };
-    _eventDispatcher->addEventListenerWithSceneGraphPriority(touch, this);
-
-    // Keyboard input listener for active text box
-    auto ctrlHeld = std::make_shared<bool>(false);
-    auto* kb = EventListenerKeyboard::create();
-    kb->onKeyPressed = [this, ctrlHeld](EventKeyboard::KeyCode code, Event* e) {
-        if (code == EventKeyboard::KeyCode::KEY_CTRL || code == EventKeyboard::KeyCode::KEY_RIGHT_CTRL) {
-            *ctrlHeld = true;
-            return;
-        }
-        if (focusedField_ == InputField::None) return;
-
-        std::string* target = nullptr;
-        std::size_t maxLen = 24;
-        if (focusedField_ == InputField::Nickname) { target = &nickname_; maxLen = 16; }
-        else if (focusedField_ == InputField::IpAddress) { target = &ipInput_; maxLen = 40; }
-        else if (focusedField_ == InputField::Port) { target = &portInput_; maxLen = 5; }
-        else if (focusedField_ == InputField::Seed) { target = &seedInput_; maxLen = 18; }
-        if (!target) return;
-
-        if (*ctrlHeld && code == EventKeyboard::KeyCode::KEY_V) {
-            const std::string clip = readClipboardText();
-            for (char ch : clip) {
-                if (target->size() >= maxLen) break;
-                if (ch >= 32 && ch <= 126) target->push_back(ch);
-            }
-            refreshInputLabels();
-            e->stopPropagation();
-            return;
-        }
-        if (code == EventKeyboard::KeyCode::KEY_ESCAPE ||
-            code == EventKeyboard::KeyCode::KEY_RETURN ||
-            code == EventKeyboard::KeyCode::KEY_KP_ENTER) {
-            focusedField_ = InputField::None;
-            refreshInputLabels();
-            e->stopPropagation();
-            return;
-        }
-        if (code == EventKeyboard::KeyCode::KEY_BACKSPACE || code == EventKeyboard::KeyCode::KEY_DELETE) {
-            if (!target->empty()) {
-                target->pop_back();
-                refreshInputLabels();
-            }
-            e->stopPropagation();
-            return;
-        }
-        char typed = '\0';
-        const int ci = static_cast<int>(code);
-        if (ci >= static_cast<int>(EventKeyboard::KeyCode::KEY_0) &&
-            ci <= static_cast<int>(EventKeyboard::KeyCode::KEY_9)) {
-            typed = static_cast<char>('0' + (ci - static_cast<int>(EventKeyboard::KeyCode::KEY_0)));
-        } else if (ci >= static_cast<int>(EventKeyboard::KeyCode::KEY_A) &&
-                   ci <= static_cast<int>(EventKeyboard::KeyCode::KEY_Z)) {
-            typed = static_cast<char>('a' + (ci - static_cast<int>(EventKeyboard::KeyCode::KEY_A)));
-        } else if (ci >= static_cast<int>(EventKeyboard::KeyCode::KEY_CAPITAL_A) &&
-                   ci <= static_cast<int>(EventKeyboard::KeyCode::KEY_CAPITAL_Z)) {
-            typed = static_cast<char>('A' + (ci - static_cast<int>(EventKeyboard::KeyCode::KEY_CAPITAL_A)));
-        } else if (code == EventKeyboard::KeyCode::KEY_PERIOD) {
-            typed = '.';
-        } else if (code == EventKeyboard::KeyCode::KEY_SEMICOLON || code == EventKeyboard::KeyCode::KEY_COLON) {
-            typed = ':';
-        } else if (code == EventKeyboard::KeyCode::KEY_MINUS) {
-            typed = '-';
-        } else if (code == EventKeyboard::KeyCode::KEY_UNDERSCORE) {
-            typed = '_';
-        }
-        if (focusedField_ == InputField::Port && (typed < '0' || typed > '9')) {
-            typed = '\0';
-        }
-        if (typed != '\0' && target->size() < maxLen) {
-            target->push_back(typed);
-            refreshInputLabels();
-            e->stopPropagation();
-        }
-    };
-    kb->onKeyReleased = [ctrlHeld](EventKeyboard::KeyCode code, Event*) {
-        if (code == EventKeyboard::KeyCode::KEY_CTRL || code == EventKeyboard::KeyCode::KEY_RIGHT_CTRL) {
-            *ctrlHeld = false;
-        }
-    };
-    _eventDispatcher->addEventListenerWithSceneGraphPriority(kb, this);
-
     net_ = SceneNavigator::instance().netTransport();
     if (!net_ || !net_->isConnected()) {
         net_.reset();
@@ -206,25 +96,6 @@ bool MultiplayerLobbyScene::init() {
     rebuildCurrentView();
     scheduleUpdate();
     return true;
-}
-
-std::string MultiplayerLobbyScene::readClipboardText() const {
-#ifdef _WIN32
-    std::string out;
-    if (!OpenClipboard(nullptr)) return out;
-    HANDLE hData = GetClipboardData(CF_TEXT);
-    if (hData) {
-        const char* txt = static_cast<const char*>(GlobalLock(hData));
-        if (txt) {
-            out = txt;
-            GlobalUnlock(hData);
-        }
-    }
-    CloseClipboard();
-    return out;
-#else
-    return "";
-#endif
 }
 
 void MultiplayerLobbyScene::setStatus(const std::string& msg, bool isError) {
@@ -272,15 +143,6 @@ std::string MultiplayerLobbyScene::buildLanSignature(const std::vector<Discovere
 }
 
 void MultiplayerLobbyScene::update(float dt) {
-    if (focusedField_ != InputField::None) {
-        caretTimer_ += dt;
-        const bool nextVis = (static_cast<int>(caretTimer_ * 2.0f) % 2 == 0);
-        if (nextVis != caretVisible_) {
-            caretVisible_ = nextVis;
-            refreshInputLabels();
-        }
-    }
-
     if (net_) {
         if (!net_->isConnected()) {
             const std::string reason = net_->disconnectReason().empty() ? "连接已断开" : net_->disconnectReason();
@@ -316,7 +178,10 @@ void MultiplayerLobbyScene::update(float dt) {
 
 void MultiplayerLobbyScene::rebuildCurrentView() {
     contentLayer_->removeAllChildren();
-    inputBoxes_.clear();
+    nickField_ = nullptr;
+    portField_ = nullptr;
+    seedField_ = nullptr;
+    ipField_ = nullptr;
     lanListNode_ = nullptr;
     heroShowcase_ = nullptr;
     heroNameLabel_ = nullptr;
@@ -342,47 +207,12 @@ void MultiplayerLobbyScene::rebuildCurrentView() {
     }
 }
 
-void MultiplayerLobbyScene::refreshInputLabels() {
-    for (const auto& box : inputBoxes_) {
-        if (!box.bg || !box.label) continue;
-        const bool active = (focusedField_ == box.field);
-        box.bg->clear();
-        box.bg->drawSolidRect(box.rect.origin,
-                              Vec2(box.rect.getMaxX(), box.rect.getMaxY()),
-                              Color4F(0.06f, 0.08f, 0.13f, 0.95f));
-        box.bg->drawRect(box.rect.origin,
-                         Vec2(box.rect.getMaxX(), box.rect.getMaxY()),
-                         active ? Color4F(0.95f, 0.78f, 0.30f, 0.98f)
-                                : Color4F(0.42f, 0.38f, 0.30f, 0.85f));
-        std::string txt;
-        std::string placeholder;
-        if (box.field == InputField::Nickname) { txt = nickname_; placeholder = "输入玩家昵称..."; }
-        else if (box.field == InputField::IpAddress) { txt = ipInput_; placeholder = "如 192.168.1.10:27555"; }
-        else if (box.field == InputField::Port) { txt = portInput_; placeholder = "27555"; }
-        else if (box.field == InputField::Seed) { txt = seedInput_; placeholder = "留空则自动生成"; }
-
-        if (txt.empty() && !active) {
-            box.label->setString(placeholder);
-            box.label->setColor(theme::kMutedText);
-        } else {
-            box.label->setString(txt + ((active && caretVisible_) ? "|" : ""));
-            box.label->setColor(theme::kCreamText);
-        }
-    }
-}
-
 void MultiplayerLobbyScene::buildEntryBrowser() {
-    auto addInputBox = [&](InputField field, const Rect& rect) {
-        auto* bg = DrawNode::create();
-        contentLayer_->addChild(bg, 2);
-        auto* lbl = UiTheme::makeLabel("", 15.0f, theme::kCreamText);
-        lbl->setAnchorPoint(Vec2(0.0f, 0.5f));
-        lbl->setDimensions(rect.size.width - 16.0f, rect.size.height - 6.0f);
-        lbl->setVerticalAlignment(TextVAlignment::CENTER);
-        lbl->setOverflow(Label::Overflow::SHRINK);
-        lbl->setPosition(Vec2(rect.origin.x + 8.0f, rect.getMidY()));
-        contentLayer_->addChild(lbl, 3);
-        inputBoxes_.push_back(InputBoxVisual{rect, bg, lbl, field});
+    auto unfocusAll = [this]() {
+        if (nickField_) nickField_->setFocused(false);
+        if (portField_) portField_->setFocused(false);
+        if (seedField_) seedField_->setFocused(false);
+        if (ipField_) ipField_->setFocused(false);
     };
 
     // Left Panel: Create Room + Direct IP Join (x = 58..524, y = 78..602)
@@ -399,13 +229,19 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
     nickLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
     nickLbl->setPosition(Vec2(88.0f, 522.0f));
     contentLayer_->addChild(nickLbl, 3);
-    addInputBox(InputField::Nickname, Rect(88.0f, 474.0f, 290.0f, 36.0f));
+
+    nickField_ = TouchInputField::create(Size(290.0f, 36.0f), "输入玩家昵称...", 16,
+                                         TouchInputField::FilterMode::AnySingleLine, 15.0f);
+    nickField_->setPosition(Vec2(88.0f, 474.0f));
+    nickField_->setText(nickname_);
+    nickField_->setOnChanged([this](const std::string& v) { nickname_ = v; });
+    contentLayer_->addChild(nickField_, 3);
 
     auto* randNickBtn = UiTheme::makeButton("随机昵称", Size(106.0f, 36.0f), [this]() {
         const auto tag = static_cast<unsigned int>(
             std::chrono::high_resolution_clock::now().time_since_epoch().count() % 9000 + 1000);
         nickname_ = "Player" + std::to_string(tag);
-        refreshInputLabels();
+        if (nickField_) nickField_->setText(nickname_);
     }, false, 14.0f);
     randNickBtn->setPosition(Vec2(438.0f, 492.0f));
     contentLayer_->addChild(randNickBtn, 3);
@@ -419,13 +255,25 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
     portLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
     portLbl->setPosition(Vec2(88.0f, 428.0f));
     contentLayer_->addChild(portLbl, 3);
-    addInputBox(InputField::Port, Rect(88.0f, 382.0f, 124.0f, 34.0f));
+
+    portField_ = TouchInputField::create(Size(124.0f, 34.0f), "27555", 5,
+                                         TouchInputField::FilterMode::DigitsOnly, 15.0f);
+    portField_->setPosition(Vec2(88.0f, 382.0f));
+    portField_->setText(portInput_);
+    portField_->setOnChanged([this](const std::string& v) { portInput_ = v; });
+    contentLayer_->addChild(portField_, 3);
 
     auto* seedLbl = UiTheme::makeLabel("冒险种子 (可选)", 14.5f, theme::kCreamText);
     seedLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
     seedLbl->setPosition(Vec2(230.0f, 428.0f));
     contentLayer_->addChild(seedLbl, 3);
-    addInputBox(InputField::Seed, Rect(230.0f, 382.0f, 262.0f, 34.0f));
+
+    seedField_ = TouchInputField::create(Size(262.0f, 34.0f), "留空则自动生成", 18,
+                                         TouchInputField::FilterMode::SeedChars, 15.0f);
+    seedField_->setPosition(Vec2(230.0f, 382.0f));
+    seedField_->setText(seedInput_);
+    seedField_->setOnChanged([this](const std::string& v) { seedInput_ = v; });
+    contentLayer_->addChild(seedField_, 3);
 
     const auto ips = NetUtils::getLocalLanIpv4Addresses();
     std::string ipLine = "本机局域网 IP: ";
@@ -441,8 +289,8 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
     myIpLbl->setPosition(Vec2(88.0f, 354.0f));
     contentLayer_->addChild(myIpLbl, 3);
 
-    auto* hostBtn = UiTheme::makeButton("创建房间 (作为房主 · 2-4人)", Size(404.0f, 46.0f), [this]() {
-        focusedField_ = InputField::None;
+    auto* hostBtn = UiTheme::makeButton("创建房间 (作为房主 · 2-4人)", Size(404.0f, 46.0f), [this, unfocusAll]() {
+        unfocusAll();
         std::uint16_t port = kDefaultMultiplayerPort;
         if (!portInput_.empty()) {
             const long pval = std::strtol(portInput_.c_str(), nullptr, 10);
@@ -477,24 +325,33 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
     ipLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
     ipLbl->setPosition(Vec2(88.0f, 238.0f));
     contentLayer_->addChild(ipLbl, 3);
-    addInputBox(InputField::IpAddress, Rect(88.0f, 190.0f, 290.0f, 36.0f));
 
+    ipField_ = TouchInputField::create(Size(290.0f, 36.0f), "如 192.168.1.10:27555", 40,
+                                       TouchInputField::FilterMode::HostPort, 15.0f);
+    ipField_->setPosition(Vec2(88.0f, 190.0f));
+    ipField_->setText(ipInput_);
+    ipField_->setOnChanged([this](const std::string& v) { ipInput_ = v; });
+    contentLayer_->addChild(ipField_, 3);
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* pasteBtn = UiTheme::makeButton("清空地址", Size(106.0f, 36.0f), [this]() {
+        ipInput_.clear();
+        if (ipField_) ipField_->setText("");
+    }, false, 14.0f);
+#else
     auto* pasteBtn = UiTheme::makeButton("粘贴地址", Size(106.0f, 36.0f), [this]() {
-        const std::string clip = readClipboardText();
+        const std::string clip = TouchInputField::readClipboardText();
         if (!clip.empty()) {
-            ipInput_.clear();
-            for (char ch : clip) {
-                if (ipInput_.size() >= 40) break;
-                if (ch >= 33 && ch <= 126) ipInput_.push_back(ch);
-            }
-            refreshInputLabels();
+            ipInput_ = TouchInputField::sanitize(clip, TouchInputField::FilterMode::HostPort, 40);
+            if (ipField_) ipField_->setText(ipInput_);
         }
     }, false, 14.0f);
+#endif
     pasteBtn->setPosition(Vec2(438.0f, 208.0f));
     contentLayer_->addChild(pasteBtn, 3);
 
-    auto* joinIpBtn = UiTheme::makeButton("通过 IP 连接房间", Size(404.0f, 44.0f), [this]() {
-        focusedField_ = InputField::None;
+    auto* joinIpBtn = UiTheme::makeButton("通过 IP 连接房间", Size(404.0f, 44.0f), [this, unfocusAll]() {
+        unfocusAll();
         std::string host;
         std::uint16_t port = kDefaultMultiplayerPort;
         if (!NetUtils::parseHostPort(ipInput_, host, port, kDefaultMultiplayerPort)) {
@@ -544,7 +401,6 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
     lanListNode_ = Node::create();
     contentLayer_->addChild(lanListNode_, 3);
 
-    refreshInputLabels();
     refreshLanList();
 }
 

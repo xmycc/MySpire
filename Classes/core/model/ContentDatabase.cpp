@@ -1,9 +1,15 @@
 #include "core/model/ContentDatabase.h"
 #include "json/document.h"
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
+
+#ifdef _WIN32
+#include <filesystem>
+#else
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
 
 namespace spire {
 
@@ -88,8 +94,9 @@ std::string joinPath(const std::string& dir, const std::string& file) {
 }
 
 std::string defaultModsDirFromDataDir(const std::string& dataDir) {
-    namespace fs = std::filesystem;
     if (dataDir.empty()) return "";
+#ifdef _WIN32
+    namespace fs = std::filesystem;
     std::error_code ec;
     fs::path p = fs::path(dataDir).lexically_normal();
     if (p.filename().empty()) p = p.parent_path();
@@ -98,6 +105,18 @@ std::string defaultModsDirFromDataDir(const std::string& dataDir) {
         return mods.string();
     }
     return "";
+#else
+    std::string p = dataDir;
+    while (p.size() > 1 && (p.back() == '/' || p.back() == '\\')) p.pop_back();
+    const auto slash = p.find_last_of("/\\");
+    const std::string parent = (slash == std::string::npos) ? "" : p.substr(0, slash);
+    const std::string mods = parent.empty() ? "mods" : (parent + "/mods");
+    struct stat st{};
+    if (stat(mods.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+        return mods;
+    }
+    return "";
+#endif
 }
 
 } // namespace
@@ -276,6 +295,8 @@ ContentDatabase::ContentDatabase()
 
 bool ContentDatabase::loadFromDirectory(const std::string& dataDir, std::string* outError) {
     dataDir_ = dataDir;
+    reader_ = nullptr;
+    externalModsDir_.clear();
     loadedMods_.clear();
     if (!cards_.loadFromFile(joinPath(dataDir, "cards.json"), outError)) return false;
     if (!monsters_.loadFromFile(joinPath(dataDir, "monsters.json"), outError)) return false;
@@ -292,7 +313,52 @@ bool ContentDatabase::loadFromDirectory(const std::string& dataDir, std::string*
     return true;
 }
 
+bool ContentDatabase::loadFromReader(TextReaderFn reader,
+                                     const std::string& externalModsDir,
+                                     std::string* outError) {
+    if (!reader) {
+        if (outError) *outError = "ContentDatabase reader callback is null";
+        return false;
+    }
+    reader_ = reader;
+    externalModsDir_ = externalModsDir;
+    loadedMods_.clear();
+
+    auto loadTable = [&](const std::string& fileName, auto& table) -> bool {
+        std::string text;
+        if (!reader(fileName, text) || text.empty()) {
+            if (outError) *outError = "Cannot read asset: " + fileName;
+            return false;
+        }
+        return table.loadFromJsonString(text, outError);
+    };
+
+    if (!loadTable("cards.json", cards_)) return false;
+    if (!loadTable("monsters.json", monsters_)) return false;
+    if (!loadTable("relics.json", relics_)) return false;
+    if (!loadTable("potions.json", potions_)) return false;
+
+    std::string eventsText;
+    if (!reader("events.json", eventsText) || eventsText.empty()) {
+        if (outError) *outError = "Cannot read asset: events.json";
+        return false;
+    }
+    if (!loadEventsJsonString(eventsText, outError, false)) return false;
+
+    if (!externalModsDir.empty()) {
+        std::string modErr;
+        loadModsFromDirectory(externalModsDir, &loadedMods_, &modErr);
+    }
+    loaded_ = true;
+    return true;
+}
+
 bool ContentDatabase::reload(std::string* outError) {
+    if (reader_) {
+        auto r = reader_;
+        const std::string modsCopy = externalModsDir_;
+        return loadFromReader(std::move(r), modsCopy, outError);
+    }
     if (dataDir_.empty()) {
         if (outError) *outError = "ContentDatabase dataDir not initialized";
         return false;
@@ -356,27 +422,47 @@ bool ContentDatabase::loadModFile(const std::string& modJsonPath, std::string* o
 int ContentDatabase::loadModsFromDirectory(const std::string& modsDir,
                                            std::vector<std::string>* outLoadedMods,
                                            std::string* outError) {
-    namespace fs = std::filesystem;
     if (outLoadedMods) outLoadedMods->clear();
+    if (modsDir.empty()) return 0;
+
+    std::vector<std::pair<std::string, std::string>> files; // (filename, fullpath)
+#ifdef _WIN32
+    namespace fs = std::filesystem;
     std::error_code ec;
-    if (modsDir.empty() || !fs::exists(modsDir, ec) || !fs::is_directory(modsDir, ec)) {
+    if (!fs::exists(modsDir, ec) || !fs::is_directory(modsDir, ec)) {
         return 0;
     }
-    std::vector<fs::path> files;
     for (const auto& entry : fs::directory_iterator(modsDir, ec)) {
         if (!entry.is_regular_file(ec)) continue;
-        const auto ext = entry.path().extension().string();
-        if (ext == ".json") {
-            files.push_back(entry.path());
+        if (entry.path().extension().string() == ".json") {
+            files.emplace_back(entry.path().filename().string(), entry.path().string());
         }
     }
+#else
+    struct stat dirSt{};
+    if (stat(modsDir.c_str(), &dirSt) != 0 || !S_ISDIR(dirSt.st_mode)) {
+        return 0;
+    }
+    DIR* dir = opendir(modsDir.c_str());
+    if (!dir) return 0;
+    while (dirent* ent = readdir(dir)) {
+        std::string name(ent->d_name);
+        if (name.size() <= 5 || name.compare(name.size() - 5, 5, ".json") != 0) continue;
+        const std::string full = joinPath(modsDir, name);
+        struct stat st{};
+        if (stat(full.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
+            files.emplace_back(std::move(name), full);
+        }
+    }
+    closedir(dir);
+#endif
     std::sort(files.begin(), files.end());
     int count = 0;
-    for (const auto& p : files) {
+    for (const auto& item : files) {
         std::string err;
-        if (loadModFile(p.string(), &err)) {
+        if (loadModFile(item.second, &err)) {
             ++count;
-            if (outLoadedMods) outLoadedMods->push_back(p.filename().string());
+            if (outLoadedMods) outLoadedMods->push_back(item.first);
         } else if (outError) {
             *outError += err + "\n";
         }
@@ -398,16 +484,9 @@ void ContentDatabase::upsertEvent(EventDef def) {
     events_.push_back(std::move(def));
 }
 
-bool ContentDatabase::loadEventsFile(const std::string& path, std::string* outError, bool upsertMode) {
-    std::ifstream ifs(path, std::ios::binary);
-    if (!ifs) {
-        if (outError) *outError = "Cannot open events file: " + path;
-        return false;
-    }
-    std::ostringstream ss;
-    ss << ifs.rdbuf();
+bool ContentDatabase::loadEventsJsonString(const std::string& jsonText, std::string* outError, bool upsertMode) {
     rapidjson::Document doc;
-    doc.Parse(ss.str().c_str());
+    doc.Parse(jsonText.c_str());
     if (doc.HasParseError() || !doc.IsArray()) {
         if (outError) *outError = "Invalid events.json array";
         return false;
@@ -440,6 +519,17 @@ bool ContentDatabase::loadEventsFile(const std::string& path, std::string* outEr
         }
     }
     return true;
+}
+
+bool ContentDatabase::loadEventsFile(const std::string& path, std::string* outError, bool upsertMode) {
+    std::ifstream ifs(path, std::ios::binary);
+    if (!ifs) {
+        if (outError) *outError = "Cannot open events file: " + path;
+        return false;
+    }
+    std::ostringstream ss;
+    ss << ifs.rdbuf();
+    return loadEventsJsonString(ss.str(), outError, upsertMode);
 }
 
 const CardDef* ContentDatabase::findCard(const std::string& id) const { return cards_.find(id); }

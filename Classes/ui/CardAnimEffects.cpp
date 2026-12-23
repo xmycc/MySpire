@@ -107,9 +107,28 @@ void CardAnimEffects::playCardUpgradeShowcase(Node* host,
     shade->runAction(FadeTo::create(0.18f * spd, 210));
     overlay->addChild(shade, 0);
 
+    auto allowSkip = std::make_shared<bool>(false);
+    overlay->runAction(Sequence::create(
+        DelayTime::create(0.25f),
+        CallFunc::create([allowSkip]() { *allowSkip = true; }),
+        nullptr));
+
+    auto finishedFlag = std::make_shared<bool>(false);
+    auto cbHolder = std::make_shared<std::function<void()>>(std::move(onComplete));
+    auto finishAll = [overlay, finishedFlag, cbHolder]() {
+        if (*finishedFlag) return;
+        *finishedFlag = true;
+        auto cb = *cbHolder;
+        overlay->removeFromParent();
+        if (cb) cb();
+    };
+
     auto touchLock = EventListenerTouchOneByOne::create();
     touchLock->setSwallowTouches(true);
     touchLock->onTouchBegan = [](Touch*, Event*) { return true; };
+    touchLock->onTouchEnded = [allowSkip, finishedFlag, finishAll](Touch*, Event*) {
+        if (*allowSkip && !*finishedFlag) finishAll();
+    };
     overlay->getEventDispatcher()->addEventListenerWithSceneGraphPriority(touchLock, shade);
     UiTheme::blockMouseWheelPropagation(shade);
 
@@ -129,16 +148,6 @@ void CardAnimEffects::playCardUpgradeShowcase(Node* host,
     skipHint->setOpacity(0);
     skipHint->runAction(Sequence::create(DelayTime::create(0.35f * spd), FadeTo::create(0.2f * spd, 190), nullptr));
     overlay->addChild(skipHint, 10);
-
-    auto finishedFlag = std::make_shared<bool>(false);
-    auto cbHolder = std::make_shared<std::function<void()>>(std::move(onComplete));
-    auto finishAll = [overlay, finishedFlag, cbHolder]() {
-        if (*finishedFlag) return;
-        *finishedFlag = true;
-        auto cb = *cbHolder;
-        overlay->removeFromParent();
-        if (cb) cb();
-    };
 
     const float spacing = (count == 1) ? 0.0f : 288.0f;
     const float startX = theme::kDesignW * 0.5f - (count - 1) * 0.5f * spacing;
@@ -214,17 +223,6 @@ void CardAnimEffects::playCardUpgradeShowcase(Node* host,
         (void)flipMidOffset;
     }
 
-    auto skipFlag = std::make_shared<bool>(false);
-    auto* mouseSkip = EventListenerMouse::create();
-    mouseSkip->onMouseDown = [overlay, finishedFlag, skipFlag, finishAll, maxTotalTime, spd](EventMouse* e) {
-        if (e->getMouseButton() != EventMouse::MouseButton::BUTTON_LEFT || *finishedFlag || *skipFlag) return;
-        *skipFlag = true;
-        finishAll();
-        (void)maxTotalTime;
-        (void)spd;
-    };
-    overlay->getEventDispatcher()->addEventListenerWithSceneGraphPriority(mouseSkip, overlay);
-
     overlay->runAction(Sequence::create(
         DelayTime::create(maxTotalTime + 0.06f),
         CallFunc::create([finishAll]() { finishAll(); }),
@@ -254,9 +252,28 @@ void CardAnimEffects::playCardTransformShowcase(Node* host,
     shade->runAction(FadeTo::create(0.18f * spd, 218));
     overlay->addChild(shade, 0);
 
+    auto tAllowSkip = std::make_shared<bool>(false);
+    overlay->runAction(Sequence::create(
+        DelayTime::create(0.25f),
+        CallFunc::create([tAllowSkip]() { *tAllowSkip = true; }),
+        nullptr));
+
+    auto finishedFlag = std::make_shared<bool>(false);
+    auto cbHolder = std::make_shared<std::function<void()>>(std::move(onComplete));
+    auto finishAll = [overlay, finishedFlag, cbHolder]() {
+        if (*finishedFlag) return;
+        *finishedFlag = true;
+        auto cb = *cbHolder;
+        overlay->removeFromParent();
+        if (cb) cb();
+    };
+
     auto touchLock = EventListenerTouchOneByOne::create();
     touchLock->setSwallowTouches(true);
     touchLock->onTouchBegan = [](Touch*, Event*) { return true; };
+    touchLock->onTouchEnded = [tAllowSkip, finishedFlag, finishAll](Touch*, Event*) {
+        if (*tAllowSkip && !*finishedFlag) finishAll();
+    };
     overlay->getEventDispatcher()->addEventListenerWithSceneGraphPriority(touchLock, shade);
     UiTheme::blockMouseWheelPropagation(shade);
 
@@ -295,16 +312,6 @@ void CardAnimEffects::playCardTransformShowcase(Node* host,
     cn->setOpacity(0);
     overlay->addChild(cn, 6);
 
-    auto finishedFlag = std::make_shared<bool>(false);
-    auto cbHolder = std::make_shared<std::function<void()>>(std::move(onComplete));
-    auto finishAll = [overlay, finishedFlag, cbHolder]() {
-        if (*finishedFlag) return;
-        *finishedFlag = true;
-        auto cb = *cbHolder;
-        overlay->removeFromParent();
-        if (cb) cb();
-    };
-
     const float totalDur = 1.66f * spd;
     cn->runAction(Sequence::create(
         Spawn::create(FadeIn::create(0.14f * spd), EaseBackOut::create(ScaleTo::create(0.22f * spd, 0.96f)), nullptr),
@@ -341,13 +348,6 @@ void CardAnimEffects::playCardTransformShowcase(Node* host,
         CallFunc::create([finishAll]() { finishAll(); }),
         nullptr));
 
-    auto* mouseSkip = EventListenerMouse::create();
-    mouseSkip->onMouseDown = [finishedFlag, finishAll](EventMouse* e) {
-        if (e->getMouseButton() == EventMouse::MouseButton::BUTTON_LEFT && !*finishedFlag) {
-            finishAll();
-        }
-    };
-    overlay->getEventDispatcher()->addEventListenerWithSceneGraphPriority(mouseSkip, overlay);
     (void)totalDur;
     host->addChild(overlay, 60);
 }

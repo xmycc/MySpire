@@ -4,6 +4,7 @@
 #include "scenes/SceneNavigator.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/SpriteAnimator.h"
+#include "ui/TouchInputField.h"
 #include "ui/UiTheme.h"
 #include <chrono>
 #include <cmath>
@@ -177,7 +178,11 @@ bool TitleScene::init() {
         addChild(quitBtn, 4);
     }
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* keyTip = UiTheme::makeLabel("点选/上滑出牌  ·  点击角色查看状态", 13.0f, theme::kMutedText);
+#else
     auto* keyTip = UiTheme::makeLabel("F11 切换全屏  ·  Esc 打开暂停/设置", 13.0f, theme::kMutedText);
+#endif
     keyTip->setDimensions(290.0f, 24.0f);
     keyTip->setHorizontalAlignment(TextHAlignment::CENTER);
     keyTip->setVerticalAlignment(TextVAlignment::CENTER);
@@ -296,79 +301,26 @@ bool TitleScene::init() {
     seedLabel_->setPosition(Vec2(842.0f, 162.0f));
     addChild(seedLabel_, 4);
 
-    const Rect seedBoxRect(840.0f, 104.0f, 222.0f, 38.0f);
-    seedBoxBg_ = DrawNode::create();
-    addChild(seedBoxBg_, 3);
-
-    seedInputLabel_ = UiTheme::makeLabel("输入自定义种子(可选)", 14.5f, theme::kMutedText);
-    seedInputLabel_->setAnchorPoint(Vec2(0.0f, 0.5f));
-    seedInputLabel_->setDimensions(206.0f, 30.0f);
-    seedInputLabel_->setVerticalAlignment(TextVAlignment::CENTER);
-    seedInputLabel_->setOverflow(Label::Overflow::SHRINK);
-    seedInputLabel_->setPosition(Vec2(seedBoxRect.origin.x + 8.0f, seedBoxRect.getMidY()));
-    addChild(seedInputLabel_, 4);
-
-    auto* seedTouch = EventListenerTouchOneByOne::create();
-    seedTouch->onTouchBegan = [this, seedBoxRect](Touch* t, Event*) {
-        const Vec2 p = t->getLocation();
-        const bool hit = seedBoxRect.containsPoint(p);
-        if (seedInputFocused_ != hit) {
-            seedInputFocused_ = hit;
-            cursorBlinkTimer_ = 0.0f;
-            refreshSeedUi();
-        }
-        return false; // allow buttons behind/elsewhere to receive touches normally
-    };
-    _eventDispatcher->addEventListenerWithSceneGraphPriority(seedTouch, this);
-
-    auto* seedKb = EventListenerKeyboard::create();
-    seedKb->onKeyPressed = [this](EventKeyboard::KeyCode code, Event* e) {
-        if (!seedInputFocused_) return;
-        if (code == EventKeyboard::KeyCode::KEY_ESCAPE ||
-            code == EventKeyboard::KeyCode::KEY_RETURN ||
-            code == EventKeyboard::KeyCode::KEY_KP_ENTER) {
-            seedInputFocused_ = false;
-            refreshSeedUi();
-            e->stopPropagation();
-            return;
-        }
-        if (code == EventKeyboard::KeyCode::KEY_BACKSPACE || code == EventKeyboard::KeyCode::KEY_DELETE) {
-            if (!customSeedInput_.empty()) {
-                customSeedInput_.pop_back();
-                refreshSeedUi();
-            }
-            e->stopPropagation();
-            return;
-        }
-        char typed = '\0';
-        const int ci = static_cast<int>(code);
-        if (ci >= static_cast<int>(EventKeyboard::KeyCode::KEY_0) &&
-            ci <= static_cast<int>(EventKeyboard::KeyCode::KEY_9)) {
-            typed = static_cast<char>('0' + (ci - static_cast<int>(EventKeyboard::KeyCode::KEY_0)));
-        } else if (ci >= static_cast<int>(EventKeyboard::KeyCode::KEY_A) &&
-                   ci <= static_cast<int>(EventKeyboard::KeyCode::KEY_Z)) {
-            typed = static_cast<char>('A' + (ci - static_cast<int>(EventKeyboard::KeyCode::KEY_A)));
-        } else if (ci >= static_cast<int>(EventKeyboard::KeyCode::KEY_CAPITAL_A) &&
-                   ci <= static_cast<int>(EventKeyboard::KeyCode::KEY_CAPITAL_Z)) {
-            typed = static_cast<char>('A' + (ci - static_cast<int>(EventKeyboard::KeyCode::KEY_CAPITAL_A)));
-        } else if (code == EventKeyboard::KeyCode::KEY_MINUS) {
-            typed = '-';
-        } else if (code == EventKeyboard::KeyCode::KEY_UNDERSCORE) {
-            typed = '_';
-        }
-        if (typed != '\0' && customSeedInput_.size() < 18) {
-            customSeedInput_.push_back(typed);
-            cursorBlinkTimer_ = 0.0f;
-            refreshSeedUi();
-            e->stopPropagation();
-        }
-    };
-    _eventDispatcher->addEventListenerWithSceneGraphPriority(seedKb, this);
+    seedField_ = TouchInputField::create(
+        Size(222.0f, 38.0f),
+        "点击输入自定义种子...",
+        18,
+        TouchInputField::FilterMode::SeedChars,
+        14.5f);
+    seedField_->setPosition(Vec2(840.0f, 104.0f));
+    seedField_->setOnChanged([this](const std::string& val) {
+        customSeedInput_ = val;
+        refreshSeedUi();
+    });
+    addChild(seedField_, 4);
 
     auto* rerollBtn = UiTheme::makeButton("换个种子", Size(106.0f, 38.0f), [this]() {
         seed_ = (seed_ * 6364136223846793005ULL + 1442695040888963407ULL) & 0xFFFFFFFFULL;
         customSeedInput_.clear();
-        seedInputFocused_ = false;
+        if (seedField_) {
+            seedField_->setText("");
+            seedField_->setFocused(false);
+        }
         refreshSeedUi();
     }, false, 14.5f);
     rerollBtn->setPosition(Vec2(1130.0f, 123.0f));
@@ -378,6 +330,7 @@ bool TitleScene::init() {
 
     selectCharacter(CharacterClass::Ironclad);
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
     auto* wheelListener = EventListenerMouse::create();
     wheelListener->onMouseScroll = [this](EventMouse* e) {
         if (getChildByName("modal_overlay") || getChildByName("pause_overlay")) return;
@@ -402,6 +355,7 @@ bool TitleScene::init() {
         e->stopPropagation();
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(wheelListener, this);
+#endif
 
     scheduleUpdate();
     return true;
@@ -420,25 +374,9 @@ void TitleScene::update(float dt) {
         }
         em.node->setPosition(p);
     }
-    if (seedInputFocused_) {
-        const bool prevBlink = (static_cast<int>(cursorBlinkTimer_ * 2.0f) % 2 == 0);
-        cursorBlinkTimer_ += dt;
-        const bool curBlink = (static_cast<int>(cursorBlinkTimer_ * 2.0f) % 2 == 0);
-        if (prevBlink != curBlink) {
-            refreshSeedUi();
-        }
-    }
 }
 
 void TitleScene::refreshSeedUi() {
-    if (seedBoxBg_) {
-        seedBoxBg_->clear();
-        const Vec2 bl(840.0f, 104.0f);
-        const Vec2 tr(1062.0f, 142.0f);
-        seedBoxBg_->drawSolidRect(bl, tr, Color4F(0.06f, 0.08f, 0.13f, 0.94f));
-        seedBoxBg_->drawRect(bl, tr, seedInputFocused_ ? Color4F(0.95f, 0.78f, 0.30f, 0.98f)
-                                                       : Color4F(0.45f, 0.40f, 0.30f, 0.85f));
-    }
     std::uint64_t parsed = 0;
     const bool hasCustom = SeedCodec::parseSeedString(customSeedInput_, parsed);
     if (seedLabel_) {
@@ -448,16 +386,6 @@ void TitleScene::refreshSeedUi() {
         } else {
             seedLabel_->setString("当前随机种子: " + std::to_string(seed_) + " (留空自动)");
             seedLabel_->setColor(theme::kMutedText);
-        }
-    }
-    if (seedInputLabel_) {
-        const bool showCaret = seedInputFocused_ && (static_cast<int>(cursorBlinkTimer_ * 2.0f) % 2 == 0);
-        if (customSeedInput_.empty() && !seedInputFocused_) {
-            seedInputLabel_->setString("点击输入自定义种子...");
-            seedInputLabel_->setColor(theme::kMutedText);
-        } else {
-            seedInputLabel_->setString(customSeedInput_ + (showCaret ? "|" : ""));
-            seedInputLabel_->setColor(theme::kCreamText);
         }
     }
 }

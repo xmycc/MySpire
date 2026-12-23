@@ -86,9 +86,11 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
         rowY -= 56.0f;
     };
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
     makeToggleRow("显示模式", displayValLabel_, []() {
         SceneNavigator::instance().toggleFullscreen();
     });
+#endif
 
     makeToggleRow("快速模式 (战斗2倍速)", fastModeValLabel_, []() {
         auto& nav = SceneNavigator::instance();
@@ -102,7 +104,7 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
         nav.saveSettings();
     });
 
-    makeToggleRow("悬停状态提示窗", tooltipValLabel_, []() {
+    makeToggleRow("战斗状态提示窗", tooltipValLabel_, []() {
         auto& nav = SceneNavigator::instance();
         nav.settings().showHoverTooltip = !nav.settings().showHoverTooltip;
         nav.saveSettings();
@@ -149,7 +151,11 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
         rowY -= 60.0f;
     }
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* reloadBtn = UiTheme::makeButton("开发者：热重载配置与 Mod", Size(360.0f, 38.0f), [this]() {
+#else
     auto* reloadBtn = UiTheme::makeButton("开发者：热重载配置与 Mod (F5)", Size(360.0f, 38.0f), [this]() {
+#endif
         std::string summary;
         const bool ok = DeveloperApi::reloadContentAndMods(&summary);
         if (auto* old = getChildByName("dev_reload_msg")) old->removeFromParent();
@@ -164,10 +170,12 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
     reloadBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY - 2.0f));
     addChild(reloadBtn, 3);
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
     auto* resizeListener = EventListenerCustom::create(GLViewImpl::EVENT_WINDOW_RESIZED, [this](EventCustom*) {
         refreshToggles();
     });
     _eventDispatcher->addEventListenerWithSceneGraphPriority(resizeListener, this);
+#endif
 
     refreshToggles();
     return true;

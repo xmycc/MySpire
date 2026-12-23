@@ -234,6 +234,13 @@ bool CombatScene::init() {
     turnHintLabel_->setPosition(Vec2(640.0f, 642.0f));
     addChild(turnHintLabel_, 16);
 
+    cancelTargetBtn_ = UiTheme::makeButton("取消选择", Size(148.0f, 44.0f), [this]() {
+        cancelSelection();
+    }, false, 16.5f);
+    cancelTargetBtn_->setPosition(Vec2(1166.0f, 272.0f));
+    cancelTargetBtn_->setVisible(false);
+    addChild(cancelTargetBtn_, 17);
+
     // Draw / Discard / Exhaust pile buttons
     auto makePileBtn = [&](const std::string& tex, const Vec2& pos, const std::string& title, auto getter, ui::Button*& outBtn) {
         auto* btn = ui::Button::create(tex, tex);
@@ -288,81 +295,20 @@ bool CombatScene::init() {
 
     subscribeEvents();
 
-    // Mouse interaction: drag-to-play OR click-to-select + click-target + right-click cancel
-    auto* mouse = EventListenerMouse::create();
-    mouse->onMouseMove = [this](EventMouse* e) {
-        if (hasBlockingOverlay()) {
-            if (tooltip_) tooltip_->hide();
-            for (auto* mn : monsterNodes_) mn->setTargetedHighlight(false);
-            return;
-        }
+    // Unified Touch + Primary Pointer interaction (works identically on mobile touch and desktop left-click)
+    auto* touchListener = EventListenerTouchOneByOne::create();
+    touchListener->setSwallowTouches(false);
+
+    touchListener->onTouchBegan = [this](Touch* t, Event*) -> bool {
+        if (hasBlockingOverlay()) return false;
         auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || engine->isCombatOver()) {
-            if (tooltip_) tooltip_->hide();
-            for (auto* mn : monsterNodes_) mn->setTargetedHighlight(false);
-            return;
-        }
-        const Vec2 pos = e->getLocationInView();
+        if (!engine || engine->isCombatOver()) return false;
+        const Vec2 pos = t->getLocation();
+        if (pos.y >= 664.0f) return false; // let TopHudBar handle HUD buttons
 
-        hoveredHero_ = heroNode_ && heroNode_->hitTestWorld(pos);
-        auto* mNode = hitTestMonster(pos);
-        const MonsterInstanceId newHoveredMonster = mNode ? mNode->monsterUid() : MonsterInstanceId::invalid();
-        if (newHoveredMonster != hoveredMonsterUid_) {
-            hoveredMonsterUid_ = newHoveredMonster;
-            if (activeCardUid_.isValid()) {
-                handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_),
-                                          SceneNavigator::instance().run().localPlayerId());
-            }
-        }
-        refreshMonsterTargetHighlights();
-        refreshHoverTooltip();
+        suppressCardHoverOnRelease_ = false;
 
-        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
-        const Player& myP = SceneNavigator::instance().run().localPlayer();
-        if (draggingCard_ && activeCardUid_.isValid()) {
-            const CardInstance* c = engine->findCardInHand(myId, activeCardUid_);
-            const TargetType ttype = c ? engine->effectiveCardTargetFor(myP, *c) : TargetType::None;
-            if (c && (ttype == TargetType::SingleEnemy || ttype == TargetType::SingleAlly)) {
-                if (auto* cn = handView_->findCardNode(activeCardUid_)) {
-                    const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
-                    const bool targetOk = (ttype == TargetType::SingleEnemy) ? hoveredMonsterUid_.isValid() : (hitTestAlly(pos) != nullptr);
-                    arrow_->show(cardOrigin, pos, targetOk);
-                }
-            } else {
-                arrow_->hide();
-                handView_->setDraggedCard(activeCardUid_, pos);
-            }
-        } else if (activeCardUid_.isValid()) {
-            const CardInstance* c = engine->findCardInHand(myId, activeCardUid_);
-            const TargetType ttype = c ? engine->effectiveCardTargetFor(myP, *c) : TargetType::None;
-            if (c && (ttype == TargetType::SingleEnemy || ttype == TargetType::SingleAlly)) {
-                if (auto* cn = handView_->findCardNode(activeCardUid_)) {
-                    const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
-                    const bool targetOk = (ttype == TargetType::SingleEnemy) ? hoveredMonsterUid_.isValid() : (hitTestAlly(pos) != nullptr);
-                    arrow_->show(cardOrigin, pos, targetOk);
-                }
-            }
-        } else if (pendingPotionSlot_ >= 0) {
-            arrow_->show(hudBar_->potionSlotWorldPos(pendingPotionSlot_), pos, hoveredMonsterUid_.isValid());
-        } else {
-            auto* cardNode = handView_->hitTestCard(pos);
-            handView_->setHoveredCard(cardNode ? cardNode->cardUid() : CardInstanceId::invalid());
-        }
-    };
-
-    mouse->onMouseDown = [this](EventMouse* e) {
-        if (hasBlockingOverlay()) return;
-        auto* engine = SceneNavigator::instance().run().combat();
-        if (!engine || engine->isCombatOver()) return;
-        const Vec2 pos = e->getLocationInView();
-
-        if (e->getMouseButton() == EventMouse::MouseButton::BUTTON_RIGHT) {
-            cancelSelection();
-            return;
-        }
-        if (e->getMouseButton() != EventMouse::MouseButton::BUTTON_LEFT) return;
-
-        // 1. Completing a potion throw on a target monster or ally
+        // 1. Completing a potion throw on a target monster
         if (pendingPotionSlot_ >= 0) {
             if (auto* mn = hitTestMonster(pos)) {
                 auto& runRef = SceneNavigator::instance().run();
@@ -377,26 +323,56 @@ bool CombatScene::init() {
                 }
             }
             cancelSelection();
-            return;
+            return true;
         }
 
-        // 2. Completing a click-selected single-target card on a monster
+        // 2. Completing a tap-selected single-target card on a monster or ally
         if (activeCardUid_.isValid() && !draggingCard_) {
-            if (auto* mn = hitTestMonster(pos)) {
-                const CardInstanceId uid = activeCardUid_;
-                const MonsterInstanceId target = mn->monsterUid();
-                tryPlayCard(uid, target);
-                cancelSelection();
-                return;
+            const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+            const Player& myP = SceneNavigator::instance().run().localPlayer();
+            const CardInstance* selCard = engine->findCardInHand(myId, activeCardUid_);
+            const TargetType selTarget = selCard ? engine->effectiveCardTargetFor(myP, *selCard) : TargetType::None;
+            if (selTarget == TargetType::SingleEnemy) {
+                if (auto* mn = hitTestMonster(pos)) {
+                    const CardInstanceId uid = activeCardUid_;
+                    const MonsterInstanceId target = mn->monsterUid();
+                    tryPlayCard(uid, target);
+                    cancelSelection();
+                    return true;
+                }
+            } else if (selTarget == TargetType::SingleAlly) {
+                if (auto* an = hitTestAlly(pos)) {
+                    PlayerId allyId = myId;
+                    for (const auto& pr : heroNodes_) {
+                        if (pr.second == an) { allyId = pr.first; break; }
+                    }
+                    tryPlayCard(activeCardUid_, MonsterInstanceId::invalid(), allyId);
+                    cancelSelection();
+                    return true;
+                }
             }
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+            // Mobile tap-to-play: if a Self/AllEnemies card is previewed and player taps empty arena above hand
+            if ((selTarget == TargetType::Self || selTarget == TargetType::AllEnemies || selTarget == TargetType::AllAllies) &&
+                pos.y > 235.0f && pos.x < 1070.0f && !hitTestMonster(pos) && !hitTestAlly(pos)) {
+                tryPlayCard(activeCardUid_, MonsterInstanceId::invalid());
+                cancelSelection();
+                return true;
+            }
+#endif
         }
 
-        // 3. Clicking a card in hand
+        // 3. Touching a card in hand
         if (auto* cn = handView_->hitTestCard(pos)) {
             const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
             const Player& myP = SceneNavigator::instance().run().localPlayer();
+            if (hudBar_) hudBar_->hidePotionPopup();
+            inspectedMonsterUid_ = MonsterInstanceId::invalid();
+            inspectedHeroId_ = PlayerId::invalid();
+
             if (!cn->isPlayable()) {
                 cn->playRejectAnimation();
+                handView_->setHoveredCard(cn->cardUid());
                 std::string reason = "当前无法打出！";
                 if (engine->phase() != CombatPhase::PlayerInput) {
                     reason = "当前不是玩家回合！";
@@ -421,29 +397,108 @@ bool CombatScene::init() {
                 turnHintLabel_->setColor(theme::kRedText);
                 const Vec2 cardWorld = cn->getParent() ? cn->getParent()->convertToWorldSpace(cn->getPosition()) : pos;
                 spawnRejectHint(cardWorld + Vec2(0.0f, 118.0f), reason);
-                return;
+                return true;
             }
+
+            const bool wasPreviewedSame = (tappedPreviewCardUid_ == cn->cardUid());
+            suppressCardHoverOnRelease_ = wasPreviewedSame;
             activeCardUid_ = cn->cardUid();
             draggingCard_ = true;
             dragStartPos_ = pos;
             handView_->setSelectedCard(activeCardUid_);
             cn->playSelectPulse();
+            if (cancelTargetBtn_) cancelTargetBtn_->setVisible(true);
             refreshMonsterTargetHighlights();
             if (tooltip_) tooltip_->hide();
-            if (hudBar_) hudBar_->hidePotionPopup();
+            return true;
+        }
+
+        // 4. Tapping a monster or hero/teammate toggles pinned status tooltip (essential for touch screens)
+        if (!activeCardUid_.isValid() && pendingPotionSlot_ < 0) {
+            if (auto* mn = hitTestMonster(pos)) {
+                const MonsterInstanceId mid = mn->monsterUid();
+                if (inspectedMonsterUid_ == mid) {
+                    inspectedMonsterUid_ = MonsterInstanceId::invalid();
+                } else {
+                    inspectedMonsterUid_ = mid;
+                    inspectedHeroId_ = PlayerId::invalid();
+                }
+                if (hudBar_) hudBar_->hidePotionPopup();
+                refreshHoverTooltip();
+                return true;
+            }
+            if (auto* hn = hitTestAlly(pos)) {
+                PlayerId hitPid = SceneNavigator::instance().run().localPlayerId();
+                for (const auto& pr : heroNodes_) {
+                    if (pr.second == hn) { hitPid = pr.first; break; }
+                }
+                if (inspectedHeroId_ == hitPid) {
+                    inspectedHeroId_ = PlayerId::invalid();
+                } else {
+                    inspectedHeroId_ = hitPid;
+                    inspectedMonsterUid_ = MonsterInstanceId::invalid();
+                }
+                if (hudBar_) hudBar_->hidePotionPopup();
+                refreshHoverTooltip();
+                return true;
+            }
+        }
+
+        // 5. Empty arena tap cancels selections & closes tooltips
+        inspectedMonsterUid_ = MonsterInstanceId::invalid();
+        inspectedHeroId_ = PlayerId::invalid();
+        cancelSelection();
+        return false;
+    };
+
+    touchListener->onTouchMoved = [this](Touch* t, Event*) {
+        if (hasBlockingOverlay() || !draggingCard_ || !activeCardUid_.isValid()) return;
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || engine->isCombatOver()) return;
+        const Vec2 pos = t->getLocation();
+
+        auto* mNode = hitTestMonster(pos);
+        const MonsterInstanceId newHoveredMonster = mNode ? mNode->monsterUid() : MonsterInstanceId::invalid();
+        if (newHoveredMonster != hoveredMonsterUid_) {
+            hoveredMonsterUid_ = newHoveredMonster;
+            handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_),
+                                      SceneNavigator::instance().run().localPlayerId());
+        }
+        refreshMonsterTargetHighlights();
+
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        const Player& myP = SceneNavigator::instance().run().localPlayer();
+        const CardInstance* c = engine->findCardInHand(myId, activeCardUid_);
+        const TargetType ttype = c ? engine->effectiveCardTargetFor(myP, *c) : TargetType::None;
+        if (c && (ttype == TargetType::SingleEnemy || ttype == TargetType::SingleAlly)) {
+            if (auto* cn = handView_->findCardNode(activeCardUid_)) {
+                const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
+                const bool targetOk = (ttype == TargetType::SingleEnemy) ? hoveredMonsterUid_.isValid() : (hitTestAlly(pos) != nullptr);
+                arrow_->show(cardOrigin, pos, targetOk);
+            }
         } else {
-            cancelSelection();
+            arrow_->hide();
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+            const Vec2 fingerOffset(0.0f, 44.0f);
+#else
+            const Vec2 fingerOffset = Vec2::ZERO;
+#endif
+            handView_->setDraggedCard(activeCardUid_, pos + fingerOffset);
         }
     };
 
-    mouse->onMouseUp = [this](EventMouse* e) {
-        if (hasBlockingOverlay()) return;
-        if (e->getMouseButton() != EventMouse::MouseButton::BUTTON_LEFT) return;
+    auto finishCardTouch = [this](Touch* t) {
+        if (hasBlockingOverlay()) {
+            cancelSelection();
+            return;
+        }
         auto* engine = SceneNavigator::instance().run().combat();
         if (!engine || !draggingCard_ || !activeCardUid_.isValid()) return;
 
-        const Vec2 pos = e->getLocationInView();
+        const Vec2 pos = t->getLocation();
         const float dragDist = pos.distance(dragStartPos_);
+        const bool wasSecondTap = suppressCardHoverOnRelease_;
+        suppressCardHoverOnRelease_ = false;
         draggingCard_ = false;
         handView_->clearDrag();
         arrow_->hide();
@@ -463,30 +518,151 @@ bool CombatScene::init() {
                 const MonsterInstanceId target = mn->monsterUid();
                 tryPlayCard(uid, target);
                 cancelSelection();
-            } else if (dragDist < 16.0f) {
-                // Click-to-select mode stays active so player can click target next
+            } else if (dragDist < 22.0f) {
+                // Keep card selected in tap-to-target mode
+                tappedPreviewCardUid_ = activeCardUid_;
                 handView_->setSelectedCard(activeCardUid_);
+                if (cancelTargetBtn_) cancelTargetBtn_->setVisible(true);
+                turnHintLabel_->setString("点击目标敌人打出（点空白或取消返回）");
+                turnHintLabel_->setColor(theme::kGoldText);
                 refreshMonsterTargetHighlights();
             } else {
                 cancelSelection();
             }
         } else if (effTarget == TargetType::SingleAlly) {
-            PlayerId allyId = myId;
             if (auto* an = hitTestAlly(pos)) {
+                PlayerId allyId = myId;
                 for (const auto& pr : heroNodes_) {
                     if (pr.second == an) { allyId = pr.first; break; }
                 }
-            }
-            if (pos.y > 235.0f || dragDist < 16.0f) {
                 tryPlayCard(activeCardUid_, MonsterInstanceId::invalid(), allyId);
+                cancelSelection();
+            } else if (pos.y > 235.0f) {
+                tryPlayCard(activeCardUid_, MonsterInstanceId::invalid(), myId);
+                cancelSelection();
+            } else if (dragDist < 22.0f) {
+                if (SceneNavigator::instance().run().isMultiplayer()) {
+                    tappedPreviewCardUid_ = activeCardUid_;
+                    handView_->setSelectedCard(activeCardUid_);
+                    if (cancelTargetBtn_) cancelTargetBtn_->setVisible(true);
+                    turnHintLabel_->setString("点击目标队友或自己打出");
+                    turnHintLabel_->setColor(theme::kGoldText);
+                } else {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+                    if (wasSecondTap) {
+                        tryPlayCard(activeCardUid_, MonsterInstanceId::invalid(), myId);
+                        cancelSelection();
+                    } else {
+                        tappedPreviewCardUid_ = activeCardUid_;
+                        handView_->setSelectedCard(activeCardUid_);
+                        if (cancelTargetBtn_) cancelTargetBtn_->setVisible(true);
+                        turnHintLabel_->setString("再次点击或上滑打出此牌");
+                        turnHintLabel_->setColor(theme::kGoldText);
+                    }
+#else
+                    tryPlayCard(activeCardUid_, MonsterInstanceId::invalid(), myId);
+                    cancelSelection();
+#endif
+                }
+            } else {
+                cancelSelection();
             }
-            cancelSelection();
         } else {
-            // Self / AllEnemies: play if dragged above hand area OR simple click
-            if (pos.y > 235.0f || dragDist < 16.0f) {
-                const CardInstanceId uid = activeCardUid_;
-                tryPlayCard(uid, MonsterInstanceId::invalid());
+            // Self / AllEnemies / AllAllies
+            if (pos.y > 235.0f) {
+                tryPlayCard(activeCardUid_, MonsterInstanceId::invalid());
+                cancelSelection();
+            } else if (dragDist < 22.0f) {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+                if (wasSecondTap) {
+                    tryPlayCard(activeCardUid_, MonsterInstanceId::invalid());
+                    cancelSelection();
+                } else {
+                    tappedPreviewCardUid_ = activeCardUid_;
+                    handView_->setSelectedCard(activeCardUid_);
+                    if (cancelTargetBtn_) cancelTargetBtn_->setVisible(true);
+                    turnHintLabel_->setString("再次点击或上滑打出此牌");
+                    turnHintLabel_->setColor(theme::kGoldText);
+                }
+#else
+                tryPlayCard(activeCardUid_, MonsterInstanceId::invalid());
+                cancelSelection();
+#endif
+            } else {
+                cancelSelection();
             }
+        }
+        (void)wasSecondTap;
+    };
+
+    touchListener->onTouchEnded = [finishCardTouch](Touch* t, Event*) {
+        finishCardTouch(t);
+    };
+    touchListener->onTouchCancelled = [this](Touch*, Event*) {
+        cancelSelection();
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(touchListener, this);
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
+    // Desktop-only mouse enhancements: hover preview, targeting arrow follow, right-click cancel, scroll wheel
+    auto* mouse = EventListenerMouse::create();
+    mouse->onMouseMove = [this](EventMouse* e) {
+        if (hasBlockingOverlay()) {
+            if (tooltip_) tooltip_->hide();
+            for (auto* mn : monsterNodes_) mn->setTargetedHighlight(false);
+            return;
+        }
+        auto* engine = SceneNavigator::instance().run().combat();
+        if (!engine || engine->isCombatOver()) {
+            if (tooltip_) tooltip_->hide();
+            for (auto* mn : monsterNodes_) mn->setTargetedHighlight(false);
+            return;
+        }
+        const Vec2 pos = e->getLocationInView();
+
+        hoveredHeroId_ = PlayerId::invalid();
+        if (auto* hn = hitTestAlly(pos)) {
+            for (const auto& pr : heroNodes_) {
+                if (pr.second == hn) { hoveredHeroId_ = pr.first; break; }
+            }
+        }
+        auto* mNode = hitTestMonster(pos);
+        const MonsterInstanceId newHoveredMonster = mNode ? mNode->monsterUid() : MonsterInstanceId::invalid();
+        if (newHoveredMonster != hoveredMonsterUid_) {
+            hoveredMonsterUid_ = newHoveredMonster;
+            if (activeCardUid_.isValid()) {
+                handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_),
+                                          SceneNavigator::instance().run().localPlayerId());
+            }
+        }
+        refreshMonsterTargetHighlights();
+        refreshHoverTooltip();
+
+        const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
+        const Player& myP = SceneNavigator::instance().run().localPlayer();
+        if (!draggingCard_ && activeCardUid_.isValid()) {
+            const CardInstance* c = engine->findCardInHand(myId, activeCardUid_);
+            const TargetType ttype = c ? engine->effectiveCardTargetFor(myP, *c) : TargetType::None;
+            if (c && (ttype == TargetType::SingleEnemy || ttype == TargetType::SingleAlly)) {
+                if (auto* cn = handView_->findCardNode(activeCardUid_)) {
+                    const Vec2 cardOrigin = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 55.0f);
+                    const bool targetOk = (ttype == TargetType::SingleEnemy) ? hoveredMonsterUid_.isValid() : (hitTestAlly(pos) != nullptr);
+                    arrow_->show(cardOrigin, pos, targetOk);
+                }
+            }
+        } else if (pendingPotionSlot_ >= 0) {
+            arrow_->show(hudBar_->potionSlotWorldPos(pendingPotionSlot_), pos, hoveredMonsterUid_.isValid());
+        } else if (!draggingCard_) {
+            auto* cardNode = handView_->hitTestCard(pos);
+            handView_->setHoveredCard(cardNode ? cardNode->cardUid() : CardInstanceId::invalid());
+        }
+    };
+
+    mouse->onMouseDown = [this](EventMouse* e) {
+        if (hasBlockingOverlay()) return;
+        if (e->getMouseButton() == EventMouse::MouseButton::BUTTON_RIGHT) {
+            inspectedMonsterUid_ = MonsterInstanceId::invalid();
+            inspectedHeroId_ = PlayerId::invalid();
             cancelSelection();
         }
     };
@@ -521,6 +697,7 @@ bool CombatScene::init() {
     };
 
     _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
+#endif
 
     if (run.isMultiplayer()) {
         SceneNavigator::instance().setOnCoopStateUpdated([this]() {
@@ -1019,19 +1196,27 @@ void CombatScene::refreshHoverTooltip() {
         tooltip_->hide();
         return;
     }
-    if (hoveredMonsterUid_.isValid()) {
-        if (const Monster* m = engine->findMonster(hoveredMonsterUid_)) {
-            if (auto* mn = findMonsterNode(hoveredMonsterUid_)) {
+    const MonsterInstanceId targetMid = inspectedMonsterUid_.isValid() ? inspectedMonsterUid_ : hoveredMonsterUid_;
+    if (targetMid.isValid()) {
+        if (const Monster* m = engine->findMonster(targetMid)) {
+            if (auto* mn = findMonsterNode(targetMid)) {
                 if (m->isAlive() && mn->isVisible()) {
-                    tooltip_->showForMonster(*m, engine->player(), mn->getPosition());
+                    tooltip_->showForMonster(*m, SceneNavigator::instance().run().localPlayer(), mn->getPosition());
                     return;
                 }
             }
         }
+        if (inspectedMonsterUid_ == targetMid) inspectedMonsterUid_ = MonsterInstanceId::invalid();
     }
-    if (hoveredHero_ && heroNode_) {
-        tooltip_->showForHero(engine->player(), heroNode_->getPosition());
-        return;
+    const PlayerId targetPid = inspectedHeroId_.isValid() ? inspectedHeroId_ : hoveredHeroId_;
+    if (targetPid.isValid()) {
+        if (const Player* pl = engine->findPlayer(targetPid)) {
+            if (auto* hn = findHeroNode(targetPid)) {
+                tooltip_->showForHero(*pl, hn->getPosition());
+                return;
+            }
+        }
+        if (inspectedHeroId_ == targetPid) inspectedHeroId_ = PlayerId::invalid();
     }
     tooltip_->hide();
 }
@@ -1128,15 +1313,19 @@ void CombatScene::onPotionSlotClicked(int slot) {
     // SingleEnemy potion: enter targeting mode
     cancelSelection();
     pendingPotionSlot_ = slot;
+    if (cancelTargetBtn_) cancelTargetBtn_->setVisible(true);
     refreshMonsterTargetHighlights();
-    turnHintLabel_->setString("请选择要使用【" + def->name + "】的目标敌人（右键取消）");
+    turnHintLabel_->setString("请选择要使用【" + def->name + "】的目标敌人（点空白或取消返回）");
+    turnHintLabel_->setColor(theme::kGoldText);
 }
 
 void CombatScene::cancelSelection() {
     if (hudBar_) hudBar_->hidePotionPopup();
     activeCardUid_ = CardInstanceId::invalid();
+    tappedPreviewCardUid_ = CardInstanceId::invalid();
     draggingCard_ = false;
     pendingPotionSlot_ = -1;
+    if (cancelTargetBtn_) cancelTargetBtn_->setVisible(false);
     handView_->clearDrag();
     handView_->setSelectedCard(CardInstanceId::invalid());
     arrow_->hide();

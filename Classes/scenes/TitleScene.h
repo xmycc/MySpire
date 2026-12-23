@@ -7,6 +7,8 @@
 
 namespace spire {
 
+class TouchInputField;
+
 class TitleScene : public cocos2d::Scene {
 public:
     static cocos2d::Scene* createScene();
@@ -28,10 +30,7 @@ private:
     CharacterClass selectedClass_ = CharacterClass::Ironclad;
     std::uint64_t seed_ = 20261208ULL;
     std::string customSeedInput_;
-    bool seedInputFocused_ = false;
-    float cursorBlinkTimer_ = 0.0f;
-    cocos2d::DrawNode* seedBoxBg_ = nullptr;
-    cocos2d::Label* seedInputLabel_ = nullptr;
+    TouchInputField* seedField_ = nullptr;
     cocos2d::Label* seedLabel_ = nullptr;
     cocos2d::Sprite* heroShowcase_ = nullptr;
     cocos2d::Label* heroNameLabel_ = nullptr;

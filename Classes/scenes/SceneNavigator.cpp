@@ -360,6 +360,26 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
         }
     };
     scene->getEventDispatcher()->addEventListenerWithSceneGraphPriority(kb, scene);
+#else
+    // Mobile hardware Back button support (Android KEY_BACK / KEY_ESCAPE)
+    auto* kb = EventListenerKeyboard::create();
+    kb->onKeyReleased = [this, scene](EventKeyboard::KeyCode code, Event*) {
+        if (code != EventKeyboard::KeyCode::KEY_BACK && code != EventKeyboard::KeyCode::KEY_ESCAPE) {
+            return;
+        }
+        if (auto* pauseOv = scene->getChildByName("pause_overlay")) {
+            pauseOv->removeFromParent();
+        } else if (auto* modal = scene->getChildByName("modal_overlay")) {
+            modal->removeFromParent();
+        } else if (isActiveRunPhase(run_.phase()) &&
+                   dynamic_cast<TitleScene*>(scene) == nullptr &&
+                   dynamic_cast<MultiplayerLobbyScene*>(scene) == nullptr) {
+            togglePauseMenu(scene);
+        } else if (dynamic_cast<MultiplayerLobbyScene*>(scene) != nullptr) {
+            gotoTitle();
+        }
+    };
+    scene->getEventDispatcher()->addEventListenerWithSceneGraphPriority(kb, scene);
 #endif
 }
 

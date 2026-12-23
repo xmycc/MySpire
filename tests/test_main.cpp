@@ -2856,6 +2856,58 @@ void testLanAndIpMultiplayerLobbyAndSync() {
     scanner.stop();
 }
 
+void testMobileAssetReaderAndCrossPlatformNet() {
+    ++gTestsRun;
+
+    // 1. ContentDatabase::loadFromReader simulates Android APK asset streaming without filesystem paths
+    const std::size_t expectedCards = ContentDatabase::instance().allCards().size();
+    const std::size_t expectedMonsters = ContentDatabase::instance().allMonsters().size();
+    const std::size_t expectedRelics = ContentDatabase::instance().allRelics().size();
+    const std::size_t expectedEvents = ContentDatabase::instance().allEvents().size();
+    CHECK(expectedCards > 0 && expectedMonsters > 0 && expectedRelics > 0 && expectedEvents > 0);
+
+    auto memReader = [](const std::string& relPath, std::string& outText) -> bool {
+        const std::string full = std::string(SPIRE_DATA_DIR) + "/" + relPath;
+        std::ifstream ifs(full, std::ios::binary);
+        if (!ifs) return false;
+        std::ostringstream ss;
+        ss << ifs.rdbuf();
+        outText = ss.str();
+        return !outText.empty();
+    };
+    std::string err;
+    CHECK(ContentDatabase::instance().loadFromReader(memReader, "", &err));
+    CHECK(ContentDatabase::instance().allCards().size() == expectedCards);
+    CHECK(ContentDatabase::instance().allMonsters().size() == expectedMonsters);
+    CHECK(ContentDatabase::instance().allRelics().size() == expectedRelics);
+    CHECK(ContentDatabase::instance().allEvents().size() == expectedEvents);
+    CHECK(ContentDatabase::instance().reload(&err));
+    // Restore default directory mode for any subsequent callers
+    CHECK(ContentDatabase::instance().loadFromDirectory(SPIRE_DATA_DIR, &err));
+
+    // 2. Cross-platform LAN IPv4 detection & mobile IP:port parsing edge cases
+    const auto ips = NetUtils::getLocalLanIpv4Addresses();
+    CHECK(!ips.empty());
+    for (const auto& ip : ips) {
+        CHECK(ip.find('.') != std::string::npos);
+        CHECK(ip.size() >= 7 && ip.size() <= 15);
+    }
+
+    std::string h;
+    std::uint16_t p = 0;
+    CHECK(NetUtils::parseHostPort(" 192.168.10.25:27555 ", h, p, kDefaultMultiplayerPort));
+    CHECK(h == "192.168.10.25" && p == 27555);
+    CHECK(NetUtils::parseHostPort("10.0.2.2", h, p, kDefaultMultiplayerPort));
+    CHECK(h == "10.0.2.2" && p == kDefaultMultiplayerPort);
+    CHECK(!NetUtils::parseHostPort("192.168.1.1:99999", h, p, kDefaultMultiplayerPort));
+    CHECK(!NetUtils::parseHostPort("192.168.1.1:abc", h, p, kDefaultMultiplayerPort));
+    CHECK(!NetUtils::parseHostPort("   ", h, p, kDefaultMultiplayerPort));
+
+    // 3. Cross-platform error handling: null reader rejected cleanly
+    ContentDatabase::TextReaderFn nullReader;
+    CHECK(!ContentDatabase::instance().loadFromReader(nullReader, "", &err));
+}
+
 } // namespace
 
 int main() {
@@ -2879,6 +2931,7 @@ int main() {
     testCardAnimationEventsAndEventCardChanges();
     testAct2Act3ProgressionAndDeveloperInterfaces();
     testLanAndIpMultiplayerLobbyAndSync();
+    testMobileAssetReaderAndCrossPlatformNet();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

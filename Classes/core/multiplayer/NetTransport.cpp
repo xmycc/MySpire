@@ -15,11 +15,20 @@
 #include <iphlpapi.h>
 #else
 #include <arpa/inet.h>
+#include <cerrno>
 #include <fcntl.h>
 #include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
+#if defined(__APPLE__) || (defined(__linux__) && (!defined(__ANDROID__) || __ANDROID_API__ >= 24))
+#include <ifaddrs.h>
+#include <net/if.h>
+#define SPIRE_HAS_GETIFADDRS 1
+#endif
 #endif
 
 #include <algorithm>
@@ -46,6 +55,7 @@ inline bool wouldBlockError() {
     const int e = WSAGetLastError();
     return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS;
 }
+inline constexpr int kSendFlags = 0;
 #else
 using NativeSocket = int;
 inline constexpr NativeSocket kInvalidSocket = -1;
@@ -59,6 +69,11 @@ inline bool setNonBlocking(NativeSocket s) {
 inline bool wouldBlockError() {
     return errno == EWOULDBLOCK || errno == EAGAIN || errno == EINPROGRESS;
 }
+#ifdef MSG_NOSIGNAL
+inline constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+inline constexpr int kSendFlags = 0;
+#endif
 #endif
 
 inline constexpr std::size_t kMaxFrameBytes = 1024 * 1024;
@@ -67,6 +82,10 @@ inline constexpr const char* kLanBeaconMagic = "MYSPIRE_LAN_V1";
 void setTcpNoDelay(NativeSocket s) {
     int flag = 1;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&flag), sizeof(flag));
+#if defined(__APPLE__) && defined(SO_NOSIGPIPE)
+    int noSig = 1;
+    setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &noSig, sizeof(noSig));
+#endif
 }
 
 void appendFrame(std::vector<std::uint8_t>& outBuf, const std::string& json) {
@@ -101,7 +120,7 @@ bool flushSendBuffer(NativeSocket s, std::vector<std::uint8_t>& sendBuf) {
         const int sent = send(s,
                               reinterpret_cast<const char*>(sendBuf.data()),
                               static_cast<int>(std::min<std::size_t>(sendBuf.size(), 65536)),
-                              0);
+                              kSendFlags);
         if (sent > 0) {
             sendBuf.erase(sendBuf.begin(), sendBuf.begin() + sent);
         } else if (sent < 0 && wouldBlockError()) {
@@ -228,7 +247,7 @@ bool sendAllBlocking(NativeSocket s, const std::string& json, int timeoutMs) {
         const int sent = send(s,
                               reinterpret_cast<const char*>(buf.data()),
                               static_cast<int>(buf.size()),
-                              0);
+                              kSendFlags);
         if (sent > 0) {
             buf.erase(buf.begin(), buf.begin() + sent);
         } else if (sent < 0 && wouldBlockError()) {
@@ -315,6 +334,50 @@ std::vector<std::string> NetUtils::getLocalLanIpv4Addresses() {
             }
         }
     }
+#else
+    auto addUniqueIp = [&](const std::string& ip) {
+        if (ip.empty() || ip.rfind("127.", 0) == 0 || ip.rfind("169.254.", 0) == 0 || ip == "0.0.0.0") return;
+        if (std::find(out.begin(), out.end(), ip) == out.end()) {
+            out.push_back(ip);
+        }
+    };
+    auto probeUdpRoute = [&](const char* remoteIp) {
+        NativeSocket probe = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (probe == kInvalidSocket) return;
+        sockaddr_in dst{};
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(80);
+        if (inet_pton(AF_INET, remoteIp, &dst.sin_addr) == 1 &&
+            connect(probe, reinterpret_cast<const sockaddr*>(&dst), sizeof(dst)) == 0) {
+            sockaddr_in local{};
+            socklen_t localLen = sizeof(local);
+            if (getsockname(probe, reinterpret_cast<sockaddr*>(&local), &localLen) == 0) {
+                char ipStr[INET_ADDRSTRLEN] = {};
+                if (inet_ntop(AF_INET, &local.sin_addr, ipStr, sizeof(ipStr))) {
+                    addUniqueIp(ipStr);
+                }
+            }
+        }
+        closeNativeSocket(probe);
+    };
+#ifdef SPIRE_HAS_GETIFADDRS
+    ifaddrs* ifaddr = nullptr;
+    if (getifaddrs(&ifaddr) == 0 && ifaddr) {
+        for (ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
+            if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+            if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0) continue;
+            auto* sin = reinterpret_cast<sockaddr_in*>(ifa->ifa_addr);
+            char ipStr[INET_ADDRSTRLEN] = {};
+            if (inet_ntop(AF_INET, &sin->sin_addr, ipStr, sizeof(ipStr))) {
+                addUniqueIp(ipStr);
+            }
+        }
+        freeifaddrs(ifaddr);
+    }
+#endif
+    probeUdpRoute("8.8.8.8");
+    probeUdpRoute("192.168.1.1");
+#endif
     auto rankIp = [](const std::string& ip) {
         if (ip.rfind("192.168.", 0) == 0) return 0;
         if (ip.rfind("10.", 0) == 0) return 1;
@@ -324,7 +387,6 @@ std::vector<std::string> NetUtils::getLocalLanIpv4Addresses() {
     std::sort(out.begin(), out.end(), [&](const std::string& a, const std::string& b) {
         return rankIp(a) < rankIp(b);
     });
-#endif
     if (out.empty()) out.push_back("127.0.0.1");
     return out;
 }

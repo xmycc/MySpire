@@ -42,3 +42,12 @@ settings.json
 
 # Release installer / distribution artifacts
 dist/
+
+# Android & mobile build outputs / signing keys
+proj.android/.gradle/
+proj.android/build/
+proj.android/app/build/
+proj.android/app/.cxx/
+proj.android/local.properties
+*.jks
+*.keystore
