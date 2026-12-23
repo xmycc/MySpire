@@ -38,6 +38,16 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace spire;
 
@@ -2908,6 +2918,206 @@ void testMobileAssetReaderAndCrossPlatformNet() {
     CHECK(!ContentDatabase::instance().loadFromReader(nullReader, "", &err));
 }
 
+void testCloudRelayMultiplayerEndToEnd() {
+    ++gTestsRun;
+
+    // 1. UserSettings::cloudServer serialization round-trip
+    UserSettings s1;
+    s1.cloudServer = "47.111.227.221:27555";
+    const std::string sJson = s1.serializeToJson();
+    UserSettings s2;
+    s2.cloudServer = "other:1234";
+    CHECK(s2.deserializeFromJson(sJson));
+    CHECK(s2.cloudServer == "47.111.227.221:27555");
+
+    // 2. Spawn standalone Python cloud server on localhost test ports
+    const std::uint16_t kTestTcpPort = 29555;
+    const std::uint16_t kTestHealthPort = 29557;
+    std::string serverScript = std::string(SPIRE_DATA_DIR) + "/../../server/spire_cloud_server.py";
+#ifdef _WIN32
+    std::string cmdLine = "python \"" + serverScript + "\" --host 127.0.0.1 --port " +
+                          std::to_string(kTestTcpPort) + " --health-port " + std::to_string(kTestHealthPort);
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<char> cmdBuf(cmdLine.begin(), cmdLine.end());
+    cmdBuf.push_back('\0');
+    const BOOL started = CreateProcessA(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE,
+                                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    CHECK(started);
+    auto stopServer = [&]() {
+        TerminateProcess(pi.hProcess, 0);
+        WaitForSingleObject(pi.hProcess, 3000);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    };
+#else
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        std::string portStr = std::to_string(kTestTcpPort);
+        std::string hpStr = std::to_string(kTestHealthPort);
+        execlp("python3", "python3", serverScript.c_str(),
+               "--host", "127.0.0.1", "--port", portStr.c_str(),
+               "--health-port", hpStr.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    auto stopServer = [&]() {
+        kill(pid, SIGTERM);
+        int status = 0;
+        waitpid(pid, &status, 0);
+    };
+#endif
+
+    auto waitUntil = [](const std::function<bool()>& pred, int timeoutMs = 4000) -> bool {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (pred()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        return pred();
+    };
+
+    // Wait until server accepts list_rooms
+    std::vector<CloudRoomSummary> rooms;
+    std::string err;
+    const bool serverReady = waitUntil([&]() {
+        return NetUtils::fetchCloudRooms("127.0.0.1", kTestTcpPort, rooms, &err, 400);
+    }, 5000);
+    if (!serverReady) {
+        stopServer();
+        CHECK(serverReady);
+    }
+
+    // 3. Host creates cloud room, fetches room list, 2 clients join via room code
+    NetMultiplayerTransport host, c2, c3;
+    const bool created = host.createCloudRoom("127.0.0.1", kTestTcpPort, "CloudHost", "云端尖塔测试", 20261224ULL, true, &err);
+    if (!created) { stopServer(); CHECK(created); }
+    CHECK(host.isCloudRelay());
+    CHECK(host.mode() == SessionMode::CoopHost);
+    const std::string code = host.roomCode();
+    CHECK(code.size() == 6);
+
+    const bool listed = NetUtils::fetchCloudRooms("127.0.0.1", kTestTcpPort, rooms, &err, 1500);
+    if (!listed || rooms.size() != 1 || rooms[0].roomCode != code) {
+        c3.shutdown(); c2.shutdown(); host.shutdown(); stopServer();
+        CHECK(false);
+    }
+
+    // Gate 1: Host cannot enter char select alone
+    CHECK(!host.canHostEnterCharacterSelect());
+    CHECK(!host.hostEnterCharacterSelect());
+
+    CHECK(c2.joinCloudRoom("127.0.0.1", kTestTcpPort, code, "CloudP2", &err));
+    CHECK(c3.joinCloudRoom("127.0.0.1", kTestTcpPort, code, "CloudP3", &err));
+    CHECK(c2.isCloudRelay() && c3.isCloudRelay());
+    CHECK(c2.mode() == SessionMode::CoopClient && c3.mode() == SessionMode::CoopClient);
+
+    const bool threeConnected = waitUntil([&]() {
+        return host.connectedCount() == 3 && c2.connectedCount() == 3 && c3.connectedCount() == 3;
+    });
+    if (!threeConnected) { c3.shutdown(); c2.shutdown(); host.shutdown(); stopServer(); CHECK(false); }
+
+    // 4. Enter character select, pick heroes, verify ready gate, start run
+    CHECK(host.canHostEnterCharacterSelect());
+    CHECK(host.hostEnterCharacterSelect());
+    CHECK(waitUntil([&]() {
+        return host.lobbyState().phase == LobbyPhase::CharacterSelect &&
+               c2.lobbyState().phase == LobbyPhase::CharacterSelect &&
+               c3.lobbyState().phase == LobbyPhase::CharacterSelect;
+    }));
+
+    CHECK(!host.canHostStartGame());
+    CHECK(host.setLocalHero(CharacterClass::Ironclad));
+    CHECK(c2.setLocalHero(CharacterClass::Silent));
+    CHECK(c3.setLocalHero(CharacterClass::Necrobinder));
+
+    CHECK(host.setLocalReady(true));
+    CHECK(c2.setLocalReady(true));
+    CHECK(waitUntil([&]() { return !host.canHostStartGame(); }));
+    CHECK(c3.setLocalReady(true));
+    CHECK(waitUntil([&]() { return host.canHostStartGame(); }));
+    CHECK(host.hostStartGame(20261224ULL));
+
+    StartRunPayload sp1, sp2, sp3;
+    CHECK(waitUntil([&]() { return host.consumeStartRun(sp1); }));
+    CHECK(waitUntil([&]() { return c2.consumeStartRun(sp2); }));
+    CHECK(waitUntil([&]() { return c3.consumeStartRun(sp3); }));
+    CHECK(sp1.seed == 20261224ULL && sp2.seed == 20261224ULL && sp3.seed == 20261224ULL);
+    CHECK(sp1.members.size() == 3 && sp2.members.size() == 3 && sp3.members.size() == 3);
+
+    // 5. Run deterministic coop commands through cloud relay and assert hash parity
+    RunState r1, r2, r3;
+    r1.startNewCoopRun(sp1.seed, sp1.members, SessionMode::CoopHost, host.localPlayerId());
+    r2.startNewCoopRun(sp2.seed, sp2.members, SessionMode::CoopClient, c2.localPlayerId());
+    r3.startNewCoopRun(sp3.seed, sp3.members, SessionMode::CoopClient, c3.localPlayerId());
+
+    auto pumpAll = [&]() {
+        for (const auto& cmd : host.pollIncomingCommands()) { CommandDispatcher::apply(r1, cmd); }
+        for (const auto& cmd : c2.pollIncomingCommands()) { CommandDispatcher::apply(r2, cmd); }
+        for (const auto& cmd : c3.pollIncomingCommands()) { CommandDispatcher::apply(r3, cmd); }
+        if (r1.combat() && !r1.combat()->actions().isIdle()) r1.combat()->flushActions();
+        if (r2.combat() && !r2.combat()->actions().isIdle()) r2.combat()->flushActions();
+        if (r3.combat() && !r3.combat()->actions().isIdle()) r3.combat()->flushActions();
+    };
+
+    GameCommand n1, n2, n3;
+    n1.type = CommandType::CompleteNeow; n1.choiceId = "neow_gold";
+    n2.type = CommandType::CompleteNeow; n2.choiceId = "neow_gold";
+    n3.type = CommandType::CompleteNeow; n3.choiceId = "neow_gold";
+    CHECK(host.sendCommand(n1));
+    CHECK(c2.sendCommand(n2));
+    CHECK(c3.sendCommand(n3));
+    CHECK(waitUntil([&]() {
+        pumpAll();
+        return r1.phase() == RunPhase::MapScreen &&
+               r2.phase() == RunPhase::MapScreen &&
+               r3.phase() == RunPhase::MapScreen;
+    }));
+
+    const auto reach1 = r1.map().reachableNextNodes(r1.currentNodeId());
+    CHECK(!reach1.empty());
+    GameCommand v1, v2, v3;
+    v1.type = CommandType::VoteMapNode; v1.mapNodeId = reach1.front();
+    v2.type = CommandType::VoteMapNode; v2.mapNodeId = reach1.front();
+    v3.type = CommandType::VoteMapNode; v3.mapNodeId = reach1.front();
+    CHECK(host.sendCommand(v1));
+    CHECK(c2.sendCommand(v2));
+    CHECK(c3.sendCommand(v3));
+    CHECK(waitUntil([&]() {
+        pumpAll();
+        return r1.phase() == RunPhase::InCombat &&
+               r2.phase() == RunPhase::InCombat &&
+               r3.phase() == RunPhase::InCombat;
+    }));
+
+    GameCommand e1, e2, e3;
+    e1.type = CommandType::SetTurnReady; e1.readyFlag = true;
+    e2.type = CommandType::SetTurnReady; e2.readyFlag = true;
+    e3.type = CommandType::SetTurnReady; e3.readyFlag = true;
+    CHECK(host.sendCommand(e1));
+    CHECK(c2.sendCommand(e2));
+    CHECK(c3.sendCommand(e3));
+    CHECK(waitUntil([&]() {
+        pumpAll();
+        return r1.combat() && r2.combat() && r3.combat() &&
+               r1.combat()->turnNumber() >= 2 &&
+               r2.combat()->turnNumber() >= 2 &&
+               r3.combat()->turnNumber() >= 2;
+    }));
+
+    const std::uint64_t h1 = CommandDispatcher::computeRunStateHash(r1);
+    const std::uint64_t h2 = CommandDispatcher::computeRunStateHash(r2);
+    const std::uint64_t h3 = CommandDispatcher::computeRunStateHash(r3);
+
+    c3.shutdown();
+    c2.shutdown();
+    host.shutdown();
+    stopServer();
+
+    CHECK(h1 == h2 && h2 == h3);
+}
+
 } // namespace
 
 int main() {
@@ -2932,6 +3142,7 @@ int main() {
     testAct2Act3ProgressionAndDeveloperInterfaces();
     testLanAndIpMultiplayerLobbyAndSync();
     testMobileAssetReaderAndCrossPlatformNet();
+    testCloudRelayMultiplayerEndToEnd();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

@@ -15,6 +15,7 @@ std::string UserSettings::serializeToJson() const {
     w.Key("fastMode"); w.Bool(fastMode);
     w.Key("screenShake"); w.Bool(screenShake);
     w.Key("showHoverTooltip"); w.Bool(showHoverTooltip);
+    w.Key("cloudServer"); w.String(cloudServer.c_str());
     w.EndObject();
     return sb.GetString();
 }
@@ -36,6 +37,9 @@ bool UserSettings::deserializeFromJson(const std::string& jsonText) {
     }
     if (doc.HasMember("showHoverTooltip") && doc["showHoverTooltip"].IsBool()) {
         showHoverTooltip = doc["showHoverTooltip"].GetBool();
+    }
+    if (doc.HasMember("cloudServer") && doc["cloudServer"].IsString()) {
+        cloudServer = doc["cloudServer"].GetString();
     }
     return true;
 }

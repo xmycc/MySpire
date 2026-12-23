@@ -11,6 +11,7 @@ namespace spire {
 inline constexpr int kMaxCoopPlayers = 4;
 inline constexpr std::uint16_t kDefaultMultiplayerPort = 27555;
 inline constexpr std::uint16_t kDefaultLanDiscoveryPort = 27556;
+inline constexpr const char* kDefaultCloudServerAddress = "47.111.227.221:27555";
 
 enum class SessionMode {
     SinglePlayer = 0,
@@ -51,7 +52,18 @@ struct DiscoveredLanRoom {
     std::uint64_t lastSeenMs = 0;
 };
 
+struct CloudRoomSummary {
+    std::string roomCode;
+    std::string roomName;
+    std::string hostName;
+    int playerCount = 1;
+    int maxPlayers = kMaxCoopPlayers;
+    bool joinable = true;
+    LobbyPhase phase = LobbyPhase::WaitingRoom;
+};
+
 struct LobbyState {
+    std::string roomCode;
     std::string roomName;
     LobbyPhase phase = LobbyPhase::Disconnected;
     std::uint64_t seed = 0;

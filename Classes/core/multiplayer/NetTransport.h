@@ -23,6 +23,11 @@ public:
                               std::string& outHost,
                               std::uint16_t& outPort,
                               std::uint16_t defaultPort = kDefaultMultiplayerPort);
+    static bool fetchCloudRooms(const std::string& host,
+                                std::uint16_t tcpPort,
+                                std::vector<CloudRoomSummary>& outRooms,
+                                std::string* outError = nullptr,
+                                int timeoutMs = 2500);
     static std::uint64_t nowMs();
 };
 
@@ -76,6 +81,20 @@ public:
                        const std::string& playerName,
                        std::string* outError = nullptr);
 
+    bool createCloudRoom(const std::string& serverHost,
+                         std::uint16_t serverPort,
+                         const std::string& hostName,
+                         const std::string& roomName,
+                         std::uint64_t seed = 0,
+                         bool isPublic = true,
+                         std::string* outError = nullptr);
+
+    bool joinCloudRoom(const std::string& serverHost,
+                       std::uint16_t serverPort,
+                       const std::string& roomCode,
+                       const std::string& playerName,
+                       std::string* outError = nullptr);
+
     void shutdown();
 
     // IMultiplayerTransport
@@ -106,17 +125,22 @@ public:
     int connectedCount() const;
     bool consumeStartRun(StartRunPayload& out);
     std::uint16_t boundPort() const noexcept { return boundPort_.load(); }
+    bool isCloudRelay() const noexcept { return cloudRelay_.load(); }
+    std::string roomCode() const;
     std::string statusMessage() const;
     std::string disconnectReason() const;
     bool hasChecksumMismatch() const noexcept { return checksumMismatch_.load(); }
 
 private:
+    void startClientIoLoop();
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 
     std::atomic<SessionMode> mode_{SessionMode::SinglePlayer};
     std::atomic<std::uint32_t> localPlayerIdVal_{1};
     std::atomic<bool> connected_{false};
+    std::atomic<bool> cloudRelay_{false};
     std::atomic<std::uint16_t> boundPort_{0};
     std::atomic<bool> checksumMismatch_{false};
 };

@@ -4,8 +4,10 @@
 #include "ui/SpriteAnimator.h"
 #include "ui/TouchInputField.h"
 #include "ui/UiTheme.h"
+#include <cctype>
 #include <chrono>
 #include <sstream>
+#include <thread>
 
 USING_NS_CC;
 
@@ -57,6 +59,10 @@ bool MultiplayerLobbyScene::init() {
     nickname_ = "Player" + std::to_string(tag);
     portInput_ = std::to_string(kDefaultMultiplayerPort);
     ipInput_ = "127.0.0.1:" + portInput_;
+    const std::string& savedCloud = SceneNavigator::instance().settings().cloudServer;
+    cloudServerInput_ = savedCloud.empty() ? std::string(kDefaultCloudServerAddress) : savedCloud;
+    cloudFetch_ = std::make_shared<CloudFetchState>();
+    cloudTab_ = true;
 
     auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_title.png", Size(1280, 720), Color4B(14, 16, 28, 255));
     bg->setPosition(Vec2(640.0f, 360.0f));
@@ -79,7 +85,7 @@ bool MultiplayerLobbyScene::init() {
     contentLayer_ = Node::create();
     addChild(contentLayer_, 5);
 
-    statusLabel_ = UiTheme::makeLabel("支持局域网自动发现房间，或直接输入房主 IP 加入 (2-4人)。", 16.0f, theme::kCreamText);
+    statusLabel_ = UiTheme::makeLabel("支持远程云服务器联机 (房间号/公开列表)，也可切换局域网/IP 直连。", 16.0f, theme::kCreamText);
     statusLabel_->setDimensions(1120.0f, 28.0f);
     statusLabel_->setHorizontalAlignment(TextHAlignment::CENTER);
     statusLabel_->setVerticalAlignment(TextVAlignment::CENTER);
@@ -91,6 +97,7 @@ bool MultiplayerLobbyScene::init() {
     if (!net_ || !net_->isConnected()) {
         net_.reset();
         scanner_.start(kDefaultLanDiscoveryPort);
+        requestCloudRoomsRefresh();
     }
 
     rebuildCurrentView();
@@ -122,11 +129,14 @@ void MultiplayerLobbyScene::leaveLobbyToEntry(const std::string& reason) {
         setStatus("已退出房间。", false);
     }
     rebuildCurrentView();
+    if (cloudTab_) {
+        requestCloudRoomsRefresh();
+    }
 }
 
 std::string MultiplayerLobbyScene::buildLobbySignature(const LobbyState& st) const {
     std::ostringstream oss;
-    oss << static_cast<int>(st.phase) << '|' << st.roomName << '|' << st.port << '|' << st.seed << '|';
+    oss << static_cast<int>(st.phase) << '|' << st.roomCode << '|' << st.roomName << '|' << st.port << '|' << st.seed << '|';
     for (const auto& m : st.members) {
         oss << m.playerId.value() << ',' << m.displayName << ',' << static_cast<int>(m.heroClass)
             << ',' << (m.connected ? 1 : 0) << ',' << (m.ready ? 1 : 0) << ';';
@@ -163,14 +173,37 @@ void MultiplayerLobbyScene::update(float dt) {
             rebuildCurrentView();
         }
     } else {
-        lanRefreshTimer_ += dt;
-        if (lanRefreshTimer_ >= 0.35f) {
-            lanRefreshTimer_ = 0.0f;
-            const auto rooms = scanner_.rooms();
-            const std::string lsig = buildLanSignature(rooms);
-            if (lsig != lastLanSig_) {
-                lastLanSig_ = lsig;
-                refreshLanList();
+        if (cloudTab_) {
+            bool updated = false;
+            {
+                std::lock_guard<std::mutex> lk(cloudFetch_->mutex);
+                if (cloudFetch_->hasResult) {
+                    cloudFetch_->hasResult = false;
+                    if (cloudFetch_->ok) {
+                        cachedCloudRooms_ = cloudFetch_->rooms;
+                        cloudRoomsHint_ = cachedCloudRooms_.empty()
+                                              ? "当前云服务器暂无公开等待中的房间\n\n点击左侧「创建云端房间」生成 6 位房间号，\n分享给好友即可远程联机！"
+                                              : "";
+                    } else {
+                        cachedCloudRooms_.clear();
+                        cloudRoomsHint_ = "无法获取云端房间列表：\n" + cloudFetch_->error;
+                    }
+                    updated = true;
+                }
+            }
+            if (updated) {
+                refreshCloudListUI();
+            }
+        } else {
+            lanRefreshTimer_ += dt;
+            if (lanRefreshTimer_ >= 0.35f) {
+                lanRefreshTimer_ = 0.0f;
+                const auto rooms = scanner_.rooms();
+                const std::string lsig = buildLanSignature(rooms);
+                if (lsig != lastLanSig_) {
+                    lastLanSig_ = lsig;
+                    refreshLanList();
+                }
             }
         }
     }
@@ -179,10 +212,13 @@ void MultiplayerLobbyScene::update(float dt) {
 void MultiplayerLobbyScene::rebuildCurrentView() {
     contentLayer_->removeAllChildren();
     nickField_ = nullptr;
+    cloudServerField_ = nullptr;
+    roomCodeField_ = nullptr;
     portField_ = nullptr;
     seedField_ = nullptr;
     ipField_ = nullptr;
     lanListNode_ = nullptr;
+    cloudListNode_ = nullptr;
     heroShowcase_ = nullptr;
     heroNameLabel_ = nullptr;
     heroMetaLabel_ = nullptr;
@@ -210,67 +246,290 @@ void MultiplayerLobbyScene::rebuildCurrentView() {
 void MultiplayerLobbyScene::buildEntryBrowser() {
     auto unfocusAll = [this]() {
         if (nickField_) nickField_->setFocused(false);
+        if (cloudServerField_) cloudServerField_->setFocused(false);
+        if (roomCodeField_) roomCodeField_->setFocused(false);
         if (portField_) portField_->setFocused(false);
         if (seedField_) seedField_->setFocused(false);
         if (ipField_) ipField_->setFocused(false);
     };
 
-    // Left Panel: Create Room + Direct IP Join (x = 58..524, y = 78..602)
-    auto* leftPanel = UiTheme::makePanel(Size(466.0f, 524.0f));
-    leftPanel->setPosition(Vec2(291.0f, 340.0f));
+    // 2-Tab Mode Selector above the panels
+    auto* cloudTabBtn = UiTheme::makeButton("远程云服务器联机 (推荐)", Size(290.0f, 38.0f), [this]() {
+        if (!cloudTab_) {
+            cloudTab_ = true;
+            rebuildCurrentView();
+            requestCloudRoomsRefresh();
+        }
+    }, cloudTab_, 15.5f);
+    cloudTabBtn->setPosition(Vec2(486.0f, 598.0f));
+    contentLayer_->addChild(cloudTabBtn, 4);
+
+    auto* lanTabBtn = UiTheme::makeButton("局域网 / IP 直连", Size(290.0f, 38.0f), [this]() {
+        if (cloudTab_) {
+            cloudTab_ = false;
+            lastLanSig_.clear();
+            rebuildCurrentView();
+        }
+    }, !cloudTab_, 15.5f);
+    lanTabBtn->setPosition(Vec2(794.0f, 598.0f));
+    contentLayer_->addChild(lanTabBtn, 4);
+
+    if (cloudTab_) {
+        buildCloudEntryContent(unfocusAll);
+    } else {
+        buildLanEntryContent(unfocusAll);
+    }
+}
+
+void MultiplayerLobbyScene::buildCloudEntryContent(std::function<void()> unfocusAll) {
+    // Left Panel: Identity + Cloud Create + Room Code Join (x = 58..524, y = 78..572)
+    auto* leftPanel = UiTheme::makePanel(Size(466.0f, 494.0f));
+    leftPanel->setPosition(Vec2(291.0f, 325.0f));
     leftPanel->setOpacity(232);
     contentLayer_->addChild(leftPanel, 1);
 
-    auto* leftTitle = UiTheme::makeLabel("身份设置与连接", 22.0f, theme::kGoldText);
-    leftTitle->setPosition(Vec2(291.0f, 566.0f));
+    auto* leftTitle = UiTheme::makeLabel("远程联机 (云服务器中继)", 21.0f, theme::kGoldText);
+    leftTitle->setPosition(Vec2(291.0f, 544.0f));
     contentLayer_->addChild(leftTitle, 3);
 
-    auto* nickLbl = UiTheme::makeLabel("玩家昵称", 15.0f, theme::kCreamText);
+    auto* nickLbl = UiTheme::makeLabel("玩家昵称", 14.5f, theme::kCreamText);
     nickLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
-    nickLbl->setPosition(Vec2(88.0f, 522.0f));
+    nickLbl->setPosition(Vec2(88.0f, 506.0f));
     contentLayer_->addChild(nickLbl, 3);
 
-    nickField_ = TouchInputField::create(Size(290.0f, 36.0f), "输入玩家昵称...", 16,
+    nickField_ = TouchInputField::create(Size(290.0f, 34.0f), "输入玩家昵称...", 16,
                                          TouchInputField::FilterMode::AnySingleLine, 15.0f);
-    nickField_->setPosition(Vec2(88.0f, 474.0f));
+    nickField_->setPosition(Vec2(88.0f, 460.0f));
     nickField_->setText(nickname_);
     nickField_->setOnChanged([this](const std::string& v) { nickname_ = v; });
     contentLayer_->addChild(nickField_, 3);
 
-    auto* randNickBtn = UiTheme::makeButton("随机昵称", Size(106.0f, 36.0f), [this]() {
+    auto* randNickBtn = UiTheme::makeButton("随机昵称", Size(106.0f, 34.0f), [this]() {
         const auto tag = static_cast<unsigned int>(
             std::chrono::high_resolution_clock::now().time_since_epoch().count() % 9000 + 1000);
         nickname_ = "Player" + std::to_string(tag);
         if (nickField_) nickField_->setText(nickname_);
     }, false, 14.0f);
-    randNickBtn->setPosition(Vec2(438.0f, 492.0f));
+    randNickBtn->setPosition(Vec2(438.0f, 477.0f));
+    contentLayer_->addChild(randNickBtn, 3);
+
+    auto* srvLbl = UiTheme::makeLabel("云服务器地址 (自动保存)", 14.5f, theme::kCreamText);
+    srvLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
+    srvLbl->setPosition(Vec2(88.0f, 434.0f));
+    contentLayer_->addChild(srvLbl, 3);
+
+    cloudServerField_ = TouchInputField::create(Size(290.0f, 34.0f), kDefaultCloudServerAddress, 48,
+                                                TouchInputField::FilterMode::HostPort, 14.5f);
+    cloudServerField_->setPosition(Vec2(88.0f, 388.0f));
+    cloudServerField_->setText(cloudServerInput_);
+    cloudServerField_->setOnChanged([this](const std::string& v) {
+        cloudServerInput_ = v;
+        if (!v.empty()) {
+            SceneNavigator::instance().settings().cloudServer = v;
+            SceneNavigator::instance().saveSettings();
+        }
+    });
+    contentLayer_->addChild(cloudServerField_, 3);
+
+    auto* resetSrvBtn = UiTheme::makeButton("默认地址", Size(106.0f, 34.0f), [this]() {
+        cloudServerInput_ = kDefaultCloudServerAddress;
+        if (cloudServerField_) cloudServerField_->setText(cloudServerInput_);
+        SceneNavigator::instance().settings().cloudServer = cloudServerInput_;
+        SceneNavigator::instance().saveSettings();
+        requestCloudRoomsRefresh();
+    }, false, 13.5f);
+    resetSrvBtn->setPosition(Vec2(438.0f, 405.0f));
+    contentLayer_->addChild(resetSrvBtn, 3);
+
+    auto* seedLbl = UiTheme::makeLabel("冒险种子 (可选)", 14.5f, theme::kCreamText);
+    seedLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
+    seedLbl->setPosition(Vec2(88.0f, 362.0f));
+    contentLayer_->addChild(seedLbl, 3);
+
+    seedField_ = TouchInputField::create(Size(404.0f, 34.0f), "留空则自动生成", 18,
+                                         TouchInputField::FilterMode::SeedChars, 15.0f);
+    seedField_->setPosition(Vec2(88.0f, 316.0f));
+    seedField_->setText(seedInput_);
+    seedField_->setOnChanged([this](const std::string& v) { seedInput_ = v; });
+    contentLayer_->addChild(seedField_, 3);
+
+    auto* createCloudBtn = UiTheme::makeButton("创建云端房间 (2-4人)", Size(404.0f, 44.0f), [this, unfocusAll]() {
+        unfocusAll();
+        std::string host;
+        std::uint16_t port = kDefaultMultiplayerPort;
+        if (!NetUtils::parseHostPort(cloudServerInput_, host, port, kDefaultMultiplayerPort)) {
+            setStatus("云服务器地址无效，示例：47.111.227.221:27555", true);
+            return;
+        }
+        SceneNavigator::instance().settings().cloudServer = cloudServerInput_;
+        SceneNavigator::instance().saveSettings();
+
+        std::uint64_t seed = static_cast<std::uint64_t>(
+            std::chrono::high_resolution_clock::now().time_since_epoch().count() & 0xFFFFFFFFULL);
+        SeedCodec::parseSeedString(seedInput_, seed);
+
+        auto net = std::make_shared<NetMultiplayerTransport>();
+        std::string err;
+        const std::string name = nickname_.empty() ? "Host" : nickname_;
+        setStatus("正在云服务器创建房间...", false);
+        if (!net->createCloudRoom(host, port, name, name + " 的尖塔房间", seed, true, &err)) {
+            setStatus("创建云端房间失败：" + err, true);
+            return;
+        }
+        scanner_.stop();
+        net_ = net;
+        SceneNavigator::instance().setNetTransport(net_);
+        setStatus("已创建云端房间 " + net_->roomCode() + "，分享房间号给队友即可加入！", false);
+        rebuildCurrentView();
+    }, true, 18.0f);
+    createCloudBtn->setPosition(Vec2(291.0f, 276.0f));
+    contentLayer_->addChild(createCloudBtn, 3);
+
+    auto* sep = DrawNode::create();
+    sep->drawLine(Vec2(84.0f, 240.0f), Vec2(498.0f, 240.0f), Color4F(0.65f, 0.54f, 0.34f, 0.45f));
+    contentLayer_->addChild(sep, 2);
+
+    auto* codeLbl = UiTheme::makeLabel("输入 6 位房间号加入", 14.5f, theme::kCreamText);
+    codeLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
+    codeLbl->setPosition(Vec2(88.0f, 218.0f));
+    contentLayer_->addChild(codeLbl, 3);
+
+    roomCodeField_ = TouchInputField::create(Size(290.0f, 36.0f), "如 A7K9M2", 8,
+                                             TouchInputField::FilterMode::SeedChars, 16.0f);
+    roomCodeField_->setPosition(Vec2(88.0f, 170.0f));
+    roomCodeField_->setText(roomCodeInput_);
+    roomCodeField_->setOnChanged([this](const std::string& v) { roomCodeInput_ = v; });
+    contentLayer_->addChild(roomCodeField_, 3);
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* codeAuxBtn = UiTheme::makeButton("清空", Size(106.0f, 36.0f), [this]() {
+        roomCodeInput_.clear();
+        if (roomCodeField_) roomCodeField_->setText("");
+    }, false, 14.0f);
+#else
+    auto* codeAuxBtn = UiTheme::makeButton("粘贴房间号", Size(106.0f, 36.0f), [this]() {
+        const std::string clip = TouchInputField::readClipboardText();
+        if (!clip.empty()) {
+            roomCodeInput_ = TouchInputField::sanitize(clip, TouchInputField::FilterMode::SeedChars, 8);
+            if (roomCodeField_) roomCodeField_->setText(roomCodeInput_);
+        }
+    }, false, 13.5f);
+#endif
+    codeAuxBtn->setPosition(Vec2(438.0f, 188.0f));
+    contentLayer_->addChild(codeAuxBtn, 3);
+
+    auto* joinCodeBtn = UiTheme::makeButton("通过房间号加入", Size(404.0f, 42.0f), [this, unfocusAll]() {
+        unfocusAll();
+        std::string host;
+        std::uint16_t port = kDefaultMultiplayerPort;
+        if (!NetUtils::parseHostPort(cloudServerInput_, host, port, kDefaultMultiplayerPort)) {
+            setStatus("云服务器地址无效，示例：47.111.227.221:27555", true);
+            return;
+        }
+        SceneNavigator::instance().settings().cloudServer = cloudServerInput_;
+        SceneNavigator::instance().saveSettings();
+
+        auto net = std::make_shared<NetMultiplayerTransport>();
+        std::string err;
+        const std::string name = nickname_.empty() ? "Player" : nickname_;
+        if (!net->joinCloudRoom(host, port, roomCodeInput_, name, &err)) {
+            setStatus("加入云端房间失败：" + err, true);
+            return;
+        }
+        scanner_.stop();
+        net_ = net;
+        SceneNavigator::instance().setNetTransport(net_);
+        setStatus("已加入云端房间 " + net_->roomCode() + "！等待房主进入选角。", false);
+        rebuildCurrentView();
+    }, false, 17.0f);
+    joinCodeBtn->setPosition(Vec2(291.0f, 138.0f));
+    contentLayer_->addChild(joinCodeBtn, 3);
+
+    auto* backBtn = UiTheme::makeButton("返回主菜单", Size(210.0f, 34.0f), [this]() {
+        scanner_.stop();
+        SceneNavigator::instance().gotoTitle();
+    }, false, 15.0f);
+    backBtn->setPosition(Vec2(291.0f, 96.0f));
+    contentLayer_->addChild(backBtn, 3);
+
+    // Right Panel: Cloud Public Room Browser (x = 550..1224, y = 78..572)
+    auto* rightPanel = UiTheme::makePanel(Size(674.0f, 494.0f));
+    rightPanel->setPosition(Vec2(887.0f, 325.0f));
+    rightPanel->setOpacity(232);
+    contentLayer_->addChild(rightPanel, 1);
+
+    auto* rightTitle = UiTheme::makeLabel("云端公开房间列表", 21.5f, theme::kGoldText);
+    rightTitle->setPosition(Vec2(790.0f, 544.0f));
+    contentLayer_->addChild(rightTitle, 3);
+
+    auto* refreshBtn = UiTheme::makeButton("刷新列表", Size(124.0f, 34.0f), [this]() {
+        requestCloudRoomsRefresh();
+    }, false, 14.5f);
+    refreshBtn->setPosition(Vec2(1134.0f, 544.0f));
+    contentLayer_->addChild(refreshBtn, 3);
+
+    cloudListNode_ = Node::create();
+    contentLayer_->addChild(cloudListNode_, 3);
+    refreshCloudListUI();
+}
+
+void MultiplayerLobbyScene::buildLanEntryContent(std::function<void()> unfocusAll) {
+    // Left Panel: Create Room + Direct IP Join (x = 58..524, y = 78..572)
+    auto* leftPanel = UiTheme::makePanel(Size(466.0f, 494.0f));
+    leftPanel->setPosition(Vec2(291.0f, 325.0f));
+    leftPanel->setOpacity(232);
+    contentLayer_->addChild(leftPanel, 1);
+
+    auto* leftTitle = UiTheme::makeLabel("局域网 / IP 直连", 21.0f, theme::kGoldText);
+    leftTitle->setPosition(Vec2(291.0f, 544.0f));
+    contentLayer_->addChild(leftTitle, 3);
+
+    auto* nickLbl = UiTheme::makeLabel("玩家昵称", 14.5f, theme::kCreamText);
+    nickLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
+    nickLbl->setPosition(Vec2(88.0f, 506.0f));
+    contentLayer_->addChild(nickLbl, 3);
+
+    nickField_ = TouchInputField::create(Size(290.0f, 34.0f), "输入玩家昵称...", 16,
+                                         TouchInputField::FilterMode::AnySingleLine, 15.0f);
+    nickField_->setPosition(Vec2(88.0f, 460.0f));
+    nickField_->setText(nickname_);
+    nickField_->setOnChanged([this](const std::string& v) { nickname_ = v; });
+    contentLayer_->addChild(nickField_, 3);
+
+    auto* randNickBtn = UiTheme::makeButton("随机昵称", Size(106.0f, 34.0f), [this]() {
+        const auto tag = static_cast<unsigned int>(
+            std::chrono::high_resolution_clock::now().time_since_epoch().count() % 9000 + 1000);
+        nickname_ = "Player" + std::to_string(tag);
+        if (nickField_) nickField_->setText(nickname_);
+    }, false, 14.0f);
+    randNickBtn->setPosition(Vec2(438.0f, 477.0f));
     contentLayer_->addChild(randNickBtn, 3);
 
     // Host Room Section
     auto* hostSec = DrawNode::create();
-    hostSec->drawLine(Vec2(84.0f, 452.0f), Vec2(498.0f, 452.0f), Color4F(0.65f, 0.54f, 0.34f, 0.45f));
+    hostSec->drawLine(Vec2(84.0f, 444.0f), Vec2(498.0f, 444.0f), Color4F(0.65f, 0.54f, 0.34f, 0.45f));
     contentLayer_->addChild(hostSec, 2);
 
     auto* portLbl = UiTheme::makeLabel("监听端口", 14.5f, theme::kCreamText);
     portLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
-    portLbl->setPosition(Vec2(88.0f, 428.0f));
+    portLbl->setPosition(Vec2(88.0f, 420.0f));
     contentLayer_->addChild(portLbl, 3);
 
     portField_ = TouchInputField::create(Size(124.0f, 34.0f), "27555", 5,
                                          TouchInputField::FilterMode::DigitsOnly, 15.0f);
-    portField_->setPosition(Vec2(88.0f, 382.0f));
+    portField_->setPosition(Vec2(88.0f, 374.0f));
     portField_->setText(portInput_);
     portField_->setOnChanged([this](const std::string& v) { portInput_ = v; });
     contentLayer_->addChild(portField_, 3);
 
     auto* seedLbl = UiTheme::makeLabel("冒险种子 (可选)", 14.5f, theme::kCreamText);
     seedLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
-    seedLbl->setPosition(Vec2(230.0f, 428.0f));
+    seedLbl->setPosition(Vec2(230.0f, 420.0f));
     contentLayer_->addChild(seedLbl, 3);
 
     seedField_ = TouchInputField::create(Size(262.0f, 34.0f), "留空则自动生成", 18,
                                          TouchInputField::FilterMode::SeedChars, 15.0f);
-    seedField_->setPosition(Vec2(230.0f, 382.0f));
+    seedField_->setPosition(Vec2(230.0f, 374.0f));
     seedField_->setText(seedInput_);
     seedField_->setOnChanged([this](const std::string& v) { seedInput_ = v; });
     contentLayer_->addChild(seedField_, 3);
@@ -286,10 +545,10 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
     myIpLbl->setHorizontalAlignment(TextHAlignment::LEFT);
     myIpLbl->setOverflow(Label::Overflow::SHRINK);
     myIpLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
-    myIpLbl->setPosition(Vec2(88.0f, 354.0f));
+    myIpLbl->setPosition(Vec2(88.0f, 346.0f));
     contentLayer_->addChild(myIpLbl, 3);
 
-    auto* hostBtn = UiTheme::makeButton("创建房间 (作为房主 · 2-4人)", Size(404.0f, 46.0f), [this, unfocusAll]() {
+    auto* hostBtn = UiTheme::makeButton("创建局域网房间 (2-4人)", Size(404.0f, 44.0f), [this, unfocusAll]() {
         unfocusAll();
         std::uint16_t port = kDefaultMultiplayerPort;
         if (!portInput_.empty()) {
@@ -310,25 +569,25 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
         scanner_.stop();
         net_ = net;
         SceneNavigator::instance().setNetTransport(net_);
-        setStatus("已创建房间，等待至少 1 名队友连接后再进入选角。", false);
+        setStatus("已创建局域网房间，等待至少 1 名队友连接后再进入选角。", false);
         rebuildCurrentView();
-    }, true, 18.0f);
-    hostBtn->setPosition(Vec2(291.0f, 306.0f));
+    }, true, 17.5f);
+    hostBtn->setPosition(Vec2(291.0f, 298.0f));
     contentLayer_->addChild(hostBtn, 3);
 
     // Direct IP Join Section
     auto* ipSec = DrawNode::create();
-    ipSec->drawLine(Vec2(84.0f, 260.0f), Vec2(498.0f, 260.0f), Color4F(0.65f, 0.54f, 0.34f, 0.45f));
+    ipSec->drawLine(Vec2(84.0f, 254.0f), Vec2(498.0f, 254.0f), Color4F(0.65f, 0.54f, 0.34f, 0.45f));
     contentLayer_->addChild(ipSec, 2);
 
-    auto* ipLbl = UiTheme::makeLabel("通过 IP 直连 (格式: IP 或 IP:端口)", 15.0f, theme::kCreamText);
+    auto* ipLbl = UiTheme::makeLabel("通过 IP 直连 (格式: IP 或 IP:端口)", 14.5f, theme::kCreamText);
     ipLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
-    ipLbl->setPosition(Vec2(88.0f, 238.0f));
+    ipLbl->setPosition(Vec2(88.0f, 232.0f));
     contentLayer_->addChild(ipLbl, 3);
 
     ipField_ = TouchInputField::create(Size(290.0f, 36.0f), "如 192.168.1.10:27555", 40,
                                        TouchInputField::FilterMode::HostPort, 15.0f);
-    ipField_->setPosition(Vec2(88.0f, 190.0f));
+    ipField_->setPosition(Vec2(88.0f, 184.0f));
     ipField_->setText(ipInput_);
     ipField_->setOnChanged([this](const std::string& v) { ipInput_ = v; });
     contentLayer_->addChild(ipField_, 3);
@@ -347,10 +606,10 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
         }
     }, false, 14.0f);
 #endif
-    pasteBtn->setPosition(Vec2(438.0f, 208.0f));
+    pasteBtn->setPosition(Vec2(438.0f, 202.0f));
     contentLayer_->addChild(pasteBtn, 3);
 
-    auto* joinIpBtn = UiTheme::makeButton("通过 IP 连接房间", Size(404.0f, 44.0f), [this, unfocusAll]() {
+    auto* joinIpBtn = UiTheme::makeButton("通过 IP 连接房间", Size(404.0f, 42.0f), [this, unfocusAll]() {
         unfocusAll();
         std::string host;
         std::uint16_t port = kDefaultMultiplayerPort;
@@ -370,38 +629,137 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
         SceneNavigator::instance().setNetTransport(net_);
         setStatus("连接成功！等待房主进入角色选择。", false);
         rebuildCurrentView();
-    }, false, 17.5f);
-    joinIpBtn->setPosition(Vec2(291.0f, 146.0f));
+    }, false, 17.0f);
+    joinIpBtn->setPosition(Vec2(291.0f, 144.0f));
     contentLayer_->addChild(joinIpBtn, 3);
 
-    auto* backBtn = UiTheme::makeButton("返回主菜单", Size(210.0f, 38.0f), [this]() {
+    auto* backBtn = UiTheme::makeButton("返回主菜单", Size(210.0f, 34.0f), [this]() {
         scanner_.stop();
         SceneNavigator::instance().gotoTitle();
-    }, false, 15.5f);
-    backBtn->setPosition(Vec2(291.0f, 98.0f));
+    }, false, 15.0f);
+    backBtn->setPosition(Vec2(291.0f, 96.0f));
     contentLayer_->addChild(backBtn, 3);
 
-    // Right Panel: LAN Auto-Discovery Room Browser (x = 550..1224, y = 78..602)
-    auto* rightPanel = UiTheme::makePanel(Size(674.0f, 524.0f));
-    rightPanel->setPosition(Vec2(887.0f, 340.0f));
+    // Right Panel: LAN Auto-Discovery Room Browser (x = 550..1224, y = 78..572)
+    auto* rightPanel = UiTheme::makePanel(Size(674.0f, 494.0f));
+    rightPanel->setPosition(Vec2(887.0f, 325.0f));
     rightPanel->setOpacity(232);
     contentLayer_->addChild(rightPanel, 1);
 
-    auto* rightTitle = UiTheme::makeLabel("局域网房间列表 (自动扫描中)", 22.0f, theme::kGoldText);
-    rightTitle->setPosition(Vec2(820.0f, 566.0f));
+    auto* rightTitle = UiTheme::makeLabel("局域网房间列表 (自动扫描中)", 21.5f, theme::kGoldText);
+    rightTitle->setPosition(Vec2(820.0f, 544.0f));
     contentLayer_->addChild(rightTitle, 3);
 
     auto* refreshBtn = UiTheme::makeButton("立即刷新", Size(116.0f, 34.0f), [this]() {
         lastLanSig_.clear();
         refreshLanList();
     }, false, 14.5f);
-    refreshBtn->setPosition(Vec2(1134.0f, 566.0f));
+    refreshBtn->setPosition(Vec2(1134.0f, 544.0f));
     contentLayer_->addChild(refreshBtn, 3);
 
     lanListNode_ = Node::create();
     contentLayer_->addChild(lanListNode_, 3);
 
     refreshLanList();
+}
+
+void MultiplayerLobbyScene::requestCloudRoomsRefresh() {
+    std::string host;
+    std::uint16_t port = kDefaultMultiplayerPort;
+    if (!NetUtils::parseHostPort(cloudServerInput_, host, port, kDefaultMultiplayerPort)) {
+        cachedCloudRooms_.clear();
+        cloudRoomsHint_ = "云服务器地址格式无效\n示例：47.111.227.221:27555";
+        refreshCloudListUI();
+        return;
+    }
+    auto state = cloudFetch_;
+    {
+        std::lock_guard<std::mutex> lk(state->mutex);
+        if (state->inFlight) return;
+        state->inFlight = true;
+        state->hasResult = false;
+    }
+    cloudRoomsHint_ = "正在查询云服务器房间列表...";
+    refreshCloudListUI();
+
+    std::thread([state, host, port]() {
+        std::vector<CloudRoomSummary> rooms;
+        std::string err;
+        const bool ok = NetUtils::fetchCloudRooms(host, port, rooms, &err, 3000);
+        {
+            std::lock_guard<std::mutex> lk(state->mutex);
+            state->ok = ok;
+            state->rooms = std::move(rooms);
+            state->error = std::move(err);
+            state->hasResult = true;
+            state->inFlight = false;
+        }
+    }).detach();
+}
+
+void MultiplayerLobbyScene::refreshCloudListUI() {
+    if (!cloudListNode_) return;
+    cloudListNode_->removeAllChildren();
+    if (cachedCloudRooms_.empty()) {
+        auto* emptyLbl = UiTheme::makeLabel(cloudRoomsHint_, 17.0f, theme::kMutedText, TextHAlignment::CENTER, 560.0f);
+        emptyLbl->setPosition(Vec2(887.0f, 340.0f));
+        cloudListNode_->addChild(emptyLbl);
+        return;
+    }
+
+    float y = 482.0f;
+    for (std::size_t i = 0; i < cachedCloudRooms_.size() && i < 6; ++i) {
+        const auto& r = cachedCloudRooms_[i];
+        auto* card = DrawNode::create();
+        card->drawSolidRect(Vec2(582.0f, y - 30.0f), Vec2(1192.0f, y + 30.0f), Color4F(0.08f, 0.10f, 0.16f, 0.90f));
+        card->drawRect(Vec2(582.0f, y - 30.0f), Vec2(1192.0f, y + 30.0f),
+                       r.joinable ? Color4F(0.75f, 0.62f, 0.30f, 0.85f) : Color4F(0.45f, 0.45f, 0.48f, 0.65f));
+        cloudListNode_->addChild(card, 0);
+
+        auto* rName = UiTheme::makeLabel(r.roomName, 17.5f, theme::kGoldText);
+        rName->setAnchorPoint(Vec2(0.0f, 0.5f));
+        rName->setDimensions(330.0f, 26.0f);
+        rName->setVerticalAlignment(TextVAlignment::CENTER);
+        rName->setOverflow(Label::Overflow::SHRINK);
+        rName->setPosition(Vec2(602.0f, y + 10.0f));
+        cloudListNode_->addChild(rName, 1);
+
+        const std::string meta = "房间号: " + r.roomCode +
+                                 "  ·  房主: " + r.hostName +
+                                 "  ·  人数: " + std::to_string(r.playerCount) + "/" + std::to_string(r.maxPlayers);
+        auto* rMeta = UiTheme::makeLabel(meta, 13.5f, theme::kCreamText);
+        rMeta->setAnchorPoint(Vec2(0.0f, 0.5f));
+        rMeta->setPosition(Vec2(602.0f, y - 13.0f));
+        cloudListNode_->addChild(rMeta, 1);
+
+        auto* joinBtn = UiTheme::makeButton(r.joinable ? "加入" : "不可加入", Size(106.0f, 38.0f),
+            [this, code = r.roomCode]() {
+                std::string host;
+                std::uint16_t port = kDefaultMultiplayerPort;
+                if (!NetUtils::parseHostPort(cloudServerInput_, host, port, kDefaultMultiplayerPort)) {
+                    setStatus("云服务器地址无效", true);
+                    return;
+                }
+                auto net = std::make_shared<NetMultiplayerTransport>();
+                std::string err;
+                const std::string name = nickname_.empty() ? "Player" : nickname_;
+                if (!net->joinCloudRoom(host, port, code, name, &err)) {
+                    setStatus("加入失败：" + err, true);
+                    return;
+                }
+                scanner_.stop();
+                net_ = net;
+                SceneNavigator::instance().setNetTransport(net_);
+                setStatus("已加入云端房间 " + net_->roomCode() + "！等待房主进入选角。", false);
+                rebuildCurrentView();
+            }, r.joinable, 15.5f);
+        joinBtn->setPosition(Vec2(1122.0f, y));
+        joinBtn->setEnabled(r.joinable);
+        if (!r.joinable) joinBtn->setOpacity(120);
+        cloudListNode_->addChild(joinBtn, 2);
+
+        y -= 68.0f;
+    }
 }
 
 void MultiplayerLobbyScene::refreshLanList() {
@@ -416,7 +774,7 @@ void MultiplayerLobbyScene::refreshLanList() {
         return;
     }
 
-    float y = 500.0f;
+    float y = 482.0f;
     for (std::size_t i = 0; i < rooms.size() && i < 6; ++i) {
         const auto& r = rooms[i];
         auto* card = DrawNode::create();
@@ -478,12 +836,18 @@ void MultiplayerLobbyScene::buildWaitingRoom(const LobbyState& st) {
     roomTitle->setPosition(Vec2(640.0f, 558.0f));
     contentLayer_->addChild(roomTitle, 3);
 
-    const auto ips = NetUtils::getLocalLanIpv4Addresses();
-    std::string addrInfo = isHost
-                               ? ("邀请IP: " + ips[0] + ":" + std::to_string(st.port) + "   (同机测试可用 127.0.0.1:" + std::to_string(st.port) + ")")
-                               : ("已连接端口: " + std::to_string(st.port));
+    std::string addrInfo;
+    if (net_->isCloudRelay()) {
+        addrInfo = "云端房间号: " + st.roomCode + "   (分享给好友即可远程加入)";
+    } else {
+        const auto ips = NetUtils::getLocalLanIpv4Addresses();
+        addrInfo = isHost
+                       ? ("邀请IP: " + ips[0] + ":" + std::to_string(st.port) + "   (同机测试可用 127.0.0.1:" + std::to_string(st.port) + ")")
+                       : ("已连接端口: " + std::to_string(st.port));
+    }
     addrInfo += "   ·   当前人数: " + std::to_string(connCount) + " / " + std::to_string(kMaxCoopPlayers);
-    auto* infoLbl = UiTheme::makeLabel(addrInfo, 15.5f, theme::kBlueText);
+    auto* infoLbl = UiTheme::makeLabel(addrInfo, net_->isCloudRelay() ? 18.0f : 15.5f,
+                                       net_->isCloudRelay() ? theme::kGoldText : theme::kBlueText);
     infoLbl->setPosition(Vec2(640.0f, 520.0f));
     contentLayer_->addChild(infoLbl, 3);
 

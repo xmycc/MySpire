@@ -9,6 +9,7 @@ struct UserSettings {
     bool fastMode = false;
     bool screenShake = true;
     bool showHoverTooltip = true;
+    std::string cloudServer = "47.111.227.221:27555";
 
     std::string serializeToJson() const;
     bool deserializeFromJson(const std::string& jsonText);

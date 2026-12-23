@@ -3,7 +3,9 @@
 #include "cocos2d.h"
 #include "core/multiplayer/NetTransport.h"
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -21,9 +23,13 @@ public:
 private:
     void rebuildCurrentView();
     void buildEntryBrowser();
+    void buildCloudEntryContent(std::function<void()> unfocusAll);
+    void buildLanEntryContent(std::function<void()> unfocusAll);
     void buildWaitingRoom(const LobbyState& st);
     void buildCharacterSelect(const LobbyState& st);
     void refreshLanList();
+    void requestCloudRoomsRefresh();
+    void refreshCloudListUI();
     void updateHeroShowcase(CharacterClass cls);
     void setStatus(const std::string& msg, bool isError = false);
     void leaveLobbyToEntry(const std::string& reason = "");
@@ -33,9 +39,23 @@ private:
     cocos2d::Node* contentLayer_ = nullptr;
     cocos2d::Label* statusLabel_ = nullptr;
     cocos2d::Node* lanListNode_ = nullptr;
+    cocos2d::Node* cloudListNode_ = nullptr;
 
     std::shared_ptr<NetMultiplayerTransport> net_;
     LanDiscoveryScanner scanner_;
+
+    struct CloudFetchState {
+        std::mutex mutex;
+        bool inFlight = false;
+        bool hasResult = false;
+        bool ok = false;
+        std::vector<CloudRoomSummary> rooms;
+        std::string error;
+    };
+    std::shared_ptr<CloudFetchState> cloudFetch_;
+    std::vector<CloudRoomSummary> cachedCloudRooms_;
+    std::string cloudRoomsHint_ = "点击「刷新列表」获取云端公开房间";
+    bool cloudTab_ = true;
 
     LobbyPhase renderedPhase_ = LobbyPhase::Disconnected;
     std::string lastLobbySig_;
@@ -43,6 +63,8 @@ private:
     float lanRefreshTimer_ = 0.0f;
 
     std::string nickname_;
+    std::string cloudServerInput_ = kDefaultCloudServerAddress;
+    std::string roomCodeInput_;
     std::string ipInput_ = "127.0.0.1:27555";
     std::string portInput_ = "27555";
     std::string seedInput_;
@@ -51,6 +73,8 @@ private:
 
     // Cross-platform touch-friendly input fields (EditBox on mobile, DrawNode+Label on desktop)
     TouchInputField* nickField_ = nullptr;
+    TouchInputField* cloudServerField_ = nullptr;
+    TouchInputField* roomCodeField_ = nullptr;
     TouchInputField* portField_ = nullptr;
     TouchInputField* seedField_ = nullptr;
     TouchInputField* ipField_ = nullptr;
