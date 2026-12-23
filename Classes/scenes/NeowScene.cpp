@@ -77,9 +77,11 @@ bool NeowScene::init() {
         if (chosen) {
             choiceContainer->setVisible(false);
             waitLabel->setVisible(true);
-            waitLabel->setString("已选择赐福！等待队友完成 (" +
-                                 std::to_string(run.roomReadyCount()) + "/" +
-                                 std::to_string(run.requiredRoomReadyCount()) + ")...");
+            const std::string& sum = run.eventSummaryForPlayer(run.localPlayerId());
+            std::string txt = sum.empty() ? "已选择赐福！" : sum;
+            txt += "\n等待队友完成 (" + std::to_string(run.roomReadyCount()) + "/" +
+                   std::to_string(run.requiredRoomReadyCount()) + ")...";
+            waitLabel->setString(txt);
         }
     };
 
@@ -103,7 +105,33 @@ bool NeowScene::init() {
                             "选择一张牌进行升级",
                             run.localDeck(),
                             DeckViewerMode::PickToUpgrade,
-                            [&run, ch](CardInstanceId uid) {
+                            [ch](CardInstanceId uid) {
+                                GameCommand cmd;
+                                cmd.type = CommandType::CompleteNeow;
+                                cmd.choiceId = ch.id;
+                                cmd.cardUid = uid;
+                                SceneNavigator::instance().submitGameCommand(cmd);
+                            });
+                        addChild(ov, 35);
+                    } else if (ch.effect.rfind("remove_card", 0) == 0 || ch.effect.rfind("pay_gold_remove", 0) == 0) {
+                        auto* ov = DeckViewerOverlay::create(
+                            "选择一张牌进行移除",
+                            run.localDeck(),
+                            DeckViewerMode::PickToRemove,
+                            [ch](CardInstanceId uid) {
+                                GameCommand cmd;
+                                cmd.type = CommandType::CompleteNeow;
+                                cmd.choiceId = ch.id;
+                                cmd.cardUid = uid;
+                                SceneNavigator::instance().submitGameCommand(cmd);
+                            });
+                        addChild(ov, 35);
+                    } else if (ch.effect.rfind("transform_card", 0) == 0) {
+                        auto* ov = DeckViewerOverlay::create(
+                            "选择一张牌进行蜕变",
+                            run.localDeck(),
+                            DeckViewerMode::PickToTransform,
+                            [ch](CardInstanceId uid) {
                                 GameCommand cmd;
                                 cmd.type = CommandType::CompleteNeow;
                                 cmd.choiceId = ch.id;

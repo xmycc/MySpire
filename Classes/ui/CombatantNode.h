@@ -51,6 +51,7 @@ private:
 
     bool isMonster_ = false;
     bool dying_ = false;
+    bool downed_ = false;
     bool hasSpriteSheet_ = false;
     std::string spriteKey_;
     float baseScale_ = 1.0f;
@@ -70,6 +71,7 @@ private:
     cocos2d::Sprite* sprite_ = nullptr;
     cocos2d::Sprite* targetRing_ = nullptr;
     cocos2d::Label* nameLabel_ = nullptr;
+    cocos2d::Label* ostyBadgeLabel_ = nullptr;
     cocos2d::Sprite* hpBgSprite_ = nullptr;
     cocos2d::ProgressTimer* hpGhostBar_ = nullptr;
     cocos2d::ProgressTimer* hpFillBar_ = nullptr;

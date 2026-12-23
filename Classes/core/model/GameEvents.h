@@ -96,6 +96,16 @@ struct PilesChangedEvent {
     PlayerId playerId = PlayerId(1);
 };
 
+struct CardPlayStartedEvent {
+    CardInstanceId cardUid;
+    std::string cardId;
+    MonsterInstanceId targetMonster;
+    bool exhausted = false;
+    CardType cardType = CardType::Attack;
+    bool isAoe = false;
+    PlayerId playerId = PlayerId(1);
+};
+
 struct CardPlayedEvent {
     CardInstanceId cardUid;
     std::string cardId;

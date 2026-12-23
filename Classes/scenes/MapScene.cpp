@@ -107,10 +107,20 @@ bool MapScene::init() {
     addChild(bossLbl, 5);
 
     Label* voteStatusLbl = nullptr;
+    Label* voteRosterLbl = nullptr;
     if (run.isMultiplayer()) {
-        voteStatusLbl = UiTheme::makeLabel("路线投票: 0/" + std::to_string(run.requiredRoomReadyCount()), 14.0f, theme::kBlueText);
-        voteStatusLbl->setPosition(Vec2(1158.0f, 148.0f));
+        voteStatusLbl = UiTheme::makeLabel("路线投票: 0/" + std::to_string(run.requiredRoomReadyCount()) + " (需一致)", 13.0f, theme::kBlueText);
+        voteStatusLbl->setDimensions(198.0f, 34.0f);
+        voteStatusLbl->setHorizontalAlignment(TextHAlignment::CENTER);
+        voteStatusLbl->setVerticalAlignment(TextVAlignment::CENTER);
+        voteStatusLbl->setOverflow(Label::Overflow::SHRINK);
+        voteStatusLbl->setPosition(Vec2(1158.0f, 128.0f));
         addChild(voteStatusLbl, 5);
+
+        voteRosterLbl = UiTheme::makeLabel("", 12.0f, theme::kCreamText, TextHAlignment::LEFT, 198.0f);
+        voteRosterLbl->setAnchorPoint(Vec2(0.5f, 1.0f));
+        voteRosterLbl->setPosition(Vec2(1158.0f, 108.0f));
+        addChild(voteRosterLbl, 5);
     }
 
     // Scrollable Spire Map
@@ -239,9 +249,12 @@ bool MapScene::init() {
             const std::string rName = roomTypeNameCn(n.type);
             btn->addClickEventListener([&run, targetId](Ref*) {
                 if (run.isMultiplayer()) {
+                    const auto& votes = run.mapVote().votes();
+                    const auto it = votes.find(run.localPlayerId().value());
+                    const bool sameAsMine = (it != votes.end() && it->second == targetId);
                     GameCommand cmd;
                     cmd.type = CommandType::VoteMapNode;
-                    cmd.mapNodeId = targetId;
+                    cmd.mapNodeId = sameAsMine ? MapNodeId::invalid() : targetId;
                     SceneNavigator::instance().submitGameCommand(cmd);
                 } else if (run.enterMapNode(targetId)) {
                     SceneNavigator::instance().enterCurrentRoom();
@@ -284,26 +297,70 @@ bool MapScene::init() {
     scroll->jumpToPercentVertical(currentFrac * 100.0f);
 
     if (run.isMultiplayer()) {
-        auto refreshVotes = [&run, voteOverlay, voteStatusLbl, nodePos]() {
+        auto refreshVotes = [&run, voteOverlay, voteStatusLbl, voteRosterLbl, nodePos]() {
             if (!voteOverlay) return;
             voteOverlay->removeAllChildren();
             const auto& votes = run.mapVote().votes();
+            const int req = run.requiredRoomReadyCount();
+            const bool disagree = run.mapVote().hasDisagreement();
             if (voteStatusLbl) {
-                voteStatusLbl->setString("路线投票: " + std::to_string(votes.size()) + "/" + std::to_string(run.requiredRoomReadyCount()));
+                if (disagree) {
+                    voteStatusLbl->setString("意见分歧！请全员\n选择同一关卡 (" + std::to_string(votes.size()) + "/" + std::to_string(req) + ")");
+                    voteStatusLbl->setColor(theme::kRedText);
+                } else {
+                    voteStatusLbl->setString("路线投票: " + std::to_string(votes.size()) + "/" + std::to_string(req) + "\n(需全员一致进入)");
+                    voteStatusLbl->setColor(theme::kBlueText);
+                }
             }
-            std::unordered_map<std::uint32_t, int> counts;
-            for (const auto& kv : votes) counts[kv.second.value()] += 1;
-            for (const auto& kv : counts) {
+            if (voteRosterLbl) {
+                std::string roster;
+                for (const Player* p : run.partyPlayers()) {
+                    if (!p) continue;
+                    auto it = votes.find(p->uid.value());
+                    std::string targetTxt = "未选择";
+                    if (it != votes.end() && it->second.isValid()) {
+                        if (const MapNode* mn = run.map().findNode(it->second)) {
+                            targetTxt = roomTypeNameCn(mn->type);
+                        }
+                    }
+                    if (!roster.empty()) roster += "\n";
+                    roster += p->name() + ": " + targetTxt;
+                }
+                voteRosterLbl->setString(roster);
+            }
+
+            std::unordered_map<std::uint32_t, std::vector<const Player*>> votersByNode;
+            for (const Player* p : run.partyPlayers()) {
+                if (!p) continue;
+                auto it = votes.find(p->uid.value());
+                if (it != votes.end() && it->second.isValid()) {
+                    votersByNode[it->second.value()].push_back(p);
+                }
+            }
+            const PlayerId myId = run.localPlayerId();
+            for (const auto& kv : votersByNode) {
                 const MapNode* n = run.map().findNode(MapNodeId(kv.first));
                 if (!n) continue;
+                const auto& voters = kv.second;
                 const Vec2 p = nodePos(*n) + Vec2(28.0f, 22.0f);
                 auto* b = DrawNode::create();
-                b->drawSolidCircle(p, 13.0f, 0.0f, 18, Color4F(0.14f, 0.56f, 0.96f, 0.95f));
-                b->drawCircle(p, 13.0f, 0.0f, 18, false, Color4F(0.98f, 0.92f, 0.65f, 0.95f));
+                b->drawSolidCircle(p, 15.0f, 0.0f, 18,
+                                   (static_cast<int>(voters.size()) >= req) ? Color4F(0.16f, 0.68f, 0.34f, 0.95f)
+                                                                            : Color4F(0.14f, 0.56f, 0.96f, 0.95f));
+                b->drawCircle(p, 15.0f, 0.0f, 18, false, Color4F(0.98f, 0.92f, 0.65f, 0.95f));
                 voteOverlay->addChild(b, 0);
-                auto* t = UiTheme::makeLabel(std::to_string(kv.second), 13.0f, Color3B::WHITE);
+                auto* t = UiTheme::makeLabel(std::to_string(voters.size()) + "/" + std::to_string(req), 10.5f, Color3B::WHITE);
                 t->setPosition(p);
                 voteOverlay->addChild(t, 1);
+
+                float chipY = nodePos(*n).y + 42.0f;
+                for (const Player* vp : voters) {
+                    const bool isMe = (vp->uid == myId);
+                    auto* chip = UiTheme::makeLabel(vp->name(), 11.5f, isMe ? theme::kGoldText : theme::kGreenText);
+                    chip->setPosition(Vec2(nodePos(*n).x, chipY));
+                    voteOverlay->addChild(chip, 2);
+                    chipY += 15.0f;
+                }
             }
         };
         refreshVotes();

@@ -41,7 +41,7 @@ bool ShopScene::init() {
     shelfLayer_ = Node::create();
     addChild(shelfLayer_, 5);
 
-    auto* leaveBtn = UiTheme::makeButton(run.isMultiplayer() ? "准备离开" : "离开商店", Size(230.0f, 46.0f), [&run]() {
+    auto* leaveBtn = UiTheme::makeButton(run.isMultiplayer() ? "准备离开" : "离开商店", Size(240.0f, 46.0f), [&run]() {
         if (run.isMultiplayer()) {
             const bool cur = run.isPlayerRoomReady(run.localPlayerId());
             GameCommand cmd;
@@ -52,18 +52,37 @@ bool ShopScene::init() {
             run.completeNonCombatRoomAndOpenMap();
             SceneNavigator::instance().gotoMap();
         }
-    }, false, 18.5f);
+    }, false, 17.5f);
     leaveBtn->setPosition(Vec2(1110.0f, 60.0f));
     addChild(leaveBtn, 6);
 
+    Label* coopStatusLbl = nullptr;
     if (run.isMultiplayer()) {
-        SceneNavigator::instance().setOnCoopStateUpdated([this, &run, leaveBtn]() {
-            rebuildShelf();
+        coopStatusLbl = UiTheme::makeLabel("", 14.0f, theme::kCreamText, TextHAlignment::LEFT, 760.0f);
+        coopStatusLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
+        coopStatusLbl->setPosition(Vec2(180.0f, 60.0f));
+        addChild(coopStatusLbl, 6);
+
+        auto updateLeaveAndRoster = [&run, leaveBtn, coopStatusLbl]() {
             const bool meReady = run.isPlayerRoomReady(run.localPlayerId());
             const std::string prog = std::to_string(run.roomReadyCount()) + "/" + std::to_string(run.requiredRoomReadyCount());
             if (auto* lbl = dynamic_cast<Label*>(leaveBtn->getChildByName("btn_label"))) {
-                lbl->setString(meReady ? ("等待队友 (" + prog + ")") : ("准备离开 (" + prog + ")"));
+                lbl->setString(meReady ? ("等待队友 (" + prog + ") · 取消") : ("准备离开 (" + prog + ")"));
             }
+            if (coopStatusLbl) {
+                std::string txt = "独立商店 · ";
+                for (const Player* p : run.partyPlayers()) {
+                    if (!p) continue;
+                    txt += p->name() + (run.isPlayerRoomReady(p->uid) ? "[✓] " : "[逛店] ");
+                }
+                coopStatusLbl->setString(txt);
+            }
+        };
+        updateLeaveAndRoster();
+
+        SceneNavigator::instance().setOnCoopStateUpdated([this, updateLeaveAndRoster]() {
+            rebuildShelf();
+            updateLeaveAndRoster();
         });
     }
 
@@ -74,7 +93,7 @@ bool ShopScene::init() {
 void ShopScene::rebuildShelf() {
     shelfLayer_->removeAllChildren();
     auto& run = SceneNavigator::instance().run();
-    auto& shop = run.activeShop();
+    auto& shop = run.localShop();
     hudBar_->refresh();
 
     // 7 Cards across top shelf

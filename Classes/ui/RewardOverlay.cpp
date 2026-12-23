@@ -69,6 +69,13 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
     addChild(nextBtn, 4);
     nextBtnLabel_ = dynamic_cast<Label*>(nextBtn->getChildByName("btn_label"));
 
+    if (run.isMultiplayer()) {
+        auto* roster = UiTheme::makeLabel("", 13.5f, theme::kCreamText, TextHAlignment::CENTER, 520.0f);
+        roster->setName("coop_ready_roster");
+        roster->setPosition(Vec2(theme::kDesignW * 0.5f, 154.0f));
+        addChild(roster, 4);
+    }
+
     refresh();
     return true;
 }
@@ -80,6 +87,15 @@ void RewardOverlay::refresh() {
             const bool meReady = run_->isPlayerRoomReady(run_->localPlayerId());
             const std::string prog = std::to_string(run_->roomReadyCount()) + "/" + std::to_string(run_->requiredRoomReadyCount());
             nextBtnLabel_->setString(meReady ? ("等待队友 (" + prog + ") · 取消") : ("准备前进 (" + prog + ")"));
+            if (auto* roster = dynamic_cast<Label*>(getChildByName("coop_ready_roster"))) {
+                std::string txt;
+                for (const Player* p : run_->partyPlayers()) {
+                    if (!p) continue;
+                    if (!txt.empty()) txt += "   ";
+                    txt += p->name() + (run_->isPlayerRoomReady(p->uid) ? " [✓已准备]" : " [领取中]");
+                }
+                roster->setString(txt);
+            }
         } else {
             nextBtnLabel_->setString(run_->isPendingActTransition()
                                          ? (run_->currentAct() == 1 ? "前往第二幕 · 城市" : "前往第三幕 · 终幕")
@@ -91,8 +107,8 @@ void RewardOverlay::refresh() {
 
 void RewardOverlay::rebuildList() {
     contentNode_->removeAllChildren();
-    auto& rw = run_->pendingRewards();
     const PlayerId myId = run_->localPlayerId();
+    auto& rw = run_->pendingRewardsForPlayer(myId);
     float y = 500.0f;
 
     if (!run_->hasClaimedReward(myId, 0) && rw.gold > 0) {
@@ -202,7 +218,7 @@ void RewardOverlay::showCardPicker() {
     hdr->setPosition(Vec2(theme::kDesignW * 0.5f, 610.0f));
     pickerNode_->addChild(hdr, 2);
 
-    const auto& choices = run_->pendingRewards().cardChoices;
+    const auto& choices = run_->pendingRewardsForPlayer(run_->localPlayerId()).cardChoices;
     const float spacing = 290.0f;
     const float startX = theme::kDesignW * 0.5f - (choices.size() - 1) * 0.5f * spacing;
 

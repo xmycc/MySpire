@@ -88,13 +88,19 @@ bool EventScene::init() {
         SceneNavigator::instance().saveRun();
     };
 
+    Label* coopRosterLbl = nullptr;
     if (run.isMultiplayer()) {
-        SceneNavigator::instance().setOnCoopStateUpdated([&run, hud, body, choiceContainer, continueBtn]() {
+        coopRosterLbl = UiTheme::makeLabel("", 14.0f, theme::kCreamText, TextHAlignment::CENTER, 600.0f);
+        coopRosterLbl->setPosition(Vec2(845.0f, 118.0f));
+        addChild(coopRosterLbl, 5);
+
+        auto updateEventCoop = [&run, hud, body, choiceContainer, continueBtn, coopRosterLbl]() {
             if (hud) hud->refresh();
             const PlayerId myId = run.localPlayerId();
             if (run.hasPlayerResolvedEvent(myId)) {
                 choiceContainer->setVisible(false);
-                body->setString("你已完成本次事件抉择，点击下方「准备前进」与队友同步继续。");
+                const std::string& sum = run.eventSummaryForPlayer(myId);
+                body->setString(sum.empty() ? "你已完成本次事件抉择，点击下方「准备前进」与队友同步继续。" : sum);
                 continueBtn->setVisible(true);
                 const bool meReady = run.isPlayerRoomReady(myId);
                 const std::string prog = std::to_string(run.roomReadyCount()) + "/" + std::to_string(run.requiredRoomReadyCount());
@@ -102,11 +108,26 @@ bool EventScene::init() {
                     lbl->setString(meReady ? ("等待队友 (" + prog + ") · 取消") : ("准备前进 (" + prog + ")"));
                 }
             }
-        });
+            if (coopRosterLbl) {
+                std::string txt;
+                for (const Player* p : run.partyPlayers()) {
+                    if (!p) continue;
+                    if (!txt.empty()) txt += "   ";
+                    txt += p->name();
+                    if (run.isPlayerRoomReady(p->uid)) txt += "[✓准备]";
+                    else if (run.hasPlayerResolvedEvent(p->uid)) txt += "[已抉择]";
+                    else txt += "[选择中]";
+                }
+                coopRosterLbl->setString(txt);
+            }
+        };
+        updateEventCoop();
+        SceneNavigator::instance().setOnCoopStateUpdated(updateEventCoop);
     }
 
     if (run.hasPlayerResolvedEvent(run.localPlayerId())) {
-        body->setString(run.eventSummary().empty() ? "事件已完成，可以继续前进了。" : run.eventSummary());
+        const std::string& sum = run.eventSummaryForPlayer(run.localPlayerId());
+        body->setString(sum.empty() ? "事件已完成，可以继续前进了。" : sum);
         continueBtn->setVisible(true);
     } else if (ev && !ev->choices.empty()) {
         const float bodyBottom = 536.0f - std::max(44.0f, body->getContentSize().height);

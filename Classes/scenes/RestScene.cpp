@@ -37,10 +37,10 @@ bool RestScene::init() {
     const bool alreadyDone = run.hasPlayerTakenRestAction(myId);
     actionTaken_ = alreadyDone;
 
-    statusLbl_ = UiTheme::makeLabel(
-        alreadyDone ? "你已完成休整，随时可以继续前进。" : "在温暖的火光旁休整或锻造卡牌",
-        20.0f,
-        theme::kCreamText);
+    const std::string initialMsg = alreadyDone
+                                       ? (run.restSummaryForPlayer(myId).empty() ? "你已完成休整，随时可以继续前进。" : run.restSummaryForPlayer(myId))
+                                       : "在温暖的火光旁休整或锻造卡牌";
+    statusLbl_ = UiTheme::makeLabel(initialMsg, 20.0f, theme::kCreamText);
     statusLbl_->setPosition(Vec2(640.0f, 545.0f));
     addChild(statusLbl_, 2);
 
@@ -117,20 +117,27 @@ bool RestScene::init() {
     addChild(smithBtn_, 4);
 
     ui::Button* mendBtn = nullptr;
+    Label* partyRosterLbl = nullptr;
+    auto targetAllyId = std::make_shared<PlayerId>(PlayerId::invalid());
     if (isCoop) {
-        Player* bestAlly = nullptr;
-        for (Player* p : run.partyPlayers()) {
-            if (!p || p->uid == myId || !p->isAlive()) continue;
-            if (!bestAlly || p->hp() < bestAlly->hp()) bestAlly = p;
-        }
+        auto refreshMendTarget = [&run, myId, targetAllyId]() -> Player* {
+            Player* bestAlly = nullptr;
+            for (Player* p : run.partyPlayers()) {
+                if (!p || p->uid == myId || !p->isAlive()) continue;
+                if (!bestAlly || p->hp() < bestAlly->hp()) bestAlly = p;
+            }
+            *targetAllyId = bestAlly ? bestAlly->uid : PlayerId::invalid();
+            return bestAlly;
+        };
+        Player* bestAlly = refreshMendTarget();
         const std::string mendTitle = bestAlly
                                           ? ("治疗队友\n(" + bestAlly->name() + " +30%)")
                                           : "治疗队友 (无可用目标)";
-        mendBtn = UiTheme::makeButton(mendTitle, Size(290.0f, 58.0f), [this, bestAlly]() {
-            if (actionTaken_ || !bestAlly) return;
+        mendBtn = UiTheme::makeButton(mendTitle, Size(290.0f, 58.0f), [this, targetAllyId]() {
+            if (actionTaken_ || !targetAllyId->isValid()) return;
             GameCommand cmd;
             cmd.type = CommandType::RestMendAlly;
-            cmd.targetAlly = bestAlly->uid;
+            cmd.targetAlly = *targetAllyId;
             SceneNavigator::instance().submitGameCommand(cmd);
         }, false, 16.5f);
         mendBtn->setPosition(Vec2(960.0f, 440.0f));
@@ -138,18 +145,41 @@ bool RestScene::init() {
         mendBtn->setEnabled(canMend);
         if (!canMend) mendBtn->setOpacity(130);
         addChild(mendBtn, 4);
-    }
 
-    if (isCoop) {
-        SceneNavigator::instance().setOnCoopStateUpdated([this, &run, myId, mendBtn]() {
+        partyRosterLbl = UiTheme::makeLabel("", 15.0f, theme::kCreamText, TextHAlignment::CENTER, 920.0f);
+        partyRosterLbl->setPosition(Vec2(640.0f, 200.0f));
+        addChild(partyRosterLbl, 4);
+
+        auto updateCoopRoster = [this, &run, myId, mendBtn, partyRosterLbl, refreshMendTarget]() {
             if (hud_) hud_->refresh();
             const bool doneNow = run.hasPlayerTakenRestAction(myId);
             if (doneNow && !actionTaken_) {
-                markDoneUi("休整完成！点击下方「准备前进」与队友同步出发。");
+                const std::string sum = run.restSummaryForPlayer(myId);
+                markDoneUi(sum.empty() ? "休整完成！点击下方「准备前进」与队友同步出发。" : sum);
+            } else if (doneNow && !run.restSummaryForPlayer(myId).empty() && statusLbl_) {
+                statusLbl_->setString(run.restSummaryForPlayer(myId));
             }
-            if (mendBtn && doneNow) {
-                mendBtn->setEnabled(false);
-                mendBtn->setOpacity(130);
+            if (mendBtn) {
+                Player* best = refreshMendTarget();
+                if (auto* ml = dynamic_cast<Label*>(mendBtn->getChildByName("btn_label"))) {
+                    ml->setString(best ? ("治疗队友\n(" + best->name() + " " + std::to_string(best->hp()) + "/" + std::to_string(best->maxHp()) + ")")
+                                       : "治疗队友 (无可用目标)");
+                }
+                const bool canMend = !doneNow && best != nullptr;
+                mendBtn->setEnabled(canMend);
+                mendBtn->setOpacity(canMend ? 255 : 130);
+            }
+            if (partyRosterLbl) {
+                std::string txt;
+                for (const Player* p : run.partyPlayers()) {
+                    if (!p) continue;
+                    if (!txt.empty()) txt += "   |   ";
+                    txt += p->name() + " " + std::to_string(p->hp()) + "/" + std::to_string(p->maxHp());
+                    if (run.isPlayerRoomReady(p->uid)) txt += " [✓准备]";
+                    else if (run.hasPlayerTakenRestAction(p->uid)) txt += " [已休整]";
+                    else txt += " [休整中]";
+                }
+                partyRosterLbl->setString(txt);
             }
             if (proceedBtn_) {
                 const bool meReady = run.isPlayerRoomReady(myId);
@@ -158,7 +188,9 @@ bool RestScene::init() {
                     lbl->setString(meReady ? ("等待队友 (" + prog + ") · 取消") : ("准备前进 (" + prog + ")"));
                 }
             }
-        });
+        };
+        updateCoopRoster();
+        SceneNavigator::instance().setOnCoopStateUpdated(updateCoopRoster);
     }
 
     return true;

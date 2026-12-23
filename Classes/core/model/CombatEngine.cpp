@@ -132,6 +132,7 @@ void CombatEngine::startCoopCombat(const std::vector<std::vector<CardInstance>>&
 
         s.discardedThisTurn = false;
         s.turnEnded = false;
+        s.turnForcedEnded = false;
         s.cardsPlayedThisTurn = 0;
         s.pendingChoice = PendingCardChoice{};
         s.inFlightCard.reset();
@@ -217,11 +218,13 @@ void CombatEngine::beginPlayerTurn() {
         Player& p = *s.player;
         if (!p.isAlive()) {
             s.turnEnded = true;
+            s.turnForcedEnded = false;
             continue;
         }
         livingIds.push_back(p.uid);
         s.discardedThisTurn = false;
         s.turnEnded = false;
+        s.turnForcedEnded = false;
         s.cardsPlayedThisTurn = 0;
         p.attacksPlayedThisTurn = 0;
         p.hpLostThisTurn = 0;
@@ -546,6 +549,7 @@ bool CombatEngine::playCardAs(PlayerId actorId,
             bus_.publish(PowerChangedEvent{false, m.uid, PowerId::TimeWarp, 12, 11});
             actions_.emplaceBottom<ApplyPowerAction>(false, m.uid, PowerId::Strength, 2, false);
             slot.turnEnded = true;
+            slot.turnForcedEnded = true;
             turnBarrier_.setPlayerReady(p.uid, true);
             bus_.publish(PlayerTurnReadyEvent{p.uid, true});
         } else {
@@ -557,6 +561,10 @@ bool CombatEngine::playCardAs(PlayerId actorId,
     // Move played card to destination & consume attack-tracking relics AFTER effects/choices resolve
     actions_.emplaceBottom<FinishCardPlayAction>(p.uid);
 
+    const bool startExhausted = card.isExhaust();
+    const CardType startType = def->type;
+    const bool startAoe = (def->target == TargetType::AllEnemies);
+    bus_.publish(CardPlayStartedEvent{card.uid, card.defId, target, startExhausted, startType, startAoe, p.uid});
     bus_.publish(HandChangedEvent{slot.hand.size(), p.uid});
     publishPileCounts(slot);
     return true;
@@ -867,7 +875,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         if (player.hasRelic("bone_flute")) {
             actions_.emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), 3, pid);
-            bus_.publish(RelicTriggeredEvent{"bone_flute"});
+            bus_.publish(RelicTriggeredEvent{"bone_flute", pid});
         }
     } else if (id == "soul") {
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
@@ -1171,7 +1179,10 @@ bool CombatEngine::usePotionAs(PlayerId actorId,
                                int slotIndex,
                                MonsterInstanceId target,
                                PlayerId targetAlly) {
-    if (isCombatOver() || hasPendingCardChoice(actorId)) return false;
+    if (isCombatOver() || hasPendingCardChoice(actorId) || isPlayerTurnReady(actorId) ||
+        fsm_.currentState() != CombatPhase::PlayerInput) {
+        return false;
+    }
     Player* actor = findPlayer(actorId);
     if (!actor || !actor->isAlive()) return false;
     if (slotIndex < 0 || slotIndex >= static_cast<int>(actor->potions.size())) return false;
@@ -1194,17 +1205,22 @@ bool CombatEngine::endPlayerTurnAs(PlayerId actorId) {
 }
 
 bool CombatEngine::setPlayerTurnReady(PlayerId actorId, bool ready) {
-    if (isCombatOver() || fsm_.currentState() != CombatPhase::PlayerInput || !actions_.isIdle()) {
+    if (isCombatOver()) return false;
+    const CombatPhase curPhase = fsm_.currentState();
+    if (curPhase != CombatPhase::PlayerInput && curPhase != CombatPhase::WaitingForCardChoice) {
         return false;
     }
     PlayerCombatSlot* slot = slotFor(actorId);
     if (!slot || !slot->player || !slot->player->isAlive() || slot->pendingChoice.active) {
         return false;
     }
+    if (!ready && slot->turnForcedEnded) {
+        return false;
+    }
     slot->turnEnded = ready;
     turnBarrier_.setPlayerReady(actorId, ready);
     bus_.publish(PlayerTurnReadyEvent{actorId, ready});
-    if (turnBarrier_.allLivingReady()) {
+    if (turnBarrier_.allLivingReady() && !hasAnyPendingCardChoice() && actions_.isIdle()) {
         fsm_.transitionTo(CombatPhase::PlayerTurnEnd);
     }
     return true;
@@ -1213,6 +1229,25 @@ bool CombatEngine::setPlayerTurnReady(PlayerId actorId, bool ready) {
 bool CombatEngine::hasPendingCardChoice(PlayerId actorId) const {
     const PlayerCombatSlot* s = slotFor(actorId);
     return s && s->pendingChoice.active;
+}
+
+bool CombatEngine::hasAnyPendingCardChoice() const noexcept {
+    for (const auto& s : slots_) {
+        if (s.pendingChoice.active) return true;
+    }
+    return false;
+}
+
+PlayerId CombatEngine::pendingCardChoicePlayer() const noexcept {
+    for (const auto& s : slots_) {
+        if (s.pendingChoice.active && s.player) return s.player->uid;
+    }
+    return PlayerId::invalid();
+}
+
+bool CombatEngine::isPlayerTurnForcedEnded(PlayerId actorId) const {
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s && s->turnForcedEnded;
 }
 
 const std::vector<CardInstance>& CombatEngine::handOf(PlayerId actorId) const {
@@ -1422,14 +1457,14 @@ void CombatEngine::onAllEnemiesFinishedTurn() {
 
 void CombatEngine::flushActions() {
     std::size_t steps = 0;
-    while (!actions_.isIdle() && !hasPendingCardChoice() && !isCombatOver() && steps < 4096) {
+    while (!actions_.isIdle() && !hasAnyPendingCardChoice() && !isCombatOver() && steps < 4096) {
         actions_.stepOne(*this);
         ++steps;
     }
 }
 
 bool CombatEngine::stepVisual(float dt) {
-    if (hasPendingCardChoice()) {
+    if (hasAnyPendingCardChoice()) {
         return false;
     }
     if (visualWaitTimer_ > 0.0f) {
@@ -1876,10 +1911,13 @@ bool CombatEngine::resolvePendingCardChoiceAs(PlayerId actorId, const std::vecto
     s->pendingChoice = PendingCardChoice{};
 
     applyChoiceToCards(*s, purpose, chosenUids);
-    if (!isCombatOver()) {
+    if (!isCombatOver() && !hasAnyPendingCardChoice()) {
         fsm_.transitionTo(CombatPhase::PlayerInput);
+        if (turnBarrier_.allLivingReady() && actions_.isIdle()) {
+            fsm_.transitionTo(CombatPhase::PlayerTurnEnd);
+        }
     }
-    bus_.publish(CardChoiceResolvedEvent{purpose, chosenCount});
+    bus_.publish(CardChoiceResolvedEvent{purpose, chosenCount, actorId});
     return true;
 }
 
@@ -2014,7 +2052,7 @@ void CombatEngine::finishInFlightCardPlay(PlayerId actorId) {
         s->discardPile.push_back(std::move(card));
         publishPileCounts(*s);
     }
-    if (!isCombatOver() && !s->pendingChoice.active && turnBarrier_.allLivingReady() &&
+    if (!isCombatOver() && !hasAnyPendingCardChoice() && turnBarrier_.allLivingReady() &&
         fsm_.currentState() == CombatPhase::PlayerInput) {
         fsm_.transitionTo(CombatPhase::PlayerTurnEnd);
     }

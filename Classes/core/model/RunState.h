@@ -15,6 +15,7 @@
 #include "core/multiplayer/IMultiplayerTransport.h"
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -107,6 +108,29 @@ public:
     void markPlayerRestAction(PlayerId pid);
     bool hasPlayerResolvedEvent(PlayerId pid) const;
     void markPlayerResolvedEvent(PlayerId pid);
+    const std::string& eventSummaryForPlayer(PlayerId pid) const;
+    void setPlayerEventSummary(PlayerId pid, const std::string& summary);
+    const std::string& restSummaryForPlayer(PlayerId pid) const;
+    void setPlayerRestSummary(PlayerId pid, const std::string& summary);
+
+    // Per-player rewards, shops & pity counters
+    CombatRewards& pendingRewardsForPlayer(PlayerId pid);
+    const CombatRewards& pendingRewardsForPlayer(PlayerId pid) const;
+    CombatRewards& localRewards() { return pendingRewardsForPlayer(localPlayerId_); }
+    const CombatRewards& localRewards() const { return pendingRewardsForPlayer(localPlayerId_); }
+
+    ShopInventory& shopForPlayer(PlayerId pid);
+    const ShopInventory& shopForPlayer(PlayerId pid) const;
+    ShopInventory& localShop() { return shopForPlayer(localPlayerId_); }
+    const ShopInventory& localShop() const { return shopForPlayer(localPlayerId_); }
+
+    int shopRemovalsUsedForPlayer(PlayerId pid) const;
+    void incrementShopRemovalsForPlayer(PlayerId pid);
+    int cardRarityPityForPlayer(PlayerId pid) const;
+    void bumpCardRarityPityForPlayer(PlayerId pid, int delta);
+    void resetCardRarityPityForPlayer(PlayerId pid);
+    int potionDropChanceForPlayer(PlayerId pid) const;
+    void adjustPotionDropChanceForPlayer(PlayerId pid, int delta);
 
     void clearRoomReady();
     void setPlayerRoomReady(PlayerId pid, bool ready = true);
@@ -283,6 +307,13 @@ private:
     std::unordered_set<std::uint32_t> roomReadyPlayers_;
     std::unordered_set<std::uint32_t> restActionTakenByPlayer_;
     std::unordered_set<std::uint32_t> eventResolvedByPlayer_;
+    std::unordered_map<std::uint32_t, std::string> eventSummaryByPlayer_;
+    std::unordered_map<std::uint32_t, std::string> restSummaryByPlayer_;
+    std::unordered_map<std::uint32_t, CombatRewards> rewardsByPlayer_;
+    std::unordered_map<std::uint32_t, ShopInventory> shopsByPlayer_;
+    std::unordered_map<std::uint32_t, int> shopRemovalsByPlayer_;
+    std::unordered_map<std::uint32_t, int> cardRarityPityByPlayer_;
+    std::unordered_map<std::uint32_t, int> potionDropChanceByPlayer_;
     std::unordered_set<std::uint32_t> rewardGoldClaimed_;
     std::unordered_set<std::uint32_t> rewardRelicClaimed_;
     std::unordered_set<std::uint32_t> rewardExtraRelicClaimed_;

@@ -28,6 +28,7 @@ private:
     void buildWaitingRoom(const LobbyState& st);
     void buildCharacterSelect(const LobbyState& st);
     void refreshLanList();
+    void requestLanActiveScan();
     void requestCloudRoomsRefresh();
     void refreshCloudListUI();
     void updateHeroShowcase(CharacterClass cls);
@@ -53,6 +54,14 @@ private:
         std::string error;
     };
     std::shared_ptr<CloudFetchState> cloudFetch_;
+    struct LanScanState {
+        std::mutex mutex;
+        bool inFlight = false;
+        bool hasResult = false;
+        std::vector<DiscoveredLanRoom> rooms;
+    };
+    std::shared_ptr<LanScanState> lanScan_;
+    bool lanScanning_ = false;
     std::vector<CloudRoomSummary> cachedCloudRooms_;
     std::string cloudRoomsHint_ = "点击「刷新列表」获取云端公开房间";
     bool cloudTab_ = true;

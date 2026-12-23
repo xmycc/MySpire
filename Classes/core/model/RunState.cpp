@@ -92,6 +92,13 @@ void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
     roomReadyPlayers_.clear();
     restActionTakenByPlayer_.clear();
     eventResolvedByPlayer_.clear();
+    eventSummaryByPlayer_.clear();
+    restSummaryByPlayer_.clear();
+    rewardsByPlayer_.clear();
+    shopsByPlayer_.clear();
+    shopRemovalsByPlayer_.clear();
+    cardRarityPityByPlayer_.clear();
+    potionDropChanceByPlayer_.clear();
     clearPerPlayerRewards();
     transport_ = std::make_unique<LocalLoopbackTransport>(SessionMode::SinglePlayer, PlayerId(1));
 
@@ -166,6 +173,13 @@ void RunState::startNewCoopRun(std::uint64_t seed,
     roomReadyPlayers_.clear();
     restActionTakenByPlayer_.clear();
     eventResolvedByPlayer_.clear();
+    eventSummaryByPlayer_.clear();
+    restSummaryByPlayer_.clear();
+    rewardsByPlayer_.clear();
+    shopsByPlayer_.clear();
+    shopRemovalsByPlayer_.clear();
+    cardRarityPityByPlayer_.clear();
+    potionDropChanceByPlayer_.clear();
     clearPerPlayerRewards();
     transport_ = std::make_unique<LocalLoopbackTransport>(sessionMode_, localId, effectiveMembers);
 }
@@ -178,6 +192,8 @@ void RunState::completeNeowAndOpenMap() {
     roomReadyPlayers_.clear();
     restActionTakenByPlayer_.clear();
     eventResolvedByPlayer_.clear();
+    eventSummaryByPlayer_.clear();
+    restSummaryByPlayer_.clear();
     fsm_.transitionTo(RunPhase::MapScreen);
 }
 
@@ -202,6 +218,13 @@ void RunState::advanceToNextAct() {
     roomReadyPlayers_.clear();
     restActionTakenByPlayer_.clear();
     eventResolvedByPlayer_.clear();
+    eventSummaryByPlayer_.clear();
+    restSummaryByPlayer_.clear();
+    rewardsByPlayer_.clear();
+    shopsByPlayer_.clear();
+    shopRemovalsByPlayer_.clear();
+    cardRarityPityByPlayer_.clear();
+    potionDropChanceByPlayer_.clear();
     clearPerPlayerRewards();
 
     for (Player* p : partyPlayers()) {
@@ -214,7 +237,14 @@ void RunState::advanceToNextAct() {
 }
 
 void RunState::completeNonCombatRoomAndOpenMap() {
-    if (!player_.isAlive()) {
+    bool anyAlive = false;
+    for (const Player* p : partyPlayers()) {
+        if (p && p->isAlive()) {
+            anyAlive = true;
+            break;
+        }
+    }
+    if (!anyAlive) {
         fsm_.transitionTo(RunPhase::Defeat);
         return;
     }
@@ -229,6 +259,14 @@ void RunState::completeNonCombatRoomAndOpenMap() {
     treasureOpened_ = false;
     eventResolved_ = false;
     eventSummary_.clear();
+    eventSummaryByPlayer_.clear();
+    restSummaryByPlayer_.clear();
+    rewardsByPlayer_.clear();
+    shopsByPlayer_.clear();
+    roomReadyPlayers_.clear();
+    restActionTakenByPlayer_.clear();
+    eventResolvedByPlayer_.clear();
+    clearPerPlayerRewards();
     fsm_.transitionTo(RunPhase::MapScreen);
 }
 
@@ -254,6 +292,13 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
     roomReadyPlayers_.clear();
     restActionTakenByPlayer_.clear();
     eventResolvedByPlayer_.clear();
+    eventSummaryByPlayer_.clear();
+    restSummaryByPlayer_.clear();
+    rewardsByPlayer_.clear();
+    shopsByPlayer_.clear();
+    shopRemovalsByPlayer_.clear();
+    cardRarityPityByPlayer_.clear();
+    potionDropChanceByPlayer_.clear();
     clearPerPlayerRewards();
 
     switch (node->type) {
@@ -268,24 +313,77 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
             fsm_.transitionTo(RunPhase::RestSite);
             break;
         case RoomType::Shop:
-            activeShop_ = ShopModel::generate(*this, rng_.stream(RngChannel::Shop));
+            shopsByPlayer_.clear();
+            if (isMultiplayer()) {
+                for (Player* p : partyPlayers()) {
+                    if (!p) continue;
+                    shopsByPlayer_[p->uid.value()] = ShopModel::generateForPlayer(*this, p->uid, rng_.stream(RngChannel::Shop));
+                }
+                activeShop_ = shopForPlayer(localPlayerId_);
+            } else {
+                activeShop_ = ShopModel::generate(*this, rng_.stream(RngChannel::Shop));
+            }
             fsm_.transitionTo(RunPhase::ShopScreen);
             break;
         case RoomType::Treasure:
+            rewardsByPlayer_.clear();
             pendingRewards_ = RewardGenerator::generateTreasureRewards(*this);
             if (isMultiplayer()) {
                 std::vector<PlayerId> pids;
                 for (Player* p : partyPlayers()) {
                     if (p) pids.push_back(p->uid);
                 }
+                const std::size_t poolSize = static_cast<std::size_t>(std::clamp(static_cast<int>(pids.size()) + 1, 3, 5));
+                const auto& db = ContentDatabase::instance();
+                std::vector<std::string> candidates;
+                std::vector<std::string> fallbackCandidates;
+                auto ownedByAny = [&](const std::string& rid) {
+                    for (Player* p : partyPlayers()) {
+                        if (p && p->hasRelic(rid)) return true;
+                    }
+                    return false;
+                };
+                for (const auto& r : db.allRelics()) {
+                    if (r.tier == RelicTier::Starter || r.tier == RelicTier::Special || r.tier == RelicTier::Boss) continue;
+                    if (r.relicClass != "All") continue;
+                    if (!ownedByAny(r.id)) {
+                        candidates.push_back(r.id);
+                    } else {
+                        fallbackCandidates.push_back(r.id);
+                    }
+                }
+                auto& relicRng = rng_.stream(RngChannel::Relic);
+                relicRng.shuffle(candidates);
+                relicRng.shuffle(fallbackCandidates);
                 std::vector<std::string> offered;
-                if (!pendingRewards_.relicId.empty()) offered.push_back(pendingRewards_.relicId);
-                while (offered.size() < pids.size()) {
-                    const std::string extra = pickUnownedRelicIdForPlayer(player_.uid, RelicTier::Common);
-                    if (extra.empty()) break;
-                    offered.push_back(extra);
+                for (const auto& id : candidates) {
+                    if (offered.size() >= poolSize) break;
+                    if (std::find(offered.begin(), offered.end(), id) == offered.end()) {
+                        offered.push_back(id);
+                    }
+                }
+                for (const auto& id : fallbackCandidates) {
+                    if (offered.size() >= poolSize) break;
+                    if (std::find(offered.begin(), offered.end(), id) == offered.end()) {
+                        offered.push_back(id);
+                    }
                 }
                 treasureDraft_.begin(pids, std::move(offered));
+
+                // Independent chest gold for each player (relics come exclusively from shared treasureDraft_)
+                for (PlayerId pid : pids) {
+                    CombatRewards prw;
+                    prw.gold = relicRng.nextInt(24, 55);
+                    prw.relicId.clear();
+                    prw.extraRelicId.clear();
+                    prw.goldClaimed = false;
+                    prw.relicClaimed = true;
+                    prw.extraRelicClaimed = true;
+                    prw.potionClaimed = true;
+                    prw.cardClaimed = true;
+                    rewardsByPlayer_[pid.value()] = std::move(prw);
+                }
+                pendingRewards_ = pendingRewardsForPlayer(localPlayerId_);
             }
             fsm_.transitionTo(RunPhase::TreasureRoom);
             break;
@@ -376,7 +474,17 @@ void RunState::finishCombat(bool victory) {
         combat_.reset();
         if (currentAct_ < kMaxActs) {
             pendingActTransition_ = true;
-            pendingRewards_ = RewardGenerator::generateCombatRewards(*this, false, true);
+            rewardsByPlayer_.clear();
+            clearPerPlayerRewards();
+            if (isMultiplayer()) {
+                for (Player* p : partyPlayers()) {
+                    if (!p) continue;
+                    rewardsByPlayer_[p->uid.value()] = RewardGenerator::generateCombatRewardsForPlayer(*this, p->uid, false, true);
+                }
+                pendingRewards_ = pendingRewardsForPlayer(localPlayerId_);
+            } else {
+                pendingRewards_ = RewardGenerator::generateCombatRewards(*this, false, true);
+            }
             fsm_.transitionTo(RunPhase::PostCombatReward);
         } else {
             pendingActTransition_ = false;
@@ -386,7 +494,17 @@ void RunState::finishCombat(bool victory) {
     }
     const bool isElite = (currentRoomType_ == RoomType::Elite);
     combat_.reset();
-    pendingRewards_ = RewardGenerator::generateCombatRewards(*this, isElite, false);
+    rewardsByPlayer_.clear();
+    clearPerPlayerRewards();
+    if (isMultiplayer()) {
+        for (Player* p : partyPlayers()) {
+            if (!p) continue;
+            rewardsByPlayer_[p->uid.value()] = RewardGenerator::generateCombatRewardsForPlayer(*this, p->uid, isElite, false);
+        }
+        pendingRewards_ = pendingRewardsForPlayer(localPlayerId_);
+    } else {
+        pendingRewards_ = RewardGenerator::generateCombatRewards(*this, isElite, false);
+    }
     fsm_.transitionTo(RunPhase::PostCombatReward);
 }
 
@@ -1059,6 +1177,9 @@ void RunState::grantRelicForPlayer(PlayerId pid, const std::string& relicId) {
     r.defId = relicId;
     r.counter = (relicId == "pen_nib") ? 0 : -1;
     p->relics.push_back(std::move(r));
+    if (relicId == "tiny_house") {
+        upgradeRandomCardsForPlayer(pid, 1);
+    }
     RelicHooks::onRelicObtainedForPlayer(*p, relicId);
 }
 
@@ -1192,28 +1313,152 @@ bool RunState::hasClaimedReward(PlayerId pid, int kind) const {
 
 void RunState::markClaimedReward(PlayerId pid, int kind) {
     const std::uint32_t v = pid.value();
+    auto it = rewardsByPlayer_.find(v);
+    CombatRewards* perPlayer = (it != rewardsByPlayer_.end()) ? &it->second : nullptr;
     switch (kind) {
         case 0:
             rewardGoldClaimed_.insert(v);
-            if (!isMultiplayer()) pendingRewards_.goldClaimed = true;
+            if (perPlayer) perPlayer->goldClaimed = true;
+            if (!isMultiplayer() || pid == localPlayerId_) pendingRewards_.goldClaimed = true;
             break;
         case 1:
             rewardRelicClaimed_.insert(v);
-            if (!isMultiplayer()) pendingRewards_.relicClaimed = true;
+            if (perPlayer) perPlayer->relicClaimed = true;
+            if (!isMultiplayer() || pid == localPlayerId_) pendingRewards_.relicClaimed = true;
             break;
         case 2:
             rewardExtraRelicClaimed_.insert(v);
-            if (!isMultiplayer()) pendingRewards_.extraRelicClaimed = true;
+            if (perPlayer) perPlayer->extraRelicClaimed = true;
+            if (!isMultiplayer() || pid == localPlayerId_) pendingRewards_.extraRelicClaimed = true;
             break;
         case 3:
             rewardPotionClaimed_.insert(v);
-            if (!isMultiplayer()) pendingRewards_.potionClaimed = true;
+            if (perPlayer) perPlayer->potionClaimed = true;
+            if (!isMultiplayer() || pid == localPlayerId_) pendingRewards_.potionClaimed = true;
             break;
         case 4:
             rewardCardClaimed_.insert(v);
-            if (!isMultiplayer()) pendingRewards_.cardClaimed = true;
+            if (perPlayer) perPlayer->cardClaimed = true;
+            if (!isMultiplayer() || pid == localPlayerId_) pendingRewards_.cardClaimed = true;
             break;
         default: break;
+    }
+}
+
+const std::string& RunState::eventSummaryForPlayer(PlayerId pid) const {
+    if (!isMultiplayer()) return eventSummary_;
+    auto it = eventSummaryByPlayer_.find(pid.value());
+    return (it != eventSummaryByPlayer_.end()) ? it->second : eventSummary_;
+}
+
+void RunState::setPlayerEventSummary(PlayerId pid, const std::string& summary) {
+    eventSummaryByPlayer_[pid.value()] = summary;
+    if (!isMultiplayer() || pid == localPlayerId_) {
+        eventSummary_ = summary;
+    }
+}
+
+const std::string& RunState::restSummaryForPlayer(PlayerId pid) const {
+    static const std::string kEmpty;
+    auto it = restSummaryByPlayer_.find(pid.value());
+    return (it != restSummaryByPlayer_.end()) ? it->second : kEmpty;
+}
+
+void RunState::setPlayerRestSummary(PlayerId pid, const std::string& summary) {
+    restSummaryByPlayer_[pid.value()] = summary;
+}
+
+CombatRewards& RunState::pendingRewardsForPlayer(PlayerId pid) {
+    if (!isMultiplayer()) return pendingRewards_;
+    auto it = rewardsByPlayer_.find(pid.value());
+    if (it != rewardsByPlayer_.end()) return it->second;
+    return pendingRewards_;
+}
+
+const CombatRewards& RunState::pendingRewardsForPlayer(PlayerId pid) const {
+    if (!isMultiplayer()) return pendingRewards_;
+    auto it = rewardsByPlayer_.find(pid.value());
+    if (it != rewardsByPlayer_.end()) return it->second;
+    return pendingRewards_;
+}
+
+ShopInventory& RunState::shopForPlayer(PlayerId pid) {
+    if (!isMultiplayer()) return activeShop_;
+    auto it = shopsByPlayer_.find(pid.value());
+    if (it != shopsByPlayer_.end()) return it->second;
+    return activeShop_;
+}
+
+const ShopInventory& RunState::shopForPlayer(PlayerId pid) const {
+    if (!isMultiplayer()) return activeShop_;
+    auto it = shopsByPlayer_.find(pid.value());
+    if (it != shopsByPlayer_.end()) return it->second;
+    return activeShop_;
+}
+
+int RunState::shopRemovalsUsedForPlayer(PlayerId pid) const {
+    if (!isMultiplayer()) return shopRemovalsUsed_;
+    auto it = shopRemovalsByPlayer_.find(pid.value());
+    return (it != shopRemovalsByPlayer_.end()) ? it->second : 0;
+}
+
+void RunState::incrementShopRemovalsForPlayer(PlayerId pid) {
+    if (!isMultiplayer()) {
+        ++shopRemovalsUsed_;
+        return;
+    }
+    shopRemovalsByPlayer_[pid.value()] += 1;
+    if (pid == localPlayerId_) {
+        shopRemovalsUsed_ = shopRemovalsByPlayer_[pid.value()];
+    }
+}
+
+int RunState::cardRarityPityForPlayer(PlayerId pid) const {
+    if (!isMultiplayer()) return cardRarityPity_;
+    auto it = cardRarityPityByPlayer_.find(pid.value());
+    return (it != cardRarityPityByPlayer_.end()) ? it->second : -5;
+}
+
+void RunState::bumpCardRarityPityForPlayer(PlayerId pid, int delta) {
+    if (!isMultiplayer()) {
+        cardRarityPity_ += delta;
+        return;
+    }
+    auto it = cardRarityPityByPlayer_.find(pid.value());
+    const int cur = (it != cardRarityPityByPlayer_.end()) ? it->second : -5;
+    cardRarityPityByPlayer_[pid.value()] = cur + delta;
+    if (pid == localPlayerId_) {
+        cardRarityPity_ = cur + delta;
+    }
+}
+
+void RunState::resetCardRarityPityForPlayer(PlayerId pid) {
+    if (!isMultiplayer()) {
+        cardRarityPity_ = -5;
+        return;
+    }
+    cardRarityPityByPlayer_[pid.value()] = -5;
+    if (pid == localPlayerId_) {
+        cardRarityPity_ = -5;
+    }
+}
+
+int RunState::potionDropChanceForPlayer(PlayerId pid) const {
+    if (!isMultiplayer()) return potionDropChance_;
+    auto it = potionDropChanceByPlayer_.find(pid.value());
+    return (it != potionDropChanceByPlayer_.end()) ? it->second : 40;
+}
+
+void RunState::adjustPotionDropChanceForPlayer(PlayerId pid, int delta) {
+    if (!isMultiplayer()) {
+        potionDropChance_ += delta;
+        return;
+    }
+    auto it = potionDropChanceByPlayer_.find(pid.value());
+    const int cur = (it != potionDropChanceByPlayer_.end()) ? it->second : 40;
+    potionDropChanceByPlayer_[pid.value()] = cur + delta;
+    if (pid == localPlayerId_) {
+        potionDropChance_ = cur + delta;
     }
 }
 

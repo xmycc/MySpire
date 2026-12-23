@@ -78,6 +78,7 @@ inline constexpr int kSendFlags = 0;
 
 inline constexpr std::size_t kMaxFrameBytes = 1024 * 1024;
 inline constexpr const char* kLanBeaconMagic = "MYSPIRE_LAN_V1";
+inline constexpr const char* kLanDiscoverMagic = "MYSPIRE_DISCOVER_V1";
 
 void setTcpNoDelay(NativeSocket s) {
     int flag = 1;
@@ -233,6 +234,45 @@ std::string buildLanBeaconJson(const LobbyState& st) {
     w.Key("joinable"); w.Bool(st.phase == LobbyPhase::WaitingRoom && connected < kMaxCoopPlayers);
     w.EndObject();
     return sb.GetString();
+}
+
+std::string buildRoomInfoJson(const LobbyState& st) {
+    int connected = 0;
+    std::string hostName = "房主";
+    for (const auto& m : st.members) {
+        if (m.connected) ++connected;
+        if (m.playerId == PlayerId(1)) hostName = m.displayName;
+    }
+    rapidjson::StringBuffer sb;
+    rapidjson::Writer<rapidjson::StringBuffer> w(sb);
+    w.StartObject();
+    w.Key("type"); w.String("room_info");
+    w.Key("roomName"); w.String(st.roomName.c_str());
+    w.Key("hostName"); w.String(hostName.c_str());
+    w.Key("port"); w.Uint(st.port);
+    w.Key("playerCount"); w.Int(connected);
+    w.Key("maxPlayers"); w.Int(kMaxCoopPlayers);
+    w.Key("joinable"); w.Bool(st.phase == LobbyPhase::WaitingRoom && connected < kMaxCoopPlayers);
+    w.EndObject();
+    return sb.GetString();
+}
+
+std::string makeLanRoomKey(const std::string& ip, std::uint16_t port) {
+    return ip + ":" + std::to_string(port);
+}
+
+std::string ipv4Subnet24Prefix(const std::string& ip) {
+    const auto p1 = ip.find('.');
+    if (p1 == std::string::npos) return "";
+    const auto p2 = ip.find('.', p1 + 1);
+    if (p2 == std::string::npos) return "";
+    const auto p3 = ip.find('.', p2 + 1);
+    if (p3 == std::string::npos) return "";
+    return ip.substr(0, p3);
+}
+
+bool isPrivateLanIpv4(const std::string& ip) {
+    return ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0 || ip.rfind("172.", 0) == 0;
 }
 
 std::string trimCopy(const std::string& s) {
@@ -465,6 +505,262 @@ std::vector<std::string> NetUtils::getLocalLanIpv4Addresses() {
     return out;
 }
 
+std::vector<std::string> NetUtils::getLocalBroadcastAddresses() {
+    std::vector<std::string> out;
+    auto addUnique = [&](const std::string& ip) {
+        if (ip.empty() || ip == "0.0.0.0") return;
+        if (std::find(out.begin(), out.end(), ip) == out.end()) {
+            out.push_back(ip);
+        }
+    };
+
+#ifdef _WIN32
+    if (ensureSocketsInitialized()) {
+        ULONG bufSize = 15000;
+        std::vector<unsigned char> buffer(bufSize);
+        auto* addrs = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+        DWORD rc = GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_PREFIX, nullptr, addrs, &bufSize);
+        if (rc == ERROR_BUFFER_OVERFLOW) {
+            buffer.resize(bufSize);
+            addrs = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+            rc = GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_PREFIX, nullptr, addrs, &bufSize);
+        }
+        if (rc == NO_ERROR) {
+            for (auto* a = addrs; a != nullptr; a = a->Next) {
+                if (a->OperStatus != IfOperStatusUp) continue;
+                if (a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+                for (auto* ua = a->FirstUnicastAddress; ua != nullptr; ua = ua->Next) {
+                    if (!ua->Address.lpSockaddr || ua->Address.lpSockaddr->sa_family != AF_INET) continue;
+                    auto* sin = reinterpret_cast<sockaddr_in*>(ua->Address.lpSockaddr);
+                    const std::uint32_t ipHost = ntohl(sin->sin_addr.s_addr);
+                    if ((ipHost >> 24) == 127 || (ipHost >> 16) == 0xA9FE) continue;
+                    const std::uint8_t prefixLen = ua->OnLinkPrefixLength;
+                    if (prefixLen > 0 && prefixLen < 32) {
+                        const std::uint32_t mask = (0xFFFFFFFFu << (32 - prefixLen));
+                        const std::uint32_t bcastHost = (ipHost & mask) | (~mask);
+                        in_addr baddr{};
+                        baddr.s_addr = htonl(bcastHost);
+                        char ipStr[INET_ADDRSTRLEN] = {};
+                        if (inet_ntop(AF_INET, &baddr, ipStr, sizeof(ipStr))) {
+                            addUnique(ipStr);
+                        }
+                    }
+                }
+            }
+        }
+    }
+#elif defined(SPIRE_HAS_GETIFADDRS)
+    ifaddrs* ifaddr = nullptr;
+    if (getifaddrs(&ifaddr) == 0 && ifaddr) {
+        for (ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
+            if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+            if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0) continue;
+            if (ifa->ifa_broadaddr && ifa->ifa_broadaddr->sa_family == AF_INET) {
+                auto* sin = reinterpret_cast<sockaddr_in*>(ifa->ifa_broadaddr);
+                char ipStr[INET_ADDRSTRLEN] = {};
+                if (inet_ntop(AF_INET, &sin->sin_addr, ipStr, sizeof(ipStr))) {
+                    addUnique(ipStr);
+                }
+            } else if (ifa->ifa_netmask && ifa->ifa_netmask->sa_family == AF_INET) {
+                auto* ipSin = reinterpret_cast<sockaddr_in*>(ifa->ifa_addr);
+                auto* maskSin = reinterpret_cast<sockaddr_in*>(ifa->ifa_netmask);
+                in_addr baddr{};
+                baddr.s_addr = (ipSin->sin_addr.s_addr & maskSin->sin_addr.s_addr) | (~maskSin->sin_addr.s_addr);
+                char ipStr[INET_ADDRSTRLEN] = {};
+                if (inet_ntop(AF_INET, &baddr, ipStr, sizeof(ipStr))) {
+                    addUnique(ipStr);
+                }
+            }
+        }
+        freeifaddrs(ifaddr);
+    }
+#endif
+
+    // Ensure .255 directed broadcast fallback for every detected local LAN IPv4
+    for (const auto& ip : getLocalLanIpv4Addresses()) {
+        if (ip.rfind("127.", 0) == 0) continue;
+        const std::string pfx = ipv4Subnet24Prefix(ip);
+        if (!pfx.empty()) {
+            addUnique(pfx + ".255");
+        }
+    }
+    addUnique("255.255.255.255");
+    addUnique("127.0.0.1");
+    return out;
+}
+
+std::vector<DiscoveredLanRoom> NetUtils::scanLanRoomsActive(std::uint16_t tcpPort,
+                                                            std::uint16_t discoveryPort,
+                                                            int connectTimeoutMs) {
+    std::vector<DiscoveredLanRoom> found;
+    if (tcpPort == 0 || !ensureSocketsInitialized()) return found;
+
+    // 1. Fire UDP discover probes to all broadcast addresses so passive listeners reply quickly
+    if (discoveryPort != 0) {
+        NativeSocket udp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (udp != kInvalidSocket) {
+            int bcast = 1;
+            setsockopt(udp, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&bcast), sizeof(bcast));
+            const std::string probeJson = std::string("{\"magic\":\"") + kLanDiscoverMagic + "\"}";
+            for (const auto& bip : getLocalBroadcastAddresses()) {
+                sockaddr_in dst{};
+                dst.sin_family = AF_INET;
+                dst.sin_port = htons(discoveryPort);
+                if (inet_pton(AF_INET, bip.c_str(), &dst.sin_addr) == 1) {
+                    sendto(udp, probeJson.data(), static_cast<int>(probeJson.size()), 0,
+                           reinterpret_cast<const sockaddr*>(&dst), sizeof(dst));
+                }
+            }
+            closeNativeSocket(udp);
+        }
+    }
+
+    // 2. Build unicast TCP candidate list: loopback + up to 2 private /24 subnets
+    std::vector<std::string> candidates;
+    candidates.push_back("127.0.0.1");
+    std::vector<std::string> scannedPrefixes;
+    for (const auto& localIp : getLocalLanIpv4Addresses()) {
+        if (!isPrivateLanIpv4(localIp)) continue;
+        const std::string pfx = ipv4Subnet24Prefix(localIp);
+        if (pfx.empty()) continue;
+        if (std::find(scannedPrefixes.begin(), scannedPrefixes.end(), pfx) != scannedPrefixes.end()) continue;
+        scannedPrefixes.push_back(pfx);
+        for (int host = 1; host <= 254; ++host) {
+            candidates.push_back(pfx + "." + std::to_string(host));
+        }
+        if (scannedPrefixes.size() >= 2) break;
+    }
+
+    auto addOrUpdateFound = [&](DiscoveredLanRoom room) {
+        for (auto& ex : found) {
+            if (ex.hostIp == room.hostIp && ex.port == room.port) {
+                ex = std::move(room);
+                return;
+            }
+        }
+        found.push_back(std::move(room));
+    };
+
+    const int safeTimeoutMs = std::clamp(connectTimeoutMs, 60, 1000);
+    constexpr std::size_t kBatchSize = 48; // Strictly < FD_SETSIZE (64) on Windows
+
+    for (std::size_t offset = 0; offset < candidates.size(); offset += kBatchSize) {
+        const std::size_t end = std::min(candidates.size(), offset + kBatchSize);
+        struct PendingSock {
+            std::string ip;
+            NativeSocket sock = kInvalidSocket;
+            bool ready = false;
+        };
+        std::vector<PendingSock> batch;
+        batch.reserve(end - offset);
+
+        for (std::size_t i = offset; i < end; ++i) {
+            NativeSocket s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            if (s == kInvalidSocket) continue;
+            setNonBlocking(s);
+            setTcpNoDelay(s);
+
+            sockaddr_in dst{};
+            dst.sin_family = AF_INET;
+            dst.sin_port = htons(tcpPort);
+            if (inet_pton(AF_INET, candidates[i].c_str(), &dst.sin_addr) != 1) {
+                closeNativeSocket(s);
+                continue;
+            }
+            const int rc = connect(s, reinterpret_cast<const sockaddr*>(&dst), sizeof(dst));
+            if (rc == 0) {
+                batch.push_back(PendingSock{candidates[i], s, true});
+            } else if (wouldBlockError()) {
+                batch.push_back(PendingSock{candidates[i], s, false});
+            } else {
+                closeNativeSocket(s);
+            }
+        }
+
+        if (batch.empty()) continue;
+
+        const std::uint64_t deadline = nowMs() + static_cast<std::uint64_t>(safeTimeoutMs);
+        for (;;) {
+            fd_set writeSet;
+            FD_ZERO(&writeSet);
+            int maxFd = -1;
+            int pendingCount = 0;
+            for (const auto& ps : batch) {
+                if (!ps.ready && ps.sock != kInvalidSocket) {
+                    FD_SET(ps.sock, &writeSet);
+#ifndef _WIN32
+                    if (ps.sock > maxFd) maxFd = ps.sock;
+#else
+                    maxFd = 0;
+#endif
+                    ++pendingCount;
+                }
+            }
+            if (pendingCount == 0) break;
+            const std::uint64_t curMs = nowMs();
+            if (curMs >= deadline) break;
+            const std::uint64_t remMs = deadline - curMs;
+            timeval tv{};
+            tv.tv_sec = static_cast<long>(remMs / 1000);
+            tv.tv_usec = static_cast<long>((remMs % 1000) * 1000);
+            const int sel = select(maxFd + 1, nullptr, &writeSet, nullptr, &tv);
+            if (sel <= 0) break;
+            for (auto& ps : batch) {
+                if (!ps.ready && ps.sock != kInvalidSocket && FD_ISSET(ps.sock, &writeSet)) {
+                    int soErr = 0;
+#ifdef _WIN32
+                    int soLen = sizeof(soErr);
+#else
+                    socklen_t soLen = sizeof(soErr);
+#endif
+                    getsockopt(ps.sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&soErr), &soLen);
+                    if (soErr == 0) {
+                        ps.ready = true;
+                    } else {
+                        closeNativeSocket(ps.sock);
+                        ps.sock = kInvalidSocket;
+                    }
+                }
+            }
+        }
+
+        for (auto& ps : batch) {
+            if (ps.ready && ps.sock != kInvalidSocket) {
+                const std::string req = "{\"type\":\"probe_room\"}";
+                if (sendAllBlocking(ps.sock, req, 400)) {
+                    std::vector<std::uint8_t> recvBuf;
+                    std::string resp;
+                    if (recvOneFrameBlocking(ps.sock, recvBuf, resp, 500)) {
+                        rapidjson::Document doc;
+                        doc.Parse(resp.c_str());
+                        if (!doc.HasParseError() && doc.IsObject() &&
+                            doc.HasMember("type") && doc["type"].IsString() &&
+                            std::strcmp(doc["type"].GetString(), "room_info") == 0) {
+                            DiscoveredLanRoom room;
+                            room.hostIp = ps.ip;
+                            room.port = tcpPort;
+                            if (doc.HasMember("port") && doc["port"].IsUint()) room.port = static_cast<std::uint16_t>(doc["port"].GetUint());
+                            if (doc.HasMember("roomName") && doc["roomName"].IsString()) room.roomName = doc["roomName"].GetString();
+                            if (doc.HasMember("hostName") && doc["hostName"].IsString()) room.hostName = doc["hostName"].GetString();
+                            if (doc.HasMember("playerCount") && doc["playerCount"].IsInt()) room.playerCount = doc["playerCount"].GetInt();
+                            if (doc.HasMember("maxPlayers") && doc["maxPlayers"].IsInt()) room.maxPlayers = doc["maxPlayers"].GetInt();
+                            if (doc.HasMember("joinable") && doc["joinable"].IsBool()) room.joinable = doc["joinable"].GetBool();
+                            room.lastSeenMs = nowMs();
+                            addOrUpdateFound(std::move(room));
+                        }
+                    }
+                }
+            }
+            if (ps.sock != kInvalidSocket) {
+                closeNativeSocket(ps.sock);
+                ps.sock = kInvalidSocket;
+            }
+        }
+    }
+
+    return found;
+}
+
 bool NetUtils::parseHostPort(const std::string& input,
                              std::string& outHost,
                              std::uint16_t& outPort,
@@ -580,6 +876,30 @@ void LanDiscoveryScanner::stop() {
     }
     std::lock_guard<std::mutex> lk(mutex_);
     rooms_.clear();
+    expiresByKey_.clear();
+}
+
+void LanDiscoveryScanner::mergeScannedRooms(const std::vector<DiscoveredLanRoom>& scanned, std::uint64_t holdMs) {
+    const std::uint64_t now = NetUtils::nowMs();
+    const std::uint64_t exp = now + holdMs;
+    std::lock_guard<std::mutex> lk(mutex_);
+    for (const auto& r : scanned) {
+        DiscoveredLanRoom copy = r;
+        copy.lastSeenMs = now;
+        const std::string key = makeLanRoomKey(copy.hostIp, copy.port);
+        expiresByKey_[key] = std::max(expiresByKey_[key], exp);
+        bool updated = false;
+        for (auto& existing : rooms_) {
+            if (existing.hostIp == copy.hostIp && existing.port == copy.port) {
+                existing = std::move(copy);
+                updated = true;
+                break;
+            }
+        }
+        if (!updated) {
+            rooms_.push_back(std::move(copy));
+        }
+    }
 }
 
 std::vector<DiscoveredLanRoom> LanDiscoveryScanner::rooms() const {
@@ -587,7 +907,10 @@ std::vector<DiscoveredLanRoom> LanDiscoveryScanner::rooms() const {
     std::lock_guard<std::mutex> lk(mutex_);
     std::vector<DiscoveredLanRoom> out;
     for (const auto& r : rooms_) {
-        if (now <= r.lastSeenMs + 3500) {
+        const std::string key = makeLanRoomKey(r.hostIp, r.port);
+        auto it = expiresByKey_.find(key);
+        const std::uint64_t expiry = (it != expiresByKey_.end()) ? it->second : (r.lastSeenMs + 8000);
+        if (now <= expiry) {
             out.push_back(r);
         }
     }
@@ -602,6 +925,9 @@ void LanDiscoveryScanner::threadLoop(std::uint16_t discoveryPort) {
     }
     int reuse = 1;
     setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+#ifdef SO_REUSEPORT
+    setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+#endif
     setNonBlocking(sock);
 
     sockaddr_in addr{};
@@ -644,6 +970,8 @@ void LanDiscoveryScanner::threadLoop(std::uint16_t discoveryPort) {
                 room.lastSeenMs = NetUtils::nowMs();
 
                 std::lock_guard<std::mutex> lk(mutex_);
+                const std::string key = makeLanRoomKey(room.hostIp, room.port);
+                expiresByKey_[key] = std::max(expiresByKey_[key], room.lastSeenMs + 8000);
                 bool updated = false;
                 for (auto& existing : rooms_) {
                     if (existing.hostIp == room.hostIp && existing.port == room.port) {
@@ -662,7 +990,16 @@ void LanDiscoveryScanner::threadLoop(std::uint16_t discoveryPort) {
             {
                 std::lock_guard<std::mutex> lk(mutex_);
                 rooms_.erase(std::remove_if(rooms_.begin(), rooms_.end(),
-                                            [now](const DiscoveredLanRoom& r) { return now > r.lastSeenMs + 3500; }),
+                                            [&](const DiscoveredLanRoom& r) {
+                                                const std::string key = makeLanRoomKey(r.hostIp, r.port);
+                                                auto it = expiresByKey_.find(key);
+                                                const std::uint64_t expiry = (it != expiresByKey_.end()) ? it->second : (r.lastSeenMs + 8000);
+                                                if (now > expiry) {
+                                                    expiresByKey_.erase(key);
+                                                    return true;
+                                                }
+                                                return false;
+                                            }),
                              rooms_.end());
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(40));
@@ -750,20 +1087,16 @@ struct NetMultiplayerTransport::Impl {
         if (beaconSock == kInvalidSocket || discoveryPort == 0 || lobby.phase != LobbyPhase::WaitingRoom) return;
         const std::string payload = buildLanBeaconJson(lobby);
 
-        // Broadcast on subnet + loopback so both LAN peers and same-PC multi-instance discover immediately.
-        sockaddr_in bcast{};
-        bcast.sin_family = AF_INET;
-        bcast.sin_port = htons(discoveryPort);
-        bcast.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-        sendto(beaconSock, payload.data(), static_cast<int>(payload.size()), 0,
-               reinterpret_cast<const sockaddr*>(&bcast), sizeof(bcast));
-
-        sockaddr_in loop{};
-        loop.sin_family = AF_INET;
-        loop.sin_port = htons(discoveryPort);
-        inet_pton(AF_INET, "127.0.0.1", &loop.sin_addr);
-        sendto(beaconSock, payload.data(), static_cast<int>(payload.size()), 0,
-               reinterpret_cast<const sockaddr*>(&loop), sizeof(loop));
+        // Broadcast on all interface directed broadcasts, global broadcast, and loopback.
+        for (const auto& bip : NetUtils::getLocalBroadcastAddresses()) {
+            sockaddr_in dst{};
+            dst.sin_family = AF_INET;
+            dst.sin_port = htons(discoveryPort);
+            if (inet_pton(AF_INET, bip.c_str(), &dst.sin_addr) == 1) {
+                sendto(beaconSock, payload.data(), static_cast<int>(payload.size()), 0,
+                       reinterpret_cast<const sockaddr*>(&dst), sizeof(dst));
+            }
+        }
     }
 
     void closeAllSocketsLocked() {
@@ -952,7 +1285,13 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                             continue;
                         }
                         const std::string mtype = doc["type"].GetString();
-                        if (mtype == "hello" && !it->welcomed) {
+                        if (mtype == "probe_room" && !it->welcomed) {
+                            const std::string info = buildRoomInfoJson(impl_->lobby);
+                            appendFrame(it->sendBuf, info);
+                            flushSendBuffer(it->sock, it->sendBuf);
+                            alive = false;
+                            break;
+                        } else if (mtype == "hello" && !it->welcomed) {
                             const std::string reqName = (doc.HasMember("name") && doc["name"].IsString())
                                                             ? doc["name"].GetString()
                                                             : "玩家";

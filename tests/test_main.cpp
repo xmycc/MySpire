@@ -3118,6 +3118,267 @@ void testCloudRelayMultiplayerEndToEnd() {
     CHECK(h1 == h2 && h2 == h3);
 }
 
+void testMultiplayerFixesLanScanVotesTurnCancelAndSettlement() {
+    ++gTestsRun;
+
+    // 1. Active LAN TCP probe_room scan discovers a host without UDP broadcast
+    {
+        NetMultiplayerTransport host;
+        std::string err;
+        CHECK(host.startHost("ScanHost", "主动扫描测试房", 28755, 11111ULL, 0, &err));
+        const auto found = NetUtils::scanLanRoomsActive(28755, 0, 120);
+        bool matched = false;
+        for (const auto& r : found) {
+            if (r.hostIp == "127.0.0.1" && r.port == 28755 && r.roomName == "主动扫描测试房" && r.joinable) {
+                matched = true;
+                break;
+            }
+        }
+        host.shutdown();
+        CHECK(matched);
+    }
+
+    // Build 2-player co-op run: P1 = Ironclad, P2 = Silent
+    std::vector<CoopMemberSlot> party = {
+        CoopMemberSlot{PlayerId(1), "HostIC", CharacterClass::Ironclad, true, true},
+        CoopMemberSlot{PlayerId(2), "ClientSI", CharacterClass::Silent, true, true}
+    };
+    RunState run;
+    run.startNewCoopRun(20261224ULL, party, SessionMode::CoopHost, PlayerId(1));
+    run.completeNeowAndOpenMap();
+    CHECK(run.phase() == RunPhase::MapScreen);
+
+    // 2. Unanimous map vote required (disagreement does NOT enter; switching to same node enters)
+    const auto reach = run.map().reachableNextNodes(run.currentNodeId());
+    CHECK(!reach.empty());
+    MapNodeId nodeA = reach.front();
+    MapNodeId nodeB = (reach.size() >= 2) ? reach[1] : MapNodeId(99999);
+    if (reach.size() >= 2) {
+        GameCommand v1; v1.type = CommandType::VoteMapNode; v1.actorId = PlayerId(1); v1.mapNodeId = nodeA;
+        GameCommand v2; v2.type = CommandType::VoteMapNode; v2.actorId = PlayerId(2); v2.mapNodeId = nodeB;
+        CHECK(CommandDispatcher::apply(run, v1));
+        CHECK(CommandDispatcher::apply(run, v2));
+        CHECK(run.phase() == RunPhase::MapScreen);
+        CHECK(run.mapVote().hasDisagreement());
+
+        // Cancel P1's vote
+        GameCommand vc; vc.type = CommandType::VoteMapNode; vc.actorId = PlayerId(1); vc.mapNodeId = MapNodeId::invalid();
+        CHECK(CommandDispatcher::apply(run, vc));
+        CHECK(run.mapVote().votes().find(1u) == run.mapVote().votes().end());
+        CHECK(!run.mapVote().hasDisagreement());
+
+        // Re-vote unanimously to nodeA -> enters immediately
+        CHECK(CommandDispatcher::apply(run, v1));
+        v2.mapNodeId = nodeA;
+        CHECK(CommandDispatcher::apply(run, v2));
+        CHECK(run.phase() != RunPhase::MapScreen);
+    }
+
+    // 3. Cancelable end-turn barrier + potion lock while turnEnded
+    {
+        Monster m;
+        m.uid = MonsterInstanceId(1);
+        m.defId = "cultist";
+        m.setName("邪教徒");
+        m.initHp(60, 60);
+        run.startCustomCombat({m}, false, false);
+        auto* ce = run.combat();
+        ce->flushActions();
+        CHECK(ce->phase() == CombatPhase::PlayerInput);
+        CHECK(ce->livingPlayerCount() == 2);
+        CHECK(ce->livingReadyCount() == 0);
+
+        run.grantPotionForPlayer(PlayerId(1), "block_potion");
+        CHECK(ce->setPlayerTurnReady(PlayerId(1), true));
+        CHECK(ce->phase() == CombatPhase::PlayerInput);
+        CHECK(ce->livingReadyCount() == 1);
+        // Locked while ended
+        CHECK(!ce->canPlayCardAs(PlayerId(1), ce->handOf(PlayerId(1)).front().uid, MonsterInstanceId(1)));
+        CHECK(!ce->usePotionAs(PlayerId(1), 0, MonsterInstanceId::invalid(), PlayerId(1)));
+
+        // Cancel end turn -> unlocks cards & potions!
+        CHECK(ce->setPlayerTurnReady(PlayerId(1), false));
+        CHECK(ce->livingReadyCount() == 0);
+        CHECK(ce->canPlayCardAs(PlayerId(1), ce->handOf(PlayerId(1)).front().uid, MonsterInstanceId::invalid()));
+        CHECK(ce->usePotionAs(PlayerId(1), 0, MonsterInstanceId::invalid(), PlayerId(1)));
+        ce->flushActions();
+
+        // Both end turn -> advances to Turn 2
+        CHECK(ce->setPlayerTurnReady(PlayerId(1), true));
+        CHECK(ce->setPlayerTurnReady(PlayerId(2), true));
+        ce->flushActions();
+        CHECK(ce->turnNumber() == 2);
+    }
+
+    // 4. Non-host (P2) playing Survivor triggers hasAnyPendingCardChoice() and pauses flushActions()
+    {
+        auto* ce = run.combat();
+        ce->flushActions();
+        PlayerCombatSlot* p2Slot = ce->slotFor(PlayerId(2));
+        CHECK(p2Slot != nullptr);
+        p2Slot->player->energy = 3;
+        CardInstance surv;
+        surv.uid = CardInstanceId(99001);
+        surv.defId = "survivor";
+        p2Slot->hand.push_back(surv);
+
+        GameCommand playSurv;
+        playSurv.type = CommandType::PlayCard;
+        playSurv.actorId = PlayerId(2);
+        playSurv.cardUid = surv.uid;
+        CHECK(CommandDispatcher::apply(run, playSurv));
+        ce->flushActions();
+        CHECK(ce->hasAnyPendingCardChoice());
+        CHECK(ce->pendingCardChoicePlayer() == PlayerId(2));
+        CHECK(!ce->hasPendingCardChoice(PlayerId(1)));
+        CHECK(ce->hasPendingCardChoice(PlayerId(2)));
+
+        // P1 can still toggle turn ready while P2 is choosing, and turn must NOT end early
+        CHECK(ce->setPlayerTurnReady(PlayerId(1), true));
+        CHECK(ce->isPlayerTurnReady(PlayerId(1)));
+        CHECK(ce->phase() == CombatPhase::WaitingForCardChoice);
+
+        const auto& cands = ce->pendingCardChoiceOf(PlayerId(2)).candidates;
+        CHECK(!cands.empty());
+        GameCommand resolve;
+        resolve.type = CommandType::ResolveCardChoice;
+        resolve.actorId = PlayerId(2);
+        resolve.chosenCardUids = {cands.front().uid};
+        CHECK(CommandDispatcher::apply(run, resolve));
+        CHECK(!ce->hasAnyPendingCardChoice());
+        CHECK(ce->phase() == CombatPhase::PlayerInput);
+    }
+
+    // 5. Independent per-player settlement: Combat rewards (class-isolated), Shop, Outside-combat potion, Tiny House, Treasure
+    run.setCurrentRoomType(RoomType::Monster);
+    run.finishCombat(true);
+    CHECK(run.phase() == RunPhase::PostCombatReward);
+
+    const auto& rw1 = run.pendingRewardsForPlayer(PlayerId(1));
+    const auto& rw2 = run.pendingRewardsForPlayer(PlayerId(2));
+    CHECK(!rw1.cardChoices.empty() && !rw2.cardChoices.empty());
+    for (const auto& c : rw1.cardChoices) {
+        const auto* d = c.def();
+        CHECK(d && d->cardClass == "Ironclad");
+    }
+    for (const auto& c : rw2.cardChoices) {
+        const auto* d = c.def();
+        CHECK(d && d->cardClass == "Silent");
+    }
+    const int p1GoldBefore = run.findPlayerById(PlayerId(1))->gold;
+    const int p2GoldBefore = run.findPlayerById(PlayerId(2))->gold;
+    GameCommand cGold2; cGold2.type = CommandType::ClaimReward; cGold2.actorId = PlayerId(2); cGold2.choiceId = "gold";
+    CHECK(CommandDispatcher::apply(run, cGold2));
+    CHECK(run.findPlayerById(PlayerId(1))->gold == p1GoldBefore);
+    CHECK(run.findPlayerById(PlayerId(2))->gold == p2GoldBefore + rw2.gold);
+    CHECK(!run.hasClaimedReward(PlayerId(1), 0) && run.hasClaimedReward(PlayerId(2), 0));
+
+    // Per-player shop isolation & removal cost isolation
+    {
+        // Use public enterMapNode via custom shop generation by placing a shop or direct ShopModel::generateForPlayer
+        run.completeNonCombatRoomAndOpenMap();
+        // Force a shop node into map for clean end-to-end test
+        MapNode shopNode;
+        shopNode.id = MapNodeId(777);
+        shopNode.floor = run.currentFloor() + 1;
+        shopNode.col = 0;
+        shopNode.type = RoomType::Shop;
+        run.map().nodes.push_back(shopNode);
+        if (MapNode* cur = run.map().findNode(run.currentNodeId())) {
+            cur->nextNodes.push_back(shopNode.id);
+        } else {
+            run.setCurrentNodeId(MapNodeId::invalid());
+        }
+        if (run.currentNodeId().isValid()) {
+            CHECK(run.enterMapNode(shopNode.id));
+        }
+        if (run.phase() == RunPhase::ShopScreen) {
+            const auto& sh1 = run.shopForPlayer(PlayerId(1));
+            const auto& sh2 = run.shopForPlayer(PlayerId(2));
+            CHECK(!sh1.cards.empty() && !sh2.cards.empty());
+            // First 5 colored cards match each player's class
+            for (int i = 0; i < 5 && i < static_cast<int>(sh1.cards.size()); ++i) {
+                CHECK(sh1.cards[static_cast<std::size_t>(i)].card.def()->cardClass == "Ironclad");
+            }
+            for (int i = 0; i < 5 && i < static_cast<int>(sh2.cards.size()); ++i) {
+                CHECK(sh2.cards[static_cast<std::size_t>(i)].card.def()->cardClass == "Silent");
+            }
+            run.findPlayerById(PlayerId(1))->gold = 500;
+            run.findPlayerById(PlayerId(2))->gold = 500;
+            GameCommand buy1; buy1.type = CommandType::ShopAction; buy1.actorId = PlayerId(1); buy1.choiceId = "buy_card"; buy1.slotIndex = 0;
+            CHECK(CommandDispatcher::apply(run, buy1));
+            CHECK(run.shopForPlayer(PlayerId(1)).cards[0].sold);
+            CHECK(!run.shopForPlayer(PlayerId(2)).cards[0].sold);
+
+            const int remCost2Before = ShopModel::currentRemovalCostForPlayer(run, PlayerId(2));
+            GameCommand rem1; rem1.type = CommandType::ShopAction; rem1.actorId = PlayerId(1); rem1.choiceId = "remove_card";
+            rem1.cardUid = run.deckForPlayer(PlayerId(1)).front().uid;
+            CHECK(CommandDispatcher::apply(run, rem1));
+            CHECK(ShopModel::currentRemovalCostForPlayer(run, PlayerId(1)) > remCost2Before);
+            CHECK(ShopModel::currentRemovalCostForPlayer(run, PlayerId(2)) == remCost2Before);
+        }
+    }
+
+    // Outside-combat potion consumes P2's own potion, not Host's
+    run.findPlayerById(PlayerId(1))->potions.clear();
+    run.findPlayerById(PlayerId(2))->potions.clear();
+    run.grantPotionForPlayer(PlayerId(1), "blood_potion");
+    run.grantPotionForPlayer(PlayerId(2), "blood_potion");
+    run.findPlayerById(PlayerId(2))->initHp(40, 70);
+    GameCommand usePot2; usePot2.type = CommandType::UsePotion; usePot2.actorId = PlayerId(2); usePot2.slotIndex = 0; usePot2.targetAlly = PlayerId(2);
+    CHECK(CommandDispatcher::apply(run, usePot2));
+    CHECK(run.findPlayerById(PlayerId(1))->potions.size() == 1);
+    CHECK(run.findPlayerById(PlayerId(2))->potions.empty());
+    CHECK(run.findPlayerById(PlayerId(2))->hp() > 40);
+
+    // grantRelicForPlayer("tiny_house") upgrades P2's deck
+    int p2UpgBefore = 0;
+    for (const auto& c : run.deckForPlayer(PlayerId(2))) {
+        if (c.upgraded) ++p2UpgBefore;
+    }
+    run.grantRelicForPlayer(PlayerId(2), "tiny_house");
+    int p2UpgAfter = 0;
+    for (const auto& c : run.deckForPlayer(PlayerId(2))) {
+        if (c.upgraded) ++p2UpgAfter;
+    }
+    CHECK(p2UpgAfter == p2UpgBefore + 1);
+
+    // Shared exclusive Treasure Room pool
+    run.completeNonCombatRoomAndOpenMap();
+    MapNode treasNode;
+    treasNode.id = MapNodeId(778);
+    treasNode.floor = run.currentFloor() + 1;
+    treasNode.col = 1;
+    treasNode.type = RoomType::Treasure;
+    run.map().nodes.push_back(treasNode);
+    if (MapNode* cur = run.map().findNode(run.currentNodeId())) {
+        cur->nextNodes.push_back(treasNode.id);
+    }
+    CHECK(run.enterMapNode(treasNode.id));
+    CHECK(run.phase() == RunPhase::TreasureRoom);
+    const auto& pool = run.treasureDraft().offeredRelics();
+    CHECK(pool.size() >= 3);
+    // All offered relics distinct
+    std::set<std::string> uniq(pool.begin(), pool.end());
+    CHECK(uniq.size() == pool.size());
+
+    // P1 claims slot 0 -> locked (cannot switch to slot 1), P2 blocked from slot 0, P2 claims slot 1
+    GameCommand t1; t1.type = CommandType::TreasurePickRelic; t1.actorId = PlayerId(1); t1.slotIndex = 0;
+    CHECK(CommandDispatcher::apply(run, t1));
+    CHECK(run.findPlayerById(PlayerId(1))->hasRelic(pool[0]));
+
+    GameCommand t1Change; t1Change.type = CommandType::TreasurePickRelic; t1Change.actorId = PlayerId(1); t1Change.slotIndex = 1;
+    CHECK(!CommandDispatcher::apply(run, t1Change));
+
+    GameCommand t2Same; t2Same.type = CommandType::TreasurePickRelic; t2Same.actorId = PlayerId(2); t2Same.slotIndex = 0;
+    CHECK(!CommandDispatcher::apply(run, t2Same));
+
+    GameCommand t2; t2.type = CommandType::TreasurePickRelic; t2.actorId = PlayerId(2); t2.slotIndex = 1;
+    CHECK(CommandDispatcher::apply(run, t2));
+    CHECK(run.findPlayerById(PlayerId(2))->hasRelic(pool[1]));
+    CHECK(run.treasureDraft().isResolved());
+}
+
 } // namespace
 
 int main() {
@@ -3143,6 +3404,7 @@ int main() {
     testLanAndIpMultiplayerLobbyAndSync();
     testMobileAssetReaderAndCrossPlatformNet();
     testCloudRelayMultiplayerEndToEnd();
+    testMultiplayerFixesLanScanVotesTurnCancelAndSettlement();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

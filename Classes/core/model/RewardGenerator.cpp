@@ -8,10 +8,16 @@
 namespace spire {
 
 std::vector<CardInstance> RewardGenerator::rollCardRewardChoices(RunState& run, int count, bool guaranteeRare) {
+    return rollCardRewardChoicesForPlayer(run, run.localPlayerId(), count, guaranteeRare);
+}
+
+std::vector<CardInstance> RewardGenerator::rollCardRewardChoicesForPlayer(RunState& run, PlayerId pid, int count, bool guaranteeRare) {
     const auto& db = ContentDatabase::instance();
     auto& rng = run.rng().stream(RngChannel::Card);
 
-    const CharacterClass heroClass = run.player().characterClass;
+    const Player* target = run.findPlayerById(pid);
+    if (!target) target = &run.player();
+    const CharacterClass heroClass = target->characterClass;
     auto commons = db.cardsByRarity(CardRarity::Common, heroClass);
     auto uncommons = db.cardsByRarity(CardRarity::Uncommon, heroClass);
     auto rares = db.cardsByRarity(CardRarity::Rare, heroClass);
@@ -24,18 +30,18 @@ std::vector<CardInstance> RewardGenerator::rollCardRewardChoices(RunState& run, 
         if (guaranteeRare) {
             tier = CardRarity::Rare;
         } else {
-            // Slay the Spire rarity pity offset
-            const int rareChance = std::clamp(3 + run.cardRarityPityOffset(), 0, 40);
+            // Slay the Spire rarity pity offset (per player)
+            const int rareChance = std::clamp(3 + run.cardRarityPityForPlayer(pid), 0, 40);
             const int uncommonChance = 37;
             const int roll = rng.nextInt(0, 99);
             if (roll < rareChance) {
                 tier = CardRarity::Rare;
-                run.resetCardRarityPity();
+                run.resetCardRarityPityForPlayer(pid);
             } else if (roll < rareChance + uncommonChance) {
                 tier = CardRarity::Uncommon;
             } else {
                 tier = CardRarity::Common;
-                run.bumpCardRarityPity(1);
+                run.bumpCardRarityPityForPlayer(pid, 1);
             }
         }
 
@@ -68,28 +74,34 @@ std::vector<CardInstance> RewardGenerator::rollCardRewardChoices(RunState& run, 
 }
 
 CombatRewards RewardGenerator::generateCombatRewards(RunState& run, bool isElite, bool isBoss) {
+    return generateCombatRewardsForPlayer(run, run.localPlayerId(), isElite, isBoss);
+}
+
+CombatRewards RewardGenerator::generateCombatRewardsForPlayer(RunState& run, PlayerId pid, bool isElite, bool isBoss) {
     CombatRewards rw;
     auto& rng = run.rng().stream(RngChannel::Relic);
+    const Player* target = run.findPlayerById(pid);
+    if (!target) target = &run.player();
 
     const int actGoldBonus = (run.currentAct() - 1) * 8;
     int baseGold = isBoss ? (100 + (run.currentAct() - 1) * 25)
                           : (isElite ? rng.nextInt(25 + actGoldBonus, 35 + actGoldBonus)
                                      : rng.nextInt(10 + actGoldBonus, 20 + actGoldBonus));
-    if (run.player().hasRelic("amethyst_aubergine")) {
+    if (target->hasRelic("amethyst_aubergine")) {
         baseGold += 15;
     }
-    if (run.player().hasRelic("golden_idol")) {
+    if (target->hasRelic("golden_idol")) {
         baseGold = static_cast<int>(std::round(baseGold * 1.25f));
     }
     rw.gold = baseGold;
 
     if (isBoss && run.currentAct() < RunState::kMaxActs) {
-        rw.relicId = run.pickUnownedRelicId(RelicTier::Boss);
-        if (rw.relicId.empty()) rw.relicId = run.pickUnownedRelicId(RelicTier::Rare);
+        rw.relicId = run.pickUnownedRelicIdForPlayer(pid, RelicTier::Boss);
+        if (rw.relicId.empty()) rw.relicId = run.pickUnownedRelicIdForPlayer(pid, RelicTier::Rare);
     } else if (isElite) {
-        rw.relicId = run.pickUnownedRelicId(RelicTier::Common);
-        if (run.player().hasRelic("black_star")) {
-            const std::string second = run.pickUnownedRelicId(RelicTier::Uncommon);
+        rw.relicId = run.pickUnownedRelicIdForPlayer(pid, RelicTier::Common);
+        if (target->hasRelic("black_star")) {
+            const std::string second = run.pickUnownedRelicIdForPlayer(pid, RelicTier::Uncommon);
             if (!second.empty() && second != rw.relicId) {
                 rw.extraRelicId = second;
                 rw.extraRelicClaimed = false;
@@ -97,22 +109,22 @@ CombatRewards RewardGenerator::generateCombatRewards(RunState& run, bool isElite
         }
     }
 
-    // Potion drop chance with Slay the Spire +/-10% pity counter starting at 40%
+    // Potion drop chance with Slay the Spire +/-10% pity counter starting at 40% (per player)
     if (!isBoss) {
         auto& potRng = run.rng().stream(RngChannel::Potion);
-        const int chance = std::clamp(run.potionDropChance(), 10, 90);
+        const int chance = std::clamp(run.potionDropChanceForPlayer(pid), 10, 90);
         if (potRng.nextInt(0, 99) < chance) {
             const auto& pots = ContentDatabase::instance().allPotions();
             if (!pots.empty()) {
                 rw.potionId = pots[static_cast<std::size_t>(potRng.nextInt(0, static_cast<int>(pots.size()) - 1))].id;
             }
-            run.adjustPotionDropChance(-10);
+            run.adjustPotionDropChanceForPlayer(pid, -10);
         } else {
-            run.adjustPotionDropChance(+10);
+            run.adjustPotionDropChanceForPlayer(pid, +10);
         }
     }
 
-    rw.cardChoices = rollCardRewardChoices(run, 3, isBoss);
+    rw.cardChoices = rollCardRewardChoicesForPlayer(run, pid, 3, isBoss);
     return rw;
 }
 

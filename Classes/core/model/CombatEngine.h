@@ -38,6 +38,7 @@ struct PlayerCombatSlot {
     PlayerId inFlightTargetAlly;
     bool discardedThisTurn = false;
     bool turnEnded = false;
+    bool turnForcedEnded = false;
     int cardsPlayedThisTurn = 0;
 };
 
@@ -88,6 +89,9 @@ public:
 
     bool hasPendingCardChoice() const noexcept { return slots_[0].pendingChoice.active; }
     bool hasPendingCardChoice(PlayerId actorId) const;
+    bool hasAnyPendingCardChoice() const noexcept;
+    PlayerId pendingCardChoicePlayer() const noexcept;
+    bool isPlayerTurnForcedEnded(PlayerId actorId) const;
     const PendingCardChoice& pendingCardChoice() const noexcept { return slots_[0].pendingChoice; }
 
     // Execution control

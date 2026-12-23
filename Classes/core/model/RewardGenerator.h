@@ -2,6 +2,7 @@
 
 #include "core/generic/Random.h"
 #include "core/model/Card.h"
+#include "core/model/Types.h"
 #include <string>
 #include <vector>
 
@@ -25,8 +26,10 @@ struct CombatRewards {
 class RewardGenerator {
 public:
     static CombatRewards generateCombatRewards(RunState& run, bool isElite, bool isBoss);
+    static CombatRewards generateCombatRewardsForPlayer(RunState& run, PlayerId pid, bool isElite, bool isBoss);
     static CombatRewards generateTreasureRewards(RunState& run);
     static std::vector<CardInstance> rollCardRewardChoices(RunState& run, int count = 3, bool guaranteeRare = false);
+    static std::vector<CardInstance> rollCardRewardChoicesForPlayer(RunState& run, PlayerId pid, int count = 3, bool guaranteeRare = false);
 };
 
 } // namespace spire

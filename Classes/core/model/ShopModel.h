@@ -39,6 +39,7 @@ struct ShopInventory {
 class ShopModel {
 public:
     static ShopInventory generate(const RunState& run, RngStream& rng);
+    static ShopInventory generateForPlayer(const RunState& run, PlayerId pid, RngStream& rng);
     static int currentRemovalCost(const RunState& run);
 
     static bool buyCard(RunState& run, ShopInventory& shop, int index);

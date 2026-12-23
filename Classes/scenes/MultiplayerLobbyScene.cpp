@@ -62,6 +62,7 @@ bool MultiplayerLobbyScene::init() {
     const std::string& savedCloud = SceneNavigator::instance().settings().cloudServer;
     cloudServerInput_ = savedCloud.empty() ? std::string(kDefaultCloudServerAddress) : savedCloud;
     cloudFetch_ = std::make_shared<CloudFetchState>();
+    lanScan_ = std::make_shared<LanScanState>();
     cloudTab_ = true;
 
     auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_title.png", Size(1280, 720), Color4B(14, 16, 28, 255));
@@ -195,6 +196,20 @@ void MultiplayerLobbyScene::update(float dt) {
                 refreshCloudListUI();
             }
         } else {
+            bool scanUpdated = false;
+            {
+                std::lock_guard<std::mutex> lk(lanScan_->mutex);
+                if (lanScan_->hasResult) {
+                    lanScan_->hasResult = false;
+                    lanScanning_ = false;
+                    scanner_.mergeScannedRooms(lanScan_->rooms, 20000);
+                    scanUpdated = true;
+                }
+            }
+            if (scanUpdated) {
+                lastLanSig_.clear();
+                refreshLanList();
+            }
             lanRefreshTimer_ += dt;
             if (lanRefreshTimer_ >= 0.35f) {
                 lanRefreshTimer_ = 0.0f;
@@ -269,6 +284,7 @@ void MultiplayerLobbyScene::buildEntryBrowser() {
             cloudTab_ = false;
             lastLanSig_.clear();
             rebuildCurrentView();
+            requestLanActiveScan();
         }
     }, !cloudTab_, 15.5f);
     lanTabBtn->setPosition(Vec2(794.0f, 598.0f));
@@ -646,13 +662,12 @@ void MultiplayerLobbyScene::buildLanEntryContent(std::function<void()> unfocusAl
     rightPanel->setOpacity(232);
     contentLayer_->addChild(rightPanel, 1);
 
-    auto* rightTitle = UiTheme::makeLabel("局域网房间列表 (自动扫描中)", 21.5f, theme::kGoldText);
+    auto* rightTitle = UiTheme::makeLabel("局域网房间列表 (被动监听 + 主动扫描)", 20.0f, theme::kGoldText);
     rightTitle->setPosition(Vec2(820.0f, 544.0f));
     contentLayer_->addChild(rightTitle, 3);
 
-    auto* refreshBtn = UiTheme::makeButton("立即刷新", Size(116.0f, 34.0f), [this]() {
-        lastLanSig_.clear();
-        refreshLanList();
+    auto* refreshBtn = UiTheme::makeButton("扫描局域网", Size(128.0f, 34.0f), [this]() {
+        requestLanActiveScan();
     }, false, 14.5f);
     refreshBtn->setPosition(Vec2(1134.0f, 544.0f));
     contentLayer_->addChild(refreshBtn, 3);
@@ -762,13 +777,43 @@ void MultiplayerLobbyScene::refreshCloudListUI() {
     }
 }
 
+void MultiplayerLobbyScene::requestLanActiveScan() {
+    auto state = lanScan_;
+    if (!state) return;
+    {
+        std::lock_guard<std::mutex> lk(state->mutex);
+        if (state->inFlight) return;
+        state->inFlight = true;
+        state->hasResult = false;
+    }
+    lanScanning_ = true;
+    std::uint16_t scanPort = kDefaultMultiplayerPort;
+    if (!portInput_.empty()) {
+        const long pval = std::strtol(portInput_.c_str(), nullptr, 10);
+        if (pval > 0 && pval <= 65535) scanPort = static_cast<std::uint16_t>(pval);
+    }
+    refreshLanList();
+    std::thread([state, scanPort]() {
+        auto rooms = NetUtils::scanLanRoomsActive(scanPort, kDefaultLanDiscoveryPort, 180);
+        {
+            std::lock_guard<std::mutex> lk(state->mutex);
+            state->rooms = std::move(rooms);
+            state->hasResult = true;
+            state->inFlight = false;
+        }
+    }).detach();
+}
+
 void MultiplayerLobbyScene::refreshLanList() {
     if (!lanListNode_) return;
     lanListNode_->removeAllChildren();
     const auto rooms = scanner_.rooms();
     if (rooms.empty()) {
-        auto* emptyLbl = UiTheme::makeLabel("暂未发现局域网房间\n\n提示：房主点击「创建房间」后会自动广播；\n若跨网段或防火墙拦截广播，请在左侧直接输入 IP 连接。",
-                                            17.0f, theme::kMutedText, TextHAlignment::CENTER, 560.0f);
+        const std::string emptyText = lanScanning_
+                                          ? "正在扫描局域网房间...\n\n同时检测本机与同网段 TCP 端口及 UDP 广播，请稍候。"
+                                          : "暂未发现局域网房间\n\n提示：点击右上角「扫描局域网」可主动探测同网段主机；\n若跨网段或防火墙拦截，请在左侧直接输入 IP 连接。";
+        auto* emptyLbl = UiTheme::makeLabel(emptyText, 17.0f, lanScanning_ ? theme::kGoldText : theme::kMutedText,
+                                            TextHAlignment::CENTER, 560.0f);
         emptyLbl->setPosition(Vec2(887.0f, 355.0f));
         lanListNode_->addChild(emptyLbl);
         return;

@@ -129,6 +129,10 @@ void MapVoteSession::clear() {
     votes_.clear();
 }
 
+void MapVoteSession::clearVote(PlayerId playerId) {
+    votes_.erase(playerId.value());
+}
+
 void MapVoteSession::castVote(PlayerId playerId, MapNodeId nodeId) {
     votes_[playerId.value()] = nodeId;
 }
@@ -136,6 +140,38 @@ void MapVoteSession::castVote(PlayerId playerId, MapNodeId nodeId) {
 bool MapVoteSession::hasMajorityOrFull(int livingOrConnectedCount) const {
     if (livingOrConnectedCount <= 0) return false;
     return static_cast<int>(votes_.size()) >= livingOrConnectedCount;
+}
+
+bool MapVoteSession::hasUnanimousChoice(const std::vector<PlayerId>& requiredPlayers,
+                                        const std::vector<MapNodeId>& reachableCandidates,
+                                        MapNodeId& outChosen) const {
+    outChosen = MapNodeId::invalid();
+    if (requiredPlayers.empty() || reachableCandidates.empty()) return false;
+    MapNodeId common = MapNodeId::invalid();
+    for (PlayerId pid : requiredPlayers) {
+        auto it = votes_.find(pid.value());
+        if (it == votes_.end() || !it->second.isValid()) return false;
+        if (std::find(reachableCandidates.begin(), reachableCandidates.end(), it->second) == reachableCandidates.end()) {
+            return false;
+        }
+        if (!common.isValid()) {
+            common = it->second;
+        } else if (common != it->second) {
+            return false;
+        }
+    }
+    outChosen = common;
+    return common.isValid();
+}
+
+bool MapVoteSession::hasDisagreement() const {
+    MapNodeId first = MapNodeId::invalid();
+    for (const auto& kv : votes_) {
+        if (!kv.second.isValid()) continue;
+        if (!first.isValid()) first = kv.second;
+        else if (first != kv.second) return true;
+    }
+    return false;
 }
 
 MapNodeId MapVoteSession::resolveTarget(const std::vector<MapNodeId>& reachableCandidates, RngStream& rng) const {
@@ -166,9 +202,46 @@ void TreasureRpsDraft::begin(const std::vector<PlayerId>& players, std::vector<s
     players_ = players;
     relics_ = std::move(offeredRelics);
     pickedIndex_.clear();
+    claimedBySlot_.clear();
     rpsMoves_.clear();
     awarded_.clear();
     resolved_ = false;
+}
+
+bool TreasureRpsDraft::claimExclusiveRelic(PlayerId playerId, int relicIndex, std::string* outRelicId) {
+    if (relicIndex < 0 || relicIndex >= static_cast<int>(relics_.size())) return false;
+    if (std::find(players_.begin(), players_.end(), playerId) == players_.end()) return false;
+    if (hasPlayerClaimed(playerId)) return false;
+    if (claimedBySlot_.find(relicIndex) != claimedBySlot_.end()) return false;
+
+    claimedBySlot_[relicIndex] = playerId;
+    pickedIndex_[playerId.value()] = relicIndex;
+    awarded_[playerId.value()] = relics_[static_cast<std::size_t>(relicIndex)];
+    resolved_ = (awarded_.size() >= players_.size());
+    if (outRelicId) *outRelicId = awarded_[playerId.value()];
+    return true;
+}
+
+bool TreasureRpsDraft::hasPlayerClaimed(PlayerId pid) const {
+    return awarded_.find(pid.value()) != awarded_.end();
+}
+
+PlayerId TreasureRpsDraft::ownerOfSlot(int relicIndex) const {
+    auto it = claimedBySlot_.find(relicIndex);
+    return (it != claimedBySlot_.end()) ? it->second : PlayerId::invalid();
+}
+
+std::string TreasureRpsDraft::claimedRelicOf(PlayerId pid) const {
+    auto it = awarded_.find(pid.value());
+    return (it != awarded_.end()) ? it->second : std::string();
+}
+
+int TreasureRpsDraft::claimedCount() const {
+    return static_cast<int>(awarded_.size());
+}
+
+int TreasureRpsDraft::totalParticipants() const {
+    return static_cast<int>(players_.size());
 }
 
 bool TreasureRpsDraft::pickRelic(PlayerId playerId, int relicIndex) {
@@ -273,19 +346,19 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         case CommandType::PlayCard: {
             auto* ce = run.combat();
             if (!ce) return false;
-            if (!ce->actions().isIdle() && ce->phase() != CombatPhase::WaitingForCardChoice) {
+            if (!ce->actions().isIdle() && !ce->hasAnyPendingCardChoice()) {
                 ce->flushActions();
             }
             return ce->playCardAs(cmd.actorId, cmd.cardUid, cmd.targetMonster, cmd.targetAlly);
         }
         case CommandType::UsePotion: {
             if (auto* ce = run.combat()) {
-                if (!ce->actions().isIdle() && ce->phase() != CombatPhase::WaitingForCardChoice) {
+                if (!ce->actions().isIdle() && !ce->hasAnyPendingCardChoice()) {
                     ce->flushActions();
                 }
                 return ce->usePotionAs(cmd.actorId, cmd.slotIndex, cmd.targetMonster, cmd.targetAlly);
             }
-            return PotionExecutor::useOutsideCombat(run, cmd.slotIndex, cmd.targetAlly);
+            return PotionExecutor::useOutsideCombatForPlayer(run, cmd.actorId, cmd.slotIndex, cmd.targetAlly);
         }
         case CommandType::DiscardPotion:
             return run.discardPotionForPlayer(cmd.actorId, cmd.slotIndex);
@@ -297,21 +370,26 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         case CommandType::SetTurnReady: {
             auto* ce = run.combat();
             if (!ce) return false;
-            if (!ce->actions().isIdle() && ce->phase() != CombatPhase::WaitingForCardChoice) {
+            if (!ce->actions().isIdle() && !ce->hasAnyPendingCardChoice()) {
                 ce->flushActions();
             }
             return ce->setPlayerTurnReady(cmd.actorId, cmd.readyFlag);
         }
         case CommandType::VoteMapNode: {
+            if (!cmd.mapNodeId.isValid()) {
+                run.mapVote().clearVote(cmd.actorId);
+                return true;
+            }
             run.mapVote().castVote(cmd.actorId, cmd.mapNodeId);
             if (run.isMultiplayer() && run.phase() == RunPhase::MapScreen) {
-                const int needed = run.requiredRoomReadyCount();
-                if (run.mapVote().hasMajorityOrFull(needed)) {
-                    const auto reachable = run.map().reachableNextNodes(run.currentNodeId());
-                    const MapNodeId chosen = run.mapVote().resolveTarget(reachable, run.rng().stream(RngChannel::Map));
-                    if (chosen.isValid()) {
-                        run.enterMapNode(chosen);
-                    }
+                std::vector<PlayerId> required;
+                for (Player* p : run.partyPlayers()) {
+                    if (p) required.push_back(p->uid);
+                }
+                const auto reachable = run.map().reachableNextNodes(run.currentNodeId());
+                MapNodeId chosen;
+                if (run.mapVote().hasUnanimousChoice(required, reachable, chosen)) {
+                    run.enterMapNode(chosen);
                 }
             }
             return true;
@@ -319,12 +397,22 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         case CommandType::EnterMapNode: {
             return run.enterMapNode(cmd.mapNodeId);
         }
-        case CommandType::RestHeal:
-            return run.applyRestHealForPlayer(cmd.actorId);
+        case CommandType::RestHeal: {
+            if (run.hasPlayerTakenRestAction(cmd.actorId)) return false;
+            const int amt = run.restHealAmountForPlayer(cmd.actorId);
+            if (!run.applyRestHealForPlayer(cmd.actorId)) return false;
+            run.setPlayerRestSummary(cmd.actorId, "你安稳地休息了一会儿，回复了 " + std::to_string(amt) + " 点生命！");
+            return true;
+        }
         case CommandType::RestSmith: {
             if (run.hasPlayerTakenRestAction(cmd.actorId)) return false;
+            const CardInstance* before = run.findPlayerDeckCard(cmd.actorId, cmd.cardUid);
+            const std::string cName = before ? before->displayName() : "卡牌";
             const bool ok = run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid);
-            if (ok) run.markPlayerRestAction(cmd.actorId);
+            if (ok) {
+                run.markPlayerRestAction(cmd.actorId);
+                run.setPlayerRestSummary(cmd.actorId, "铁锤落下，【" + cName + "】已完成强化升级！");
+            }
             return ok;
         }
         case CommandType::RestMendAlly: {
@@ -334,17 +422,17 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
             const int healAmt = std::max(1, static_cast<int>(target->maxHp() * 0.30f));
             target->heal(healAmt);
             run.markPlayerRestAction(cmd.actorId);
+            run.setPlayerRestSummary(cmd.actorId, "你照料了队友 " + target->name() + "，为其回复了 " + std::to_string(healAmt) + " 点生命！");
             return true;
         }
         case CommandType::TreasurePickRelic: {
-            const bool ok = run.treasureDraft().pickRelic(cmd.actorId, cmd.slotIndex);
-            if (ok && run.treasureDraft().tryResolve({}, run.rng().stream(RngChannel::Relic))) {
-                for (const auto& kv : run.treasureDraft().awardedRelics()) {
-                    run.grantRelicForPlayer(PlayerId(kv.first), kv.second);
-                }
+            std::string pickedRelic;
+            if (run.treasureDraft().claimExclusiveRelic(cmd.actorId, cmd.slotIndex, &pickedRelic)) {
+                run.grantRelicForPlayer(cmd.actorId, pickedRelic);
                 run.setTreasureOpened(true);
+                return true;
             }
-            return ok;
+            return false;
         }
         case CommandType::TreasureRpsChoice: {
             const bool ok = run.treasureDraft().submitRps(cmd.actorId, cmd.rpsMove);
@@ -363,13 +451,26 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
                 for (const auto& ch : neow->choices) {
                     if (ch.id == cmd.choiceId) {
                         const auto res = EventModel::applyChoiceForPlayer(run, cmd.actorId, ch);
+                        std::string summary = res.summaryText;
                         if (res.needsCardSelectionForUpgrade && cmd.cardUid.isValid()) {
-                            run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                            const CardInstance* prev = run.findPlayerDeckCard(cmd.actorId, cmd.cardUid);
+                            const std::string cName = prev ? prev->displayName() : "卡牌";
+                            if (run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid)) {
+                                summary = "已升级【" + cName + "】！";
+                            }
                         } else if (res.needsCardSelectionForRemove && cmd.cardUid.isValid()) {
-                            run.removeCardFromPlayerDeck(cmd.actorId, cmd.cardUid);
+                            const CardInstance* prev = run.findPlayerDeckCard(cmd.actorId, cmd.cardUid);
+                            const std::string cName = prev ? prev->displayName() : "卡牌";
+                            if (run.removeCardFromPlayerDeck(cmd.actorId, cmd.cardUid)) {
+                                summary = "已移除【" + cName + "】！";
+                            }
                         } else if (res.needsCardSelectionForTransform && cmd.cardUid.isValid()) {
-                            run.transformCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                            std::string newName;
+                            if (run.transformCardInPlayerDeck(cmd.actorId, cmd.cardUid, &newName)) {
+                                summary = "卡牌蜕变为了【" + newName + "】！";
+                            }
                         }
+                        run.setPlayerEventSummary(cmd.actorId, summary);
                         run.markPlayerResolvedEvent(cmd.actorId);
                         break;
                     }
@@ -391,13 +492,26 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
             for (const auto& ch : ev->choices) {
                 if (ch.id == cmd.choiceId) {
                     const auto res = EventModel::applyChoiceForPlayer(run, cmd.actorId, ch);
+                    std::string summary = res.summaryText;
                     if (res.needsCardSelectionForUpgrade && cmd.cardUid.isValid()) {
-                        run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                        const CardInstance* prev = run.findPlayerDeckCard(cmd.actorId, cmd.cardUid);
+                        const std::string cName = prev ? prev->displayName() : "卡牌";
+                        if (run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid)) {
+                            summary = "选中的【" + cName + "】已完成强化升级！";
+                        }
                     } else if (res.needsCardSelectionForRemove && cmd.cardUid.isValid()) {
-                        run.removeCardFromPlayerDeck(cmd.actorId, cmd.cardUid);
+                        const CardInstance* prev = run.findPlayerDeckCard(cmd.actorId, cmd.cardUid);
+                        const std::string cName = prev ? prev->displayName() : "卡牌";
+                        if (run.removeCardFromPlayerDeck(cmd.actorId, cmd.cardUid)) {
+                            summary = "选中的【" + cName + "】已从牌组永久移除！";
+                        }
                     } else if (res.needsCardSelectionForTransform && cmd.cardUid.isValid()) {
-                        run.transformCardInPlayerDeck(cmd.actorId, cmd.cardUid);
+                        std::string newName;
+                        if (run.transformCardInPlayerDeck(cmd.actorId, cmd.cardUid, &newName)) {
+                            summary = "卡牌蜕变为了【" + newName + "】！";
+                        }
                     }
+                    run.setPlayerEventSummary(cmd.actorId, summary);
                     run.markPlayerResolvedEvent(cmd.actorId);
                     return true;
                 }
@@ -405,9 +519,14 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
             return false;
         }
         case CommandType::ClaimReward: {
+            if (run.isMultiplayer() && run.phase() == RunPhase::InCombat && run.combat()) {
+                auto* ce = run.combat();
+                if (!ce->hasAnyPendingCardChoice()) ce->flushActions();
+                if (ce->isCombatOver()) run.finishCombat(ce->isVictory());
+            }
             Player* p = run.findPlayerById(cmd.actorId);
             if (!p) return false;
-            const auto& rw = run.pendingRewards();
+            const auto& rw = run.pendingRewardsForPlayer(cmd.actorId);
             const std::string& kind = cmd.choiceId;
             if (kind == "gold" && !run.hasClaimedReward(cmd.actorId, 0) && rw.gold > 0) {
                 p->gold += rw.gold;
@@ -443,21 +562,27 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         }
         case CommandType::ShopAction: {
             const std::string& op = cmd.choiceId;
+            auto& shop = run.shopForPlayer(cmd.actorId);
             if (op == "buy_card") {
-                return ShopModel::buyCardForPlayer(run, cmd.actorId, run.activeShop(), cmd.slotIndex);
+                return ShopModel::buyCardForPlayer(run, cmd.actorId, shop, cmd.slotIndex);
             }
             if (op == "buy_relic") {
-                return ShopModel::buyRelicForPlayer(run, cmd.actorId, run.activeShop(), cmd.slotIndex);
+                return ShopModel::buyRelicForPlayer(run, cmd.actorId, shop, cmd.slotIndex);
             }
             if (op == "buy_potion") {
-                return ShopModel::buyPotionForPlayer(run, cmd.actorId, run.activeShop(), cmd.slotIndex);
+                return ShopModel::buyPotionForPlayer(run, cmd.actorId, shop, cmd.slotIndex);
             }
             if (op == "remove_card") {
-                return ShopModel::removeCardForPlayer(run, cmd.actorId, run.activeShop(), cmd.cardUid);
+                return ShopModel::removeCardForPlayer(run, cmd.actorId, shop, cmd.cardUid);
             }
             return false;
         }
         case CommandType::RoomReady: {
+            if (run.isMultiplayer() && run.phase() == RunPhase::InCombat && run.combat()) {
+                auto* ce = run.combat();
+                if (!ce->hasAnyPendingCardChoice()) ce->flushActions();
+                if (ce->isCombatOver()) run.finishCombat(ce->isVictory());
+            }
             run.setPlayerRoomReady(cmd.actorId, cmd.readyFlag);
             if (run.allPlayersRoomReady()) {
                 if (run.phase() == RunPhase::NeowBlessing) {

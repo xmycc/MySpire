@@ -55,6 +55,7 @@ CombatantNode* CombatantNode::createHero(const Player& player) {
     auto* node = new (std::nothrow) CombatantNode();
     const std::string key = characterSpriteKey(player.characterClass);
     if (node && node->initCommon(key, 0.92f, player.name(), false, MonsterInstanceId::invalid())) {
+        node->idleTime_ = static_cast<float>(player.uid.value() % 7U) * 0.61f;
         node->syncHero(player);
         node->autorelease();
         return node;
@@ -136,6 +137,13 @@ bool CombatantNode::initCommon(const std::string& spriteKey, float scale, const 
     nameLabel_->setPosition(Vec2(0.0f, 4.0f));
     addChild(nameLabel_, 4);
 
+    if (!isMonster_) {
+        ostyBadgeLabel_ = UiTheme::makeLabel("", 12.5f, Color3B(212, 180, 255));
+        ostyBadgeLabel_->setPosition(Vec2(0.0f, bodySize_.height + 26.0f));
+        ostyBadgeLabel_->setVisible(false);
+        addChild(ostyBadgeLabel_, 8);
+    }
+
     // 2x Supersampled Sculpted Pill HP Bar below feet
     const Vec2 barPos(0.0f, -18.0f);
     hpBgSprite_ = UiTheme::makeSpriteOrFallback("images/ui/hp_bar_bg.png", Size(360, 52), Color4B(24, 22, 28, 240));
@@ -212,6 +220,34 @@ bool CombatantNode::initCommon(const std::string& spriteKey, float scale, const 
 
 void CombatantNode::syncHero(const Player& player) {
     refreshHpAndPowers(player.hp(), player.maxHp(), player.block(), player.powers());
+    if (ostyBadgeLabel_) {
+        if (player.ostyHp > 0 && player.ostyMaxHp > 0) {
+            ostyBadgeLabel_->setString("奥斯蒂 " + std::to_string(player.ostyHp) + "/" + std::to_string(player.ostyMaxHp));
+            ostyBadgeLabel_->setVisible(true);
+        } else {
+            ostyBadgeLabel_->setVisible(false);
+        }
+    }
+    const bool isDown = !player.isAlive();
+    if (isDown && !downed_) {
+        downed_ = true;
+        dying_ = false;
+        if (sprite_) {
+            sprite_->stopActionByTag(9101);
+            sprite_->stopActionByTag(9102);
+            sprite_->setColor(Color3B(120, 120, 130));
+            sprite_->setOpacity(120);
+        }
+    } else if (!isDown && downed_) {
+        downed_ = false;
+        dying_ = false;
+        if (sprite_) {
+            sprite_->stopActionByTag(9102);
+            sprite_->setColor(baseTint_);
+            sprite_->setOpacity(255);
+        }
+        startIdleAnim();
+    }
 }
 
 void CombatantNode::syncMonster(const Monster& monster, const Player& player) {
@@ -262,7 +298,7 @@ void CombatantNode::update(float dt) {
         redrawHpBars(lastBlock_);
     }
 
-    if (dying_ || !sprite_) return;
+    if (dying_ || downed_ || !sprite_) return;
     idleTime_ += dt;
 
     float sx = baseScale_;
@@ -345,10 +381,13 @@ void CombatantNode::update(float dt) {
 }
 
 void CombatantNode::startIdleAnim() {
-    if (!sprite_ || dying_) return;
+    if (!sprite_ || dying_ || downed_) return;
     sprite_->stopActionByTag(9101);
     if (!hasSpriteSheet_) return;
     if (const auto* spec = SpriteAnimLibrary::instance().findActor(spriteKey_)) {
+        if (auto* idleFrame = SpriteAnimLibrary::instance().buildIdleFrame(*spec)) {
+            sprite_->setSpriteFrame(idleFrame);
+        }
         if (auto* act = SpriteAnimLibrary::instance().buildClipAction(*spec, "idle", 1.0f)) {
             auto* rep = RepeatForever::create(act);
             rep->setTag(9101);
@@ -548,10 +587,14 @@ void CombatantNode::playCastAction(bool isPower, bool isDebuff) {
 
     if (sprite_) {
         const Color3B flashCol = isDebuff ? Color3B(232, 132, 255) : (isPower ? Color3B(255, 224, 130) : Color3B(145, 232, 255));
-        sprite_->runAction(Sequence::create(
+        sprite_->stopActionByTag(9102);
+        sprite_->setColor(baseTint_);
+        auto* tintAct = Sequence::create(
             TintTo::create(0.10f, flashCol),
             TintTo::create(0.26f, baseTint_),
-            nullptr));
+            nullptr);
+        tintAct->setTag(9102);
+        sprite_->runAction(tintAct);
     }
 
     auto* ring = DrawNode::create();
@@ -628,10 +671,14 @@ void CombatantNode::playHitEffect(int hpLost, int blocked, bool blockBroken, con
                 }
             }
         }
-        sprite_->runAction(Sequence::create(
+        sprite_->stopActionByTag(9102);
+        sprite_->setColor(baseTint_);
+        auto* hitTint = Sequence::create(
             TintTo::create(0.06f, 255, 78, 78),
             TintTo::create(0.26f, baseTint_),
-            nullptr));
+            nullptr);
+        hitTint->setTag(9102);
+        sprite_->runAction(hitTint);
         spawnImpactSparks(Color4F(1.0f, 0.65f, 0.25f, 0.95f), hpLost >= 10 ? 10 : 6, hpLost >= 10 ? 64.0f : 44.0f);
         spawnFloatingText("-" + std::to_string(hpLost), theme::kRedText, 27.0f, 0.0f);
         if (blockBroken) {
@@ -639,10 +686,14 @@ void CombatantNode::playHitEffect(int hpLost, int blocked, bool blockBroken, con
             spawnFloatingText("破盾!", Color3B(140, 228, 255), 20.0f, -26.0f);
         }
     } else if (blocked > 0) {
-        sprite_->runAction(Sequence::create(
+        sprite_->stopActionByTag(9102);
+        sprite_->setColor(baseTint_);
+        auto* blkTint = Sequence::create(
             TintTo::create(0.04f, 150, 225, 255),
             TintTo::create(0.15f, baseTint_),
-            nullptr));
+            nullptr);
+        blkTint->setTag(9102);
+        sprite_->runAction(blkTint);
         SpriteAnimLibrary::instance().spawnVfxOnce(
             "vfx_shield_ward", this, Vec2(0.0f, bodySize_.height * 0.45f), 17, 0.85f, false);
         spawnImpactSparks(Color4F(0.42f, 0.88f, 1.0f, 0.90f), 6, 42.0f);

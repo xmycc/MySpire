@@ -208,26 +208,29 @@ bool CombatScene::init() {
     arenaLayer_->addChild(ostyRoot_, 6);
 
     // End Turn Button
-    endTurnBtn_ = UiTheme::makeButton("结束回合", Size(176.0f, 50.0f), [this]() {
+    endTurnBtn_ = UiTheme::makeButton("结束回合", Size(192.0f, 52.0f), [this]() {
         auto& runRef = SceneNavigator::instance().run();
         auto* engine = runRef.combat();
         const PlayerId myId = runRef.localPlayerId();
-        if (engine && !engine->hasPendingCardChoice(myId)) {
-            cancelSelection();
-            if (runRef.isMultiplayer()) {
-                GameCommand cmd;
-                cmd.type = CommandType::SetTurnReady;
-                cmd.readyFlag = !engine->isPlayerTurnReady(myId);
-                SceneNavigator::instance().submitGameCommand(cmd);
-            } else {
-                if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
-                    engine->flushActions();
-                }
-                engine->endPlayerTurn();
+        if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice(myId)) return;
+        const bool canToggle = engine->phase() == CombatPhase::PlayerInput ||
+                               (runRef.isMultiplayer() && engine->phase() == CombatPhase::WaitingForCardChoice);
+        if (!canToggle) return;
+        cancelSelection();
+        if (runRef.isMultiplayer()) {
+            if (engine->isPlayerTurnForcedEnded(myId)) return;
+            GameCommand cmd;
+            cmd.type = CommandType::SetTurnReady;
+            cmd.readyFlag = !engine->isPlayerTurnReady(myId);
+            SceneNavigator::instance().submitGameCommand(cmd);
+        } else {
+            if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
+                engine->flushActions();
             }
+            engine->endPlayerTurn();
         }
-    }, false, 18.5f);
-    endTurnBtn_->setPosition(Vec2(1166.0f, 210.0f));
+    }, false, 17.5f);
+    endTurnBtn_->setPosition(Vec2(1162.0f, 210.0f));
     addChild(endTurnBtn_, 15);
 
     turnHintLabel_ = UiTheme::makeLabel("", 15.0f, theme::kGoldText);
@@ -868,12 +871,37 @@ void CombatScene::subscribeEvents() {
         syncAllNodes();
     }));
 
-    subscriptions_.push_back(bus.subscribe<CardPlayedEvent>([this](const CardPlayedEvent& ev) {
-        auto* engine = SceneNavigator::instance().run().combat();
+    subscriptions_.push_back(bus.subscribe<CardPlayStartedEvent>([this](const CardPlayStartedEvent& ev) {
+        auto& runRef = SceneNavigator::instance().run();
+        auto* engine = runRef.combat();
+        const PlayerId myId = runRef.localPlayerId();
         Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
         const CharacterClass cls = actor ? actor->characterClass : CharacterClass::Ironclad;
-        CombatantNode* hNode = findHeroNode(ev.playerId);
-        if (hNode) {
+
+        if (ev.playerId == myId && vfxLayer_ && handView_) {
+            Vec2 destPos(640.0f, 410.0f);
+            if (ev.targetMonster.isValid()) {
+                if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                    destPos = mn->getPosition() + Vec2(0.0f, 105.0f);
+                }
+            }
+            const bool isExhaust = ev.exhausted;
+            const bool isPower = (ev.cardType == CardType::Power);
+            handView_->animateAndDetachPlayedCard(
+                ev.cardUid, destPos, isExhaust, isPower, vfxLayer_,
+                [this, isExhaust]() {
+                    if (!vfxLayer_) return;
+                    if (isExhaust) {
+                        CardAnimEffects::playPilePulse(exhaustPileBtn_, vfxLayer_, Vec2(1216.0f, 142.0f),
+                                                       Color4F(0.96f, 0.36f, 0.24f, 0.88f));
+                    } else {
+                        CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                                       Color4F(0.92f, 0.66f, 0.28f, 0.85f));
+                    }
+                });
+        }
+
+        if (auto* hNode = findHeroNode(ev.playerId)) {
             if (ev.cardType == CardType::Attack) {
                 hNode->playAttackAction(true, ev.isAoe, 1);
                 if (ev.isAoe && vfxLayer_) {
@@ -883,7 +911,17 @@ void CombatScene::subscribeEvents() {
             } else {
                 hNode->playCastAction(ev.cardType == CardType::Power, false);
             }
+            if (ev.playerId != myId) {
+                const auto* cdef = ContentDatabase::instance().findCard(ev.cardId);
+                if (cdef) {
+                    hNode->spawnFloatingText("打出：" + cdef->name, theme::kGoldText, 16.0f, 44.0f);
+                }
+            }
         }
+    }));
+
+    subscriptions_.push_back(bus.subscribe<CardPlayedEvent>([this](const CardPlayedEvent& ev) {
+        auto* engine = SceneNavigator::instance().run().combat();
         if (ostyRoot_ && ostyRoot_->isVisible() && engine &&
             ev.playerId == SceneNavigator::instance().run().localPlayerId() &&
             engine->findPlayer(ev.playerId) && engine->findPlayer(ev.playerId)->ostyHp > 0 && ostySprite_) {
@@ -894,6 +932,30 @@ void CombatScene::subscribeEvents() {
                 nullptr);
             pulse->setTag(9150);
             ostySprite_->runAction(pulse);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<PlayerTurnReadyEvent>([this](const PlayerTurnReadyEvent& ev) {
+        if (ev.playerId != SceneNavigator::instance().run().localPlayerId()) {
+            if (auto* hNode = findHeroNode(ev.playerId)) {
+                hNode->spawnFloatingText(ev.ready ? "✓ 已结束回合" : "取消结束",
+                                         ev.ready ? theme::kGreenText : theme::kGoldText, 16.0f, 32.0f);
+            }
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<PlayerDownedEvent>([this](const PlayerDownedEvent& ev) {
+        if (auto* hNode = findHeroNode(ev.playerId)) {
+            hNode->spawnFloatingText("已倒地", theme::kRedText, 22.0f, 26.0f);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<PlayerRevivedEvent>([this](const PlayerRevivedEvent& ev) {
+        if (auto* hNode = findHeroNode(ev.playerId)) {
+            hNode->spawnFloatingText("复活 +" + std::to_string(ev.revivedHp), theme::kGreenText, 22.0f, 26.0f);
         }
         syncAllNodes();
     }));
@@ -1004,7 +1066,15 @@ void CombatScene::subscribeEvents() {
         syncAllNodes();
     }));
 
-    subscriptions_.push_back(bus.subscribe<PotionUsedEvent>([this](const PotionUsedEvent&) {
+    subscriptions_.push_back(bus.subscribe<PotionUsedEvent>([this](const PotionUsedEvent& ev) {
+        if (ev.playerId != SceneNavigator::instance().run().localPlayerId()) {
+            if (auto* hNode = findHeroNode(ev.playerId)) {
+                const auto* pdef = ContentDatabase::instance().findPotion(ev.potionId);
+                if (pdef) {
+                    hNode->spawnFloatingText("使用：" + pdef->name, theme::kBlueText, 16.0f, 36.0f);
+                }
+            }
+        }
         hudBar_->refresh();
         syncAllNodes();
     }));
@@ -1097,11 +1167,38 @@ void CombatScene::syncAllNodes() {
         }
     }
 
-    if (endTurnBtn_ && runRef.isMultiplayer()) {
+    if (endTurnBtn_) {
+        const bool isCoop = runRef.isMultiplayer();
         const bool meReady = engine->isPlayerTurnReady(myId);
-        const std::string prog = std::to_string(engine->livingReadyCount()) + "/" + std::to_string(engine->livingPlayerCount());
+        const bool forcedEnd = engine->isPlayerTurnForcedEnded(myId);
+        const bool canToggleEnd = myP.isAlive() && !engine->isCombatOver() &&
+                                  !engine->hasPendingCardChoice(myId) && !forcedEnd &&
+                                  (engine->phase() == CombatPhase::PlayerInput ||
+                                   (isCoop && engine->phase() == CombatPhase::WaitingForCardChoice));
+        endTurnBtn_->setEnabled(canToggleEnd);
+        endTurnBtn_->setOpacity(canToggleEnd ? 255 : 130);
         if (auto* lbl = dynamic_cast<Label*>(endTurnBtn_->getChildByName("btn_label"))) {
-            lbl->setString(meReady ? ("等待队友 (" + prog + ")") : ("结束回合 (" + prog + ")"));
+            if (isCoop) {
+                const std::string prog = std::to_string(engine->livingReadyCount()) + "/" + std::to_string(engine->livingPlayerCount());
+                lbl->setString(meReady ? ("取消结束 (" + prog + ")") : ("结束回合 (" + prog + ")"));
+                lbl->setColor(meReady ? theme::kGoldText : theme::kCreamText);
+            } else {
+                lbl->setString("结束回合");
+                lbl->setColor(theme::kCreamText);
+            }
+        }
+        if (isCoop && turnHintLabel_ && !activeCardUid_.isValid() && pendingPotionSlot_ < 0) {
+            if (engine->hasAnyPendingCardChoice() && !engine->hasPendingCardChoice(myId)) {
+                const Player* waiter = engine->findPlayer(engine->pendingCardChoicePlayer());
+                const std::string wName = waiter ? waiter->name() : "队友";
+                turnHintLabel_->setString("等待队友 [" + wName + "] 选择卡牌...");
+                turnHintLabel_->setColor(theme::kGoldText);
+            } else if (meReady && !forcedEnd) {
+                turnHintLabel_->setString("你已结束回合（再次点击「取消结束」可继续出牌与用药水）");
+                turnHintLabel_->setColor(theme::kGreenText);
+            } else {
+                turnHintLabel_->setString("");
+            }
         }
     }
 
@@ -1242,7 +1339,9 @@ void CombatScene::update(float dt) {
         combatEndHandled_ = true;
         cancelSelection();
         const bool victory = engine->isVictory();
-        run.finishCombat(victory);
+        if (run.phase() == RunPhase::InCombat) {
+            run.finishCombat(victory);
+        }
 
         if (!victory || run.phase() == RunPhase::Victory) {
             runAction(Sequence::create(
@@ -1287,6 +1386,13 @@ void CombatScene::onPotionSlotClicked(int slot) {
     const PlayerId myId = runRef.localPlayerId();
     const Player& myP = runRef.localPlayer();
     if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice(myId)) return;
+    if (engine->isPlayerTurnReady(myId)) {
+        if (turnHintLabel_) {
+            turnHintLabel_->setString("你已结束回合，点击「取消结束」后可使用药水");
+            turnHintLabel_->setColor(theme::kRedText);
+        }
+        return;
+    }
     if (slot < 0 || slot >= static_cast<int>(myP.potions.size())) return;
 
     const std::string pid = myP.potions[static_cast<std::size_t>(slot)].defId;
@@ -1410,10 +1516,11 @@ void CombatScene::spawnRejectHint(const Vec2& worldPos, const std::string& reaso
 
 void CombatScene::animateCardCast(CardInstanceId uid, MonsterInstanceId target) {
     auto* engine = SceneNavigator::instance().run().combat();
+    const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
     if (!engine || !vfxLayer_ || !handView_) return;
-    if (!engine->canPlayCard(uid, target)) return;
+    if (!engine->canPlayCardAs(myId, uid, target)) return;
 
-    const CardInstance* c = engine->findCardInHand(uid);
+    const CardInstance* c = engine->findCardInHand(myId, uid);
     if (!c) return;
     const auto* def = c->def();
     const bool isExhaust = c->isExhaust();
@@ -1464,8 +1571,7 @@ bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target, Play
         cmd.targetAlly = targetAlly;
         return SceneNavigator::instance().submitGameCommand(cmd);
     }
-    animateCardCast(uid, target);
-    return engine->playCard(uid, target);
+    return engine->playCardAs(myId, uid, target, targetAlly);
 }
 
 void CombatScene::shakeScreen(float intensity) {
@@ -1491,7 +1597,7 @@ CombatantNode* CombatScene::findHeroNode(PlayerId pid) const {
     for (const auto& pr : heroNodes_) {
         if (pr.first == pid) return pr.second;
     }
-    return heroNode_;
+    return nullptr;
 }
 
 CombatantNode* CombatScene::hitTestMonster(const Vec2& worldPos) const {

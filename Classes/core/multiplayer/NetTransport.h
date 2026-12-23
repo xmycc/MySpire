@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace spire {
@@ -19,10 +20,15 @@ class NetUtils {
 public:
     static bool ensureSocketsInitialized();
     static std::vector<std::string> getLocalLanIpv4Addresses();
+    static std::vector<std::string> getLocalBroadcastAddresses();
     static bool parseHostPort(const std::string& input,
                               std::string& outHost,
                               std::uint16_t& outPort,
                               std::uint16_t defaultPort = kDefaultMultiplayerPort);
+    static std::vector<DiscoveredLanRoom> scanLanRoomsActive(
+        std::uint16_t tcpPort = kDefaultMultiplayerPort,
+        std::uint16_t discoveryPort = kDefaultLanDiscoveryPort,
+        int connectTimeoutMs = 180);
     static bool fetchCloudRooms(const std::string& host,
                                 std::uint16_t tcpPort,
                                 std::vector<CloudRoomSummary>& outRooms,
@@ -45,6 +51,7 @@ public:
     bool start(std::uint16_t discoveryPort = kDefaultLanDiscoveryPort);
     void stop();
     bool isRunning() const noexcept { return running_.load(); }
+    void mergeScannedRooms(const std::vector<DiscoveredLanRoom>& scanned, std::uint64_t holdMs = 20000);
     std::vector<DiscoveredLanRoom> rooms() const;
 
 private:
@@ -54,6 +61,7 @@ private:
     std::thread worker_;
     mutable std::mutex mutex_;
     std::vector<DiscoveredLanRoom> rooms_;
+    std::unordered_map<std::string, std::uint64_t> expiresByKey_;
 };
 
 /**

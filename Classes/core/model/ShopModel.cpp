@@ -40,10 +40,16 @@ int basePotionPrice(PotionRarity r) {
 } // namespace
 
 ShopInventory ShopModel::generate(const RunState& run, RngStream& rng) {
+    return generateForPlayer(run, run.localPlayerId(), rng);
+}
+
+ShopInventory ShopModel::generateForPlayer(const RunState& run, PlayerId pid, RngStream& rng) {
     ShopInventory shop;
     const auto& db = ContentDatabase::instance();
 
-    const CharacterClass heroClass = run.player().characterClass;
+    const Player* target = run.findPlayerById(pid);
+    if (!target) target = &run.player();
+    const CharacterClass heroClass = target->characterClass;
     auto commons = db.cardsByRarity(CardRarity::Common, heroClass);
     auto uncommons = db.cardsByRarity(CardRarity::Uncommon, heroClass);
     auto rares = db.cardsByRarity(CardRarity::Rare, heroClass);
@@ -96,7 +102,7 @@ ShopInventory ShopModel::generate(const RunState& run, RngStream& rng) {
     for (const auto& r : db.allRelics()) {
         if (r.tier == RelicTier::Starter || r.tier == RelicTier::Special) continue;
         if (r.relicClass != "All" && r.relicClass != clsKey) continue;
-        if (!run.player().hasRelic(r.id)) {
+        if (!target->hasRelic(r.id)) {
             relicPool.push_back(&r);
         }
     }
@@ -179,7 +185,7 @@ int ShopModel::currentRemovalCostForPlayer(const RunState& run, PlayerId pid) {
     const Player* p = run.findPlayerById(pid);
     if (!p) p = &run.player();
     if (p->hasRelic("smiling_mask")) return 50;
-    return 75 + 25 * run.shopRemovalsUsed();
+    return 75 + 25 * run.shopRemovalsUsedForPlayer(pid);
 }
 
 bool ShopModel::buyCardForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index) {
@@ -223,7 +229,7 @@ bool ShopModel::removeCardForPlayer(RunState& run, PlayerId pid, ShopInventory& 
     if (p->gold < price) return false;
     if (!run.removeCardFromPlayerDeck(pid, cardUid)) return false;
     p->gold -= price;
-    run.incrementShopRemovals();
+    run.incrementShopRemovalsForPlayer(pid);
     shop.removalUsedThisShop = true;
     return true;
 }
