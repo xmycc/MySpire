@@ -9,6 +9,7 @@
 namespace spire {
 
 inline constexpr int kMaxCoopPlayers = 4;
+inline constexpr int kMultiplayerProtocolVersion = 2;
 inline constexpr std::uint16_t kDefaultMultiplayerPort = 27555;
 inline constexpr std::uint16_t kDefaultLanDiscoveryPort = 27556;
 inline constexpr const char* kDefaultCloudServerAddress = "47.111.227.221:27555";
@@ -67,6 +68,7 @@ struct LobbyState {
     std::string roomName;
     LobbyPhase phase = LobbyPhase::Disconnected;
     std::uint64_t seed = 0;
+    std::uint64_t lobbyVersion = 0;
     std::uint16_t port = kDefaultMultiplayerPort;
     std::vector<CoopMemberSlot> members;
 };
@@ -121,6 +123,7 @@ enum class CommandType {
 
 struct GameCommand {
     std::uint64_t sequence = 0;
+    std::uint64_t clientReqId = 0;
     PlayerId actorId = PlayerId(1);
     CommandType type = CommandType::SetTurnReady;
     CardInstanceId cardUid;
@@ -137,7 +140,70 @@ struct GameCommand {
     std::string extraParam;
 };
 
+enum class NetVisualEventKind {
+    TurnChanged = 0,
+    CardPlayStarted,
+    CardPlayed,
+    CardDrawn,
+    CardDiscarded,
+    CardAddedToPile,
+    DeckShuffled,
+    CardUpgradedInCombat,
+    MonsterAttackAnim,
+    DamageDealt,
+    BlockGained,
+    BlockCleared,
+    Healed,
+    PowerChanged,
+    MonsterDied,
+    MonsterSpawned,
+    PotionUsed,
+    PlayerTurnReady,
+    PlayerDowned,
+    PlayerRevived,
+    CardChoiceRequested,
+    CardChoiceResolved,
+    CombatEnded,
+    RelicTriggered
+};
+
+struct NetVisualEvent {
+    NetVisualEventKind kind = NetVisualEventKind::TurnChanged;
+    PlayerId playerId = PlayerId(1);
+    MonsterInstanceId targetMonster;
+    MonsterInstanceId sourceMonster;
+    CardInstanceId cardUid;
+    std::string strA;
+    int intA = 0;
+    int intB = 0;
+    int intC = 0;
+    bool boolA = false;
+    bool boolB = false;
+    float delaySec = 0.0f;
+};
+
+struct StateSnapshotEnvelope {
+    std::uint64_t stateVersion = 0;
+    std::uint64_t mapVersion = 0;
+    std::uint64_t appliedReqId = 0;
+    PlayerId appliedActorId = PlayerId::invalid();
+    std::string stateJson;
+    std::string mapJson;
+    std::vector<NetVisualEvent> visualEvents;
+};
+
+struct CommandRejection {
+    std::uint64_t clientReqId = 0;
+    PlayerId actorId = PlayerId::invalid();
+    std::string reason;
+    std::uint64_t currentStateVersion = 0;
+};
+
 std::string serializeCommandToJson(const GameCommand& cmd);
 bool deserializeCommandFromJson(const std::string& jsonText, GameCommand& outCmd);
+std::string serializeVisualEventsToJson(const std::vector<NetVisualEvent>& events);
+bool deserializeVisualEventsFromJson(const std::string& jsonText, std::vector<NetVisualEvent>& outEvents);
+std::string serializeSnapshotEnvelopeToJson(const StateSnapshotEnvelope& env);
+bool deserializeSnapshotEnvelopeFromJson(const std::string& jsonText, StateSnapshotEnvelope& outEnv);
 
 } // namespace spire

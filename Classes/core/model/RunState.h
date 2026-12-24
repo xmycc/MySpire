@@ -50,6 +50,7 @@ struct CombatEntrySnapshot {
  * @brief Top-level Slay the Spire run state & room/encounter coordinator.
  */
 class RunState {
+    friend class RunStateSnapshot;
 public:
     static constexpr int kMaxActs = 3;
 
@@ -172,6 +173,13 @@ public:
     // Accessors
     RunPhase phase() const noexcept { return fsm_.currentState(); }
     void setPhase(RunPhase p) { fsm_.transitionTo(p); }
+    void setPhaseSilent(RunPhase p) noexcept { fsm_.forceState(p); }
+    std::uint64_t stateVersion() const noexcept { return stateVersion_; }
+    void setStateVersion(std::uint64_t v) noexcept { stateVersion_ = v; }
+    std::uint64_t bumpStateVersion() noexcept { return ++stateVersion_; }
+    std::uint64_t mapVersion() const noexcept { return mapVersion_; }
+    void setMapVersion(std::uint64_t v) noexcept { mapVersion_ = v; }
+    std::uint64_t bumpMapVersion() noexcept { return ++mapVersion_; }
 
     Player& player() noexcept { return player_; }
     const Player& player() const noexcept { return player_; }
@@ -319,6 +327,8 @@ private:
     std::unordered_set<std::uint32_t> rewardExtraRelicClaimed_;
     std::unordered_set<std::uint32_t> rewardPotionClaimed_;
     std::unordered_set<std::uint32_t> rewardCardClaimed_;
+    std::uint64_t stateVersion_ = 0;
+    std::uint64_t mapVersion_ = 0;
 };
 
 } // namespace spire

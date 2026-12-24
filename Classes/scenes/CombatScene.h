@@ -9,6 +9,7 @@
 #include "ui/HandView.h"
 #include "ui/TargetingArrow.h"
 #include "ui/TopHudBar.h"
+#include <deque>
 #include <unordered_map>
 #include <vector>
 
@@ -25,6 +26,11 @@ private:
     void subscribeEvents();
     void rebuildMonsters();
     void syncAllNodes();
+    void syncCoopPartyStatusAndEndTurn();
+    void ensureLocalCardChoiceOverlay();
+    void playCoopVisualEvent(const NetVisualEvent& ev);
+    bool isCoopVisualPlaybackBusy() const noexcept { return !coopVisualQueue_.empty() || coopVisualTimer_ > 0.0f; }
+    void openCoopCombatRewards();
     void showTurnBanner(const std::string& text, const cocos2d::Color3B& color);
     void shakeScreen(float intensity = 8.0f);
     void onPotionSlotClicked(int slot);
@@ -47,6 +53,7 @@ private:
 
     cocos2d::Node* arenaLayer_ = nullptr;
     cocos2d::Node* vfxLayer_ = nullptr;
+    cocos2d::Node* partyStatusBar_ = nullptr;
     TopHudBar* hudBar_ = nullptr;
     CombatantNode* heroNode_ = nullptr;
     std::vector<std::pair<PlayerId, CombatantNode*>> heroNodes_;
@@ -94,6 +101,11 @@ private:
     bool suppressCardHoverOnRelease_ = false;
 
     std::vector<TypedEventBus::ScopedSubscription> subscriptions_;
+    std::deque<NetVisualEvent> coopVisualQueue_;
+    float coopVisualTimer_ = 0.0f;
+    std::uint64_t lastObservedStateVersion_ = 0;
+    std::uint64_t lastObservedNoticeSeq_ = 0;
+    bool coopVisualPlaybackActive_ = false;
     bool wasResolvingActions_ = false;
     bool combatEndHandled_ = false;
 };

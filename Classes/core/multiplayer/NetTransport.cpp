@@ -1,4 +1,5 @@
 #include "core/multiplayer/NetTransport.h"
+#include "core/model/ContentDatabase.h"
 #include "json/document.h"
 #include "json/stringbuffer.h"
 #include "json/writer.h"
@@ -76,17 +77,53 @@ inline constexpr int kSendFlags = 0;
 #endif
 #endif
 
-inline constexpr std::size_t kMaxFrameBytes = 1024 * 1024;
+inline constexpr std::size_t kMaxFrameBytes = 2 * 1024 * 1024;
 inline constexpr const char* kLanBeaconMagic = "MYSPIRE_LAN_V1";
 inline constexpr const char* kLanDiscoverMagic = "MYSPIRE_DISCOVER_V1";
 
 void setTcpNoDelay(NativeSocket s) {
     int flag = 1;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&flag), sizeof(flag));
+    int keepAlive = 1;
+    setsockopt(s, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const char*>(&keepAlive), sizeof(keepAlive));
 #if defined(__APPLE__) && defined(SO_NOSIGPIPE)
     int noSig = 1;
     setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &noSig, sizeof(noSig));
 #endif
+}
+
+std::string localContentFingerprint() {
+    return ContentDatabase::instance().contentFingerprint();
+}
+
+std::string buildCmdRejectionJson(const CommandRejection& rej) {
+    rapidjson::StringBuffer sb;
+    rapidjson::Writer<rapidjson::StringBuffer> w(sb);
+    w.StartObject();
+    w.Key("type"); w.String("cmd_rejected");
+    w.Key("targetId"); w.Uint(rej.actorId.value());
+    w.Key("actorId"); w.Uint(rej.actorId.value());
+    w.Key("clientReqId"); w.Uint64(rej.clientReqId);
+    w.Key("reason"); w.String(rej.reason.c_str());
+    w.Key("currentStateVersion"); w.Uint64(rej.currentStateVersion);
+    w.EndObject();
+    return sb.GetString();
+}
+
+std::string buildStateSnapshotFrameJson(const StateSnapshotEnvelope& env, PlayerId targetPid) {
+    const std::string envJson = serializeSnapshotEnvelopeToJson(env);
+    rapidjson::StringBuffer sb;
+    rapidjson::Writer<rapidjson::StringBuffer> w(sb);
+    w.StartObject();
+    w.Key("type"); w.String("state_snapshot");
+    if (targetPid.isValid()) {
+        w.Key("targetId"); w.Uint(targetPid.value());
+    }
+    w.Key("stateVersion"); w.Uint64(env.stateVersion);
+    w.Key("mapVersion"); w.Uint64(env.mapVersion);
+    w.Key("snapshot"); w.String(envJson.c_str());
+    w.EndObject();
+    return sb.GetString();
 }
 
 void appendFrame(std::vector<std::uint8_t>& outBuf, const std::string& json) {
@@ -190,6 +227,7 @@ void writeLobbyObject(rapidjson::Writer<rapidjson::StringBuffer>& w, const Lobby
     w.Key("roomName"); w.String(st.roomName.c_str());
     w.Key("phase"); w.Int(static_cast<int>(st.phase));
     w.Key("seed"); w.Uint64(st.seed);
+    w.Key("lobbyVersion"); w.Uint64(st.lobbyVersion);
     w.Key("port"); w.Uint(st.port);
     w.Key("members"); writeMembersArray(w, st.members);
     w.EndObject();
@@ -197,6 +235,13 @@ void writeLobbyObject(rapidjson::Writer<rapidjson::StringBuffer>& w, const Lobby
 
 void readLobbyObject(const rapidjson::Value& obj, LobbyState& st) {
     if (!obj.IsObject()) return;
+    if (obj.HasMember("lobbyVersion") && obj["lobbyVersion"].IsUint64()) {
+        const std::uint64_t incomingVer = obj["lobbyVersion"].GetUint64();
+        if (incomingVer != 0 && incomingVer < st.lobbyVersion) {
+            return;
+        }
+        st.lobbyVersion = incomingVer;
+    }
     if (obj.HasMember("roomCode") && obj["roomCode"].IsString()) st.roomCode = obj["roomCode"].GetString();
     if (obj.HasMember("roomName") && obj["roomName"].IsString()) st.roomName = obj["roomName"].GetString();
     if (obj.HasMember("phase") && obj["phase"].IsInt()) st.phase = static_cast<LobbyPhase>(obj["phase"].GetInt());
@@ -1040,6 +1085,13 @@ struct NetMultiplayerTransport::Impl {
     std::vector<std::uint8_t> clientSendBuf;
 
     std::vector<GameCommand> incomingCommands;
+    std::vector<StateSnapshotEnvelope> incomingSnapshots;
+    std::vector<CommandRejection> incomingRejections;
+    std::vector<PlayerId> pendingSyncRequests;
+    StateSnapshotEnvelope latestCachedSnapshot;
+    std::string latestCachedMapJson;
+    std::uint64_t latestCachedMapVersion = 0;
+    std::string contentHash;
     StartRunPayload pendingStartRun;
     std::uint64_t nextSeq = 0;
     std::uint32_t nextClientId = 2;
@@ -1074,11 +1126,24 @@ struct NetMultiplayerTransport::Impl {
         for (auto& peer : peers) {
             if (peer.welcomed && peer.sock != kInvalidSocket) {
                 appendFrame(peer.sendBuf, json);
+                flushSendBuffer(peer.sock, peer.sendBuf);
             }
         }
     }
 
+    bool sendToPeerLocked(PlayerId targetPid, const std::string& json) {
+        for (auto& peer : peers) {
+            if (peer.welcomed && peer.sock != kInvalidSocket && peer.playerId == targetPid) {
+                appendFrame(peer.sendBuf, json);
+                flushSendBuffer(peer.sock, peer.sendBuf);
+                return true;
+            }
+        }
+        return false;
+    }
+
     void broadcastLobbyLocked() {
+        lobby.lobbyVersion += 1;
         const std::string msg = buildLobbyStateJson(lobby);
         broadcastToPeersLocked(msg);
     }
@@ -1140,6 +1205,13 @@ void NetMultiplayerTransport::shutdown() {
         impl_->closeAllSocketsLocked();
         impl_->lobby = LobbyState{};
         impl_->incomingCommands.clear();
+        impl_->incomingSnapshots.clear();
+        impl_->incomingRejections.clear();
+        impl_->pendingSyncRequests.clear();
+        impl_->latestCachedSnapshot = StateSnapshotEnvelope{};
+        impl_->latestCachedMapJson.clear();
+        impl_->latestCachedMapVersion = 0;
+        impl_->contentHash.clear();
         impl_->pendingStartRun = StartRunPayload{};
         impl_->checksumByTick.clear();
     }
@@ -1210,12 +1282,21 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
         impl_->discoveryPort = lanDiscoveryPort;
         impl_->nextSeq = 0;
         impl_->nextClientId = 2;
+        impl_->incomingCommands.clear();
+        impl_->incomingSnapshots.clear();
+        impl_->incomingRejections.clear();
+        impl_->pendingSyncRequests.clear();
+        impl_->latestCachedSnapshot = StateSnapshotEnvelope{};
+        impl_->latestCachedMapJson.clear();
+        impl_->latestCachedMapVersion = 0;
+        impl_->contentHash = localContentFingerprint();
         impl_->disconnectReason.clear();
         impl_->statusMessage = "已创建房间，等待队友连接...";
         impl_->lobby = LobbyState{};
         impl_->lobby.roomName = roomName.empty() ? (hostName + " 的房间") : roomName;
         impl_->lobby.phase = LobbyPhase::WaitingRoom;
         impl_->lobby.seed = seed;
+        impl_->lobby.lobbyVersion = 1;
         impl_->lobby.port = actualPort;
 
         CoopMemberSlot host;
@@ -1296,7 +1377,17 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                                                             ? doc["name"].GetString()
                                                             : "玩家";
                             std::string rejectReason;
-                            if (impl_->lobby.phase != LobbyPhase::WaitingRoom) {
+                            const int cliProto = (doc.HasMember("protocolVersion") && doc["protocolVersion"].IsInt())
+                                                     ? doc["protocolVersion"].GetInt()
+                                                     : 0;
+                            const std::string cliHash = (doc.HasMember("contentHash") && doc["contentHash"].IsString())
+                                                            ? doc["contentHash"].GetString()
+                                                            : "";
+                            if (cliProto != kMultiplayerProtocolVersion) {
+                                rejectReason = "联机协议版本不匹配，请双方更新至最新版本";
+                            } else if (!impl_->contentHash.empty() && !cliHash.empty() && cliHash != impl_->contentHash) {
+                                rejectReason = "游戏内容数据版本不一致，请确认卡牌/怪物/遗物配置相同";
+                            } else if (impl_->lobby.phase != LobbyPhase::WaitingRoom) {
                                 rejectReason = "游戏已开始，无法加入";
                             } else if (impl_->connectedCountLocked() >= kMaxCoopPlayers) {
                                 rejectReason = "房间已满 (4/4)";
@@ -1347,24 +1438,39 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                                     lobbyDirty = true;
                                 }
                             }
-                        } else if (it->welcomed && mtype == "game_cmd") {
+                        } else if (it->welcomed && (mtype == "cmd_request" || mtype == "game_cmd")) {
                             if (impl_->lobby.phase == LobbyPhase::InGame && doc.HasMember("cmd") && doc["cmd"].IsString()) {
                                 GameCommand cmd;
                                 if (deserializeCommandFromJson(doc["cmd"].GetString(), cmd)) {
                                     cmd.actorId = it->playerId; // authenticated sender identity
                                     cmd.sequence = ++impl_->nextSeq;
-                                    impl_->incomingCommands.push_back(cmd);
-
-                                    rapidjson::StringBuffer sb;
-                                    rapidjson::Writer<rapidjson::StringBuffer> w(sb);
-                                    w.StartObject();
-                                    w.Key("type"); w.String("game_cmd");
-                                    const std::string cjson = serializeCommandToJson(cmd);
-                                    w.Key("cmd"); w.String(cjson.c_str());
-                                    w.EndObject();
-                                    impl_->broadcastToPeersLocked(sb.GetString());
+                                    impl_->incomingCommands.push_back(std::move(cmd));
                                 }
                             }
+                        } else if (it->welcomed && mtype == "sync_request") {
+                            if (impl_->lobby.phase == LobbyPhase::InGame) {
+                                if (impl_->latestCachedSnapshot.stateVersion > 0) {
+                                    StateSnapshotEnvelope reply = impl_->latestCachedSnapshot;
+                                    reply.visualEvents.clear();
+                                    if (reply.mapJson.empty() && !impl_->latestCachedMapJson.empty()) {
+                                        reply.mapJson = impl_->latestCachedMapJson;
+                                    }
+                                    const std::string msg = buildStateSnapshotFrameJson(reply, it->playerId);
+                                    appendFrame(it->sendBuf, msg);
+                                } else {
+                                    impl_->pendingSyncRequests.push_back(it->playerId);
+                                }
+                            }
+                        } else if (mtype == "ping") {
+                            rapidjson::StringBuffer sb;
+                            rapidjson::Writer<rapidjson::StringBuffer> w(sb);
+                            w.StartObject();
+                            w.Key("type"); w.String("pong");
+                            if (doc.HasMember("ts") && doc["ts"].IsUint64()) {
+                                w.Key("ts"); w.Uint64(doc["ts"].GetUint64());
+                            }
+                            w.EndObject();
+                            appendFrame(it->sendBuf, sb.GetString());
                         } else if (it->welcomed && mtype == "checksum") {
                             if (doc.HasMember("tick") && doc["tick"].IsUint64() &&
                                 doc.HasMember("value") && doc["value"].IsUint64()) {
@@ -1411,7 +1517,43 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                     impl_->broadcastLobbyLocked();
                 }
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+
+            // Event-driven 10ms wait on listenSock + peer sockets
+            fd_set readSet;
+            FD_ZERO(&readSet);
+            int maxFd = -1;
+            int fdCount = 0;
+            {
+                std::lock_guard<std::mutex> lk(impl_->mutex);
+                if (impl_->listenSock != kInvalidSocket) {
+                    FD_SET(impl_->listenSock, &readSet);
+#ifndef _WIN32
+                    if (impl_->listenSock > maxFd) maxFd = impl_->listenSock;
+#else
+                    maxFd = 0;
+#endif
+                    ++fdCount;
+                }
+                for (const auto& p : impl_->peers) {
+                    if (p.sock != kInvalidSocket && fdCount < 60) {
+                        FD_SET(p.sock, &readSet);
+#ifndef _WIN32
+                        if (p.sock > maxFd) maxFd = p.sock;
+#else
+                        maxFd = 0;
+#endif
+                        ++fdCount;
+                    }
+                }
+            }
+            if (fdCount > 0) {
+                timeval tv{};
+                tv.tv_sec = 0;
+                tv.tv_usec = 10000;
+                select(maxFd + 1, &readSet, nullptr, nullptr, &tv);
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
         }
     });
     return true;
@@ -1420,15 +1562,18 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
 void NetMultiplayerTransport::startClientIoLoop() {
     impl_->ioThread = std::thread([this]() {
         std::uint64_t lastPingMs = NetUtils::nowMs();
+        std::uint64_t lastRecvMs = NetUtils::nowMs();
         while (!impl_->stopFlag.load()) {
             bool alive = true;
+            NativeSocket waitSock = kInvalidSocket;
             const std::uint64_t now = NetUtils::nowMs();
             {
                 std::lock_guard<std::mutex> lk(impl_->mutex);
                 if (impl_->clientSock == kInvalidSocket) {
                     alive = false;
                 } else {
-                    if (cloudRelay_.load() && now >= lastPingMs + 10000) {
+                    waitSock = impl_->clientSock;
+                    if (now >= lastPingMs + 5000) {
                         rapidjson::StringBuffer sb;
                         rapidjson::Writer<rapidjson::StringBuffer> w(sb);
                         w.StartObject();
@@ -1442,8 +1587,12 @@ void NetMultiplayerTransport::startClientIoLoop() {
                         alive = false;
                     }
                     bool connOk = true;
+                    const std::size_t beforeRecv = impl_->clientRecvBuf.size();
                     if (alive) {
                         connOk = drainRecvBuffer(impl_->clientSock, impl_->clientRecvBuf);
+                        if (impl_->clientRecvBuf.size() > beforeRecv) {
+                            lastRecvMs = now;
+                        }
                     }
                     while (alive) {
                         std::string frame;
@@ -1452,6 +1601,7 @@ void NetMultiplayerTransport::startClientIoLoop() {
                             if (fatal) alive = false;
                             break;
                         }
+                        lastRecvMs = now;
                         rapidjson::Document doc;
                         doc.Parse(frame.c_str());
                         if (doc.HasParseError() || !doc.IsObject() || !doc.HasMember("type") || !doc["type"].IsString()) {
@@ -1469,10 +1619,42 @@ void NetMultiplayerTransport::startClientIoLoop() {
                             impl_->lobby.members = sp.members;
                             impl_->lobby.phase = LobbyPhase::InGame;
                             impl_->pendingStartRun = std::move(sp);
-                        } else if (mtype == "game_cmd" && doc.HasMember("cmd") && doc["cmd"].IsString()) {
+                        } else if ((mtype == "cmd_request" || mtype == "game_cmd") &&
+                                   doc.HasMember("cmd") && doc["cmd"].IsString()) {
                             GameCommand cmd;
                             if (deserializeCommandFromJson(doc["cmd"].GetString(), cmd)) {
+                                if (doc.HasMember("actorId") && doc["actorId"].IsUint()) {
+                                    cmd.actorId = PlayerId(doc["actorId"].GetUint());
+                                }
+                                if (mode_.load() == SessionMode::CoopHost) {
+                                    cmd.sequence = ++impl_->nextSeq;
+                                }
                                 impl_->incomingCommands.push_back(std::move(cmd));
+                            }
+                        } else if (mtype == "state_snapshot" && doc.HasMember("snapshot") && doc["snapshot"].IsString()) {
+                            StateSnapshotEnvelope env;
+                            if (deserializeSnapshotEnvelopeFromJson(doc["snapshot"].GetString(), env)) {
+                                impl_->incomingSnapshots.push_back(std::move(env));
+                            }
+                        } else if (mtype == "cmd_rejected") {
+                            CommandRejection rej;
+                            if (doc.HasMember("clientReqId") && doc["clientReqId"].IsUint64()) {
+                                rej.clientReqId = doc["clientReqId"].GetUint64();
+                            }
+                            if (doc.HasMember("actorId") && doc["actorId"].IsUint()) {
+                                rej.actorId = PlayerId(doc["actorId"].GetUint());
+                            }
+                            if (doc.HasMember("reason") && doc["reason"].IsString()) {
+                                rej.reason = doc["reason"].GetString();
+                            }
+                            if (doc.HasMember("currentStateVersion") && doc["currentStateVersion"].IsUint64()) {
+                                rej.currentStateVersion = doc["currentStateVersion"].GetUint64();
+                            }
+                            impl_->incomingRejections.push_back(std::move(rej));
+                        } else if (mtype == "sync_request") {
+                            if (mode_.load() == SessionMode::CoopHost &&
+                                doc.HasMember("actorId") && doc["actorId"].IsUint()) {
+                                impl_->pendingSyncRequests.push_back(PlayerId(doc["actorId"].GetUint()));
                             }
                         } else if (mtype == "room_closed") {
                             if (doc.HasMember("reason") && doc["reason"].IsString()) {
@@ -1490,6 +1672,9 @@ void NetMultiplayerTransport::startClientIoLoop() {
                     }
                     if (!connOk) {
                         alive = false;
+                    } else if (now > lastRecvMs + 25000) {
+                        impl_->disconnectReason = "连接超时，未收到心跳响应";
+                        alive = false;
                     }
                 }
                 if (!alive) {
@@ -1504,7 +1689,22 @@ void NetMultiplayerTransport::startClientIoLoop() {
                     break;
                 }
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            if (waitSock != kInvalidSocket) {
+                fd_set readSet;
+                FD_ZERO(&readSet);
+                FD_SET(waitSock, &readSet);
+#ifndef _WIN32
+                const int nfds = static_cast<int>(waitSock) + 1;
+#else
+                const int nfds = 1;
+#endif
+                timeval tv{};
+                tv.tv_sec = 0;
+                tv.tv_usec = 10000;
+                select(nfds, &readSet, nullptr, nullptr, &tv);
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
         }
     });
 }
@@ -1532,6 +1732,9 @@ bool NetMultiplayerTransport::connectToHost(const std::string& hostIp,
         w.Key("type"); w.String("hello");
         const std::string nm = playerName.empty() ? "联机玩家" : playerName;
         w.Key("name"); w.String(nm.c_str());
+        w.Key("protocolVersion"); w.Int(kMultiplayerProtocolVersion);
+        const std::string hash = localContentFingerprint();
+        w.Key("contentHash"); w.String(hash.c_str());
         w.EndObject();
         if (!sendAllBlocking(sock, sb.GetString(), 2000)) {
             closeNativeSocket(sock);
@@ -1621,6 +1824,9 @@ bool NetMultiplayerTransport::createCloudRoom(const std::string& serverHost,
         w.Key("roomName"); w.String(rn.c_str());
         w.Key("seed"); w.Uint64(seed);
         w.Key("isPublic"); w.Bool(isPublic);
+        w.Key("protocolVersion"); w.Int(kMultiplayerProtocolVersion);
+        const std::string hash = localContentFingerprint();
+        w.Key("contentHash"); w.String(hash.c_str());
         w.EndObject();
         if (!sendAllBlocking(sock, sb.GetString(), 2500)) {
             closeNativeSocket(sock);
@@ -1713,6 +1919,9 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
         w.Key("roomCode"); w.String(normCode.c_str());
         const std::string nm = playerName.empty() ? "联机玩家" : playerName;
         w.Key("name"); w.String(nm.c_str());
+        w.Key("protocolVersion"); w.Int(kMultiplayerProtocolVersion);
+        const std::string hash = localContentFingerprint();
+        w.Key("contentHash"); w.String(hash.c_str());
         w.EndObject();
         if (!sendAllBlocking(sock, sb.GetString(), 2500)) {
             closeNativeSocket(sock);
@@ -1779,33 +1988,12 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
 bool NetMultiplayerTransport::sendCommand(const GameCommand& cmd) {
     if (!connected_.load()) return false;
     std::lock_guard<std::mutex> lk(impl_->mutex);
-    if (cloudRelay_.load() && impl_->clientSock != kInvalidSocket) {
-        GameCommand outCmd = cmd;
-        outCmd.actorId = PlayerId(localPlayerIdVal_.load());
-        rapidjson::StringBuffer sb;
-        rapidjson::Writer<rapidjson::StringBuffer> w(sb);
-        w.StartObject();
-        w.Key("type"); w.String("game_cmd");
-        const std::string cjson = serializeCommandToJson(outCmd);
-        w.Key("cmd"); w.String(cjson.c_str());
-        w.EndObject();
-        appendFrame(impl_->clientSendBuf, sb.GetString());
-        return true;
-    }
     if (mode_.load() == SessionMode::CoopHost) {
+        // Host executes commands authoritatively on its next poll tick (both LAN and Cloud Relay)
         GameCommand seqCmd = cmd;
         seqCmd.actorId = PlayerId(localPlayerIdVal_.load());
         seqCmd.sequence = ++impl_->nextSeq;
-        impl_->incomingCommands.push_back(seqCmd);
-
-        rapidjson::StringBuffer sb;
-        rapidjson::Writer<rapidjson::StringBuffer> w(sb);
-        w.StartObject();
-        w.Key("type"); w.String("game_cmd");
-        const std::string cjson = serializeCommandToJson(seqCmd);
-        w.Key("cmd"); w.String(cjson.c_str());
-        w.EndObject();
-        impl_->broadcastToPeersLocked(sb.GetString());
+        impl_->incomingCommands.push_back(std::move(seqCmd));
         return true;
     }
     if (mode_.load() == SessionMode::CoopClient && impl_->clientSock != kInvalidSocket) {
@@ -1814,11 +2002,12 @@ bool NetMultiplayerTransport::sendCommand(const GameCommand& cmd) {
         rapidjson::StringBuffer sb;
         rapidjson::Writer<rapidjson::StringBuffer> w(sb);
         w.StartObject();
-        w.Key("type"); w.String("game_cmd");
+        w.Key("type"); w.String("cmd_request");
         const std::string cjson = serializeCommandToJson(outCmd);
         w.Key("cmd"); w.String(cjson.c_str());
         w.EndObject();
         appendFrame(impl_->clientSendBuf, sb.GetString());
+        flushSendBuffer(impl_->clientSock, impl_->clientSendBuf);
         return true;
     }
     return false;
@@ -1828,6 +2017,86 @@ std::vector<GameCommand> NetMultiplayerTransport::pollIncomingCommands() {
     std::lock_guard<std::mutex> lk(impl_->mutex);
     std::vector<GameCommand> out;
     out.swap(impl_->incomingCommands);
+    return out;
+}
+
+bool NetMultiplayerTransport::broadcastStateSnapshot(const StateSnapshotEnvelope& env) {
+    if (!connected_.load() || mode_.load() != SessionMode::CoopHost) return false;
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    if (!env.mapJson.empty()) {
+        impl_->latestCachedMapJson = env.mapJson;
+        impl_->latestCachedMapVersion = env.mapVersion;
+    }
+    impl_->latestCachedSnapshot = env;
+    impl_->latestCachedSnapshot.visualEvents.clear();
+
+    const std::string frame = buildStateSnapshotFrameJson(env, PlayerId::invalid());
+    if (cloudRelay_.load() && impl_->clientSock != kInvalidSocket) {
+        appendFrame(impl_->clientSendBuf, frame);
+        return flushSendBuffer(impl_->clientSock, impl_->clientSendBuf);
+    }
+    impl_->broadcastToPeersLocked(frame);
+    return true;
+}
+
+bool NetMultiplayerTransport::sendStateSnapshotTo(PlayerId targetPid, const StateSnapshotEnvelope& env) {
+    if (!connected_.load() || mode_.load() != SessionMode::CoopHost || !targetPid.isValid()) return false;
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    const std::string frame = buildStateSnapshotFrameJson(env, targetPid);
+    if (cloudRelay_.load() && impl_->clientSock != kInvalidSocket) {
+        appendFrame(impl_->clientSendBuf, frame);
+        return flushSendBuffer(impl_->clientSock, impl_->clientSendBuf);
+    }
+    return impl_->sendToPeerLocked(targetPid, frame);
+}
+
+std::vector<StateSnapshotEnvelope> NetMultiplayerTransport::pollIncomingSnapshots() {
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    std::vector<StateSnapshotEnvelope> out;
+    out.swap(impl_->incomingSnapshots);
+    return out;
+}
+
+bool NetMultiplayerTransport::sendCommandRejection(const CommandRejection& rej) {
+    if (!connected_.load() || mode_.load() != SessionMode::CoopHost) return false;
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    if (rej.actorId == PlayerId(localPlayerIdVal_.load())) {
+        impl_->incomingRejections.push_back(rej);
+        return true;
+    }
+    const std::string frame = buildCmdRejectionJson(rej);
+    if (cloudRelay_.load() && impl_->clientSock != kInvalidSocket) {
+        appendFrame(impl_->clientSendBuf, frame);
+        return flushSendBuffer(impl_->clientSock, impl_->clientSendBuf);
+    }
+    return impl_->sendToPeerLocked(rej.actorId, frame);
+}
+
+std::vector<CommandRejection> NetMultiplayerTransport::pollCommandRejections() {
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    std::vector<CommandRejection> out;
+    out.swap(impl_->incomingRejections);
+    return out;
+}
+
+bool NetMultiplayerTransport::requestStateSync(std::uint64_t knownVersion) {
+    if (!connected_.load() || mode_.load() != SessionMode::CoopClient) return false;
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    if (impl_->clientSock == kInvalidSocket) return false;
+    rapidjson::StringBuffer sb;
+    rapidjson::Writer<rapidjson::StringBuffer> w(sb);
+    w.StartObject();
+    w.Key("type"); w.String("sync_request");
+    w.Key("knownVersion"); w.Uint64(knownVersion);
+    w.EndObject();
+    appendFrame(impl_->clientSendBuf, sb.GetString());
+    return flushSendBuffer(impl_->clientSock, impl_->clientSendBuf);
+}
+
+std::vector<PlayerId> NetMultiplayerTransport::pollSyncRequests() {
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    std::vector<PlayerId> out;
+    out.swap(impl_->pendingSyncRequests);
     return out;
 }
 

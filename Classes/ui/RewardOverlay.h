@@ -28,6 +28,8 @@ private:
     cocos2d::Node* pickerNode_ = nullptr;
     cocos2d::Label* nextBtnLabel_ = nullptr;
     int selectedPotionSlot_ = -1;
+    std::uint64_t lastObservedStateVersion_ = 0;
+    std::uint64_t lastObservedNoticeSeq_ = 0;
 };
 
 } // namespace spire

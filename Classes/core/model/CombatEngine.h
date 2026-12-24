@@ -46,6 +46,7 @@ struct PlayerCombatSlot {
  * @brief Pure C++17 Slay the Spire combat simulation engine supporting both solo and up to 4-player co-op.
  */
 class CombatEngine {
+    friend class RunStateSnapshot;
 public:
     static constexpr std::size_t kMaxHandSize = 10;
 
@@ -103,6 +104,7 @@ public:
 
     // Accessors
     CombatPhase phase() const noexcept { return fsm_.currentState(); }
+    void forcePhase(CombatPhase p) noexcept { fsm_.forceState(p); }
     bool isCombatOver() const noexcept {
         return fsm_.currentState() == CombatPhase::Victory || fsm_.currentState() == CombatPhase::Defeat;
     }

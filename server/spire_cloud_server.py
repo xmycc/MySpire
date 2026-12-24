@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """
-MySpire standalone cloud multiplayer relay server.
+MySpire standalone cloud multiplayer relay server (Protocol v2 — Host-Authoritative).
 
-Zero-dependency Python 3 asyncio server compatible with the existing MySpire
-TCP framing protocol: 4-byte big-endian unsigned length prefix + UTF-8 JSON.
+Zero-dependency Python 3 asyncio server compatible with the MySpire TCP framing
+protocol: 4-byte big-endian unsigned length prefix + UTF-8 JSON.
 
 Features:
 - Multi-room hosting (unique 6-char room codes, up to 4 players per room)
-- Public room listing (`list_rooms` -> `room_list`)
-- Authenticated server-assigned monotonic sequencing for `game_cmd`
-- Host-only lobby gate checks (>1 player to enter char select, all ready to start)
-- Cross-client checksum mismatch detection and broadcast
+- Protocol version & content fingerprint validation on room create/join
+- Monotonic `lobbyVersion` on lobby state updates
+- Host-Authoritative routing:
+  - `cmd_request` from clients -> authenticated & forwarded ONLY to Host
+  - `state_snapshot` from Host -> cached (with latest full map) & broadcast to clients
+    (or targeted to `targetActor` if present)
+  - `cmd_rejected` from Host -> routed ONLY to target client
+  - `sync_request` from client -> served immediately from cache (or forwarded to Host)
+- In-game host disconnect cleanly notifies remaining clients with `room_closed`
 - Heartbeat (`ping` -> `pong`) and stale/idle room reaper
-- Lightweight HTTP health endpoint (`GET /health` or `GET /`)
+- Lightweight HTTP health endpoint (`GET /health` or `GET /`) reporting `protocolVersion`
 """
 
 from __future__ import annotations
@@ -30,8 +35,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-MAX_FRAME_BYTES = 1024 * 1024
+MAX_FRAME_BYTES = 2 * 1024 * 1024
 MAX_PLAYERS_PER_ROOM = 4
+PROTOCOL_VERSION = 2
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LEN = 6
 
@@ -106,16 +112,24 @@ class RoomState:
     phase: int = PHASE_WAITING_ROOM
     seed: int = 0
     is_public: bool = True
+    content_hash: str = ""
+    lobby_version: int = 1
     next_player_id: int = 2
     next_seq: int = 0
     members: Dict[int, MemberState] = field(default_factory=dict)
     sessions: Dict[int, ClientSession] = field(default_factory=dict)
     checksums: Dict[int, int] = field(default_factory=dict)
+    latest_snapshot: Optional[dict] = None
+    latest_map_json: str = ""
+    latest_map_version: int = 0
     created_at: float = field(default_factory=time.monotonic)
     last_activity: float = field(default_factory=time.monotonic)
 
     def touch(self) -> None:
         self.last_activity = time.monotonic()
+
+    def bump_lobby_version(self) -> None:
+        self.lobby_version += 1
 
     def connected_count(self) -> int:
         return sum(1 for m in self.members.values() if m.connected)
@@ -137,6 +151,7 @@ class RoomState:
             "roomName": self.room_name,
             "phase": self.phase,
             "seed": int(self.seed) & 0xFFFFFFFFFFFFFFFF,
+            "lobbyVersion": self.lobby_version,
             "port": self.tcp_port,
             "members": self.ordered_members_wire(),
         }
@@ -165,9 +180,9 @@ def configure_tcp_socket(writer: asyncio.StreamWriter) -> None:
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         if hasattr(socket, "TCP_KEEPIDLE"):
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 30)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 20)
         if hasattr(socket, "TCP_KEEPINTVL"):
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 8)
         if hasattr(socket, "TCP_KEEPCNT"):
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
     except OSError:
@@ -234,7 +249,6 @@ class SpireCloudServer:
             code = "".join(random.choice(ROOM_CODE_ALPHABET) for _ in range(ROOM_CODE_LEN))
             if code not in self.rooms:
                 return code
-        # Fallback with longer scan
         while True:
             code = "".join(random.choice(ROOM_CODE_ALPHABET) for _ in range(ROOM_CODE_LEN))
             if code not in self.rooms:
@@ -264,7 +278,8 @@ class SpireCloudServer:
 
         self._reaper_task = asyncio.create_task(self._reaper_loop())
         logger.info(
-            "MySpire Cloud Server listening tcp=%s:%d health=%s:%d max_rooms=%d idle_timeout=%ds",
+            "MySpire Cloud Server v%d listening tcp=%s:%d health=%s:%d max_rooms=%d idle_timeout=%ds",
+            PROTOCOL_VERSION,
             self.host,
             self._bound_tcp_port,
             self.host,
@@ -332,7 +347,6 @@ class SpireCloudServer:
     async def _handle_health_http(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             req_line = await asyncio.wait_for(reader.readline(), timeout=5.0)
-            # Drain remaining request headers lightly
             while True:
                 line = await asyncio.wait_for(reader.readline(), timeout=2.0)
                 if not line or line in (b"\r\n", b"\n"):
@@ -346,6 +360,7 @@ class SpireCloudServer:
                     connected_players = sum(r.connected_count() for r in self.rooms.values())
                 body_dict = {
                     "status": "ok",
+                    "protocolVersion": PROTOCOL_VERSION,
                     "uptimeSec": int(time.monotonic() - self.start_time),
                     "tcpPort": self._bound_tcp_port,
                     "activeRooms": active_rooms,
@@ -383,7 +398,6 @@ class SpireCloudServer:
         session = ClientSession(reader=reader, writer=writer, peer_addr=peer_str)
 
         try:
-            # First frame must arrive promptly (handshake or list_rooms)
             first = await read_frame(reader, timeout=15.0)
             if not first:
                 return
@@ -419,7 +433,6 @@ class SpireCloudServer:
                 })
                 return
 
-            # Steady-state message loop for room member
             read_timeout = max(45.0, float(self.idle_timeout))
             while not session.closed:
                 msg = await read_frame(reader, timeout=read_timeout)
@@ -438,8 +451,18 @@ class SpireCloudServer:
                 pass
 
     async def _on_create_room(self, session: ClientSession, msg: dict) -> bool:
+        proto = msg.get("protocolVersion")
+        if proto != PROTOCOL_VERSION:
+            await session.send_json({
+                "type": "welcome",
+                "ok": False,
+                "reason": f"客户端联机协议版本不兼容（需要 v{PROTOCOL_VERSION}），请更新到最新版游戏",
+            })
+            return False
+
         name = str(msg.get("name", "")).strip()[:32] or "房主"
         room_name = str(msg.get("roomName", "")).strip()[:48] or f"{name} 的尖塔房间"
+        content_hash = str(msg.get("contentHash", "")).strip()[:64]
         seed_raw = msg.get("seed", 0)
         try:
             seed = int(seed_raw) & 0xFFFFFFFFFFFFFFFF
@@ -464,6 +487,8 @@ class SpireCloudServer:
                 phase=PHASE_WAITING_ROOM,
                 seed=seed,
                 is_public=is_public,
+                content_hash=content_hash,
+                lobby_version=1,
             )
             host_member = MemberState(
                 player_id=1,
@@ -479,19 +504,30 @@ class SpireCloudServer:
             session.player_id = 1
             lobby_wire = room.to_lobby_wire()
 
-        logger.info("Room created code=%s host=%s peer=%s", code, name, session.peer_addr)
+        logger.info("Room created code=%s host=%s hash=%s peer=%s", code, name, content_hash, session.peer_addr)
         return await session.send_json({
             "type": "welcome",
             "ok": True,
             "isHost": True,
             "playerId": 1,
             "roomCode": code,
+            "protocolVersion": PROTOCOL_VERSION,
             "lobby": lobby_wire,
         })
 
     async def _on_join_room(self, session: ClientSession, msg: dict) -> bool:
+        proto = msg.get("protocolVersion")
+        if proto != PROTOCOL_VERSION:
+            await session.send_json({
+                "type": "welcome",
+                "ok": False,
+                "reason": f"客户端联机协议版本不兼容（需要 v{PROTOCOL_VERSION}），请更新到最新版游戏",
+            })
+            return False
+
         code = str(msg.get("roomCode", "")).strip().upper()
         name = str(msg.get("name", "")).strip()[:32]
+        client_hash = str(msg.get("contentHash", "")).strip()[:64]
         if not code:
             await session.send_json({
                 "type": "welcome",
@@ -512,6 +548,8 @@ class SpireCloudServer:
                 reject = "游戏已开始，无法加入"
             elif room.connected_count() >= MAX_PLAYERS_PER_ROOM:
                 reject = f"房间已满 ({MAX_PLAYERS_PER_ROOM}/{MAX_PLAYERS_PER_ROOM})"
+            elif room.content_hash and client_hash and room.content_hash != client_hash:
+                reject = "游戏资源/Mod 版本与房主不一致，无法联机"
             else:
                 reject = ""
                 assigned_id = room.next_player_id
@@ -527,6 +565,7 @@ class SpireCloudServer:
                 room.sessions[assigned_id] = session
                 session.room_code = code
                 session.player_id = assigned_id
+                room.bump_lobby_version()
                 room.touch()
                 lobby_wire = room.to_lobby_wire()
                 broadcast_targets = [
@@ -549,6 +588,7 @@ class SpireCloudServer:
             "isHost": False,
             "playerId": assigned_id,
             "roomCode": code,
+            "protocolVersion": PROTOCOL_VERSION,
             "lobby": lobby_wire,
         })
         if not sent:
@@ -577,12 +617,14 @@ class SpireCloudServer:
             room.touch()
             is_host = (session.player_id == room.host_id)
             all_sessions = [s for s in room.sessions.values() if not s.closed]
+            host_session = room.sessions.get(room.host_id)
 
             if mtype == "host_enter_char_select":
                 if is_host and room.phase == PHASE_WAITING_ROOM and room.connected_count() > 1:
                     room.phase = PHASE_CHAR_SELECT
                     for m in room.members.values():
                         m.ready = False
+                    room.bump_lobby_version()
                     outgoing.append((all_sessions, {"type": "lobby_state", "lobby": room.to_lobby_wire()}))
 
             elif mtype == "host_return_waiting":
@@ -590,6 +632,7 @@ class SpireCloudServer:
                     room.phase = PHASE_WAITING_ROOM
                     for m in room.members.values():
                         m.ready = False
+                    room.bump_lobby_version()
                     outgoing.append((all_sessions, {"type": "lobby_state", "lobby": room.to_lobby_wire()}))
 
             elif mtype == "host_set_seed":
@@ -598,6 +641,7 @@ class SpireCloudServer:
                         room.seed = int(msg.get("seed", 0)) & 0xFFFFFFFFFFFFFFFF
                     except (TypeError, ValueError):
                         pass
+                    room.bump_lobby_version()
                     outgoing.append((all_sessions, {"type": "lobby_state", "lobby": room.to_lobby_wire()}))
 
             elif mtype == "select_hero":
@@ -606,6 +650,7 @@ class SpireCloudServer:
                     hero = msg.get("hero")
                     if member and not member.ready and isinstance(hero, int):
                         member.hero_class = max(0, min(3, hero))
+                        room.bump_lobby_version()
                         outgoing.append((all_sessions, {"type": "lobby_state", "lobby": room.to_lobby_wire()}))
 
             elif mtype == "set_ready":
@@ -614,6 +659,7 @@ class SpireCloudServer:
                     ready = msg.get("ready")
                     if member and isinstance(ready, bool):
                         member.ready = ready
+                        room.bump_lobby_version()
                         outgoing.append((all_sessions, {"type": "lobby_state", "lobby": room.to_lobby_wire()}))
 
             elif mtype == "host_start_game":
@@ -630,6 +676,10 @@ class SpireCloudServer:
                     room.phase = PHASE_IN_GAME
                     room.next_seq = 0
                     room.checksums.clear()
+                    room.latest_snapshot = None
+                    room.latest_map_json = ""
+                    room.latest_map_version = 0
+                    room.bump_lobby_version()
                     start_msg = {
                         "type": "start_run",
                         "seed": room.seed,
@@ -641,18 +691,63 @@ class SpireCloudServer:
                     logger.info("Room started game code=%s seed=%d players=%d",
                                 room.room_code, room.seed, room.connected_count())
 
-            elif mtype == "game_cmd":
+            elif mtype in ("cmd_request", "game_cmd"):
                 if room.phase == PHASE_IN_GAME and isinstance(msg.get("cmd"), str):
                     try:
                         cmd_obj = json.loads(msg["cmd"])
                     except json.JSONDecodeError:
                         cmd_obj = None
-                    if isinstance(cmd_obj, dict):
+                    if isinstance(cmd_obj, dict) and host_session and not host_session.closed:
                         room.next_seq += 1
                         cmd_obj["actor"] = session.player_id
                         cmd_obj["seq"] = room.next_seq
                         re_serialized = json.dumps(cmd_obj, ensure_ascii=False, separators=(",", ":"))
-                        outgoing.append((all_sessions, {"type": "game_cmd", "cmd": re_serialized}))
+                        outgoing.append(([host_session], {"type": "cmd_request", "cmd": re_serialized}))
+
+            elif mtype == "state_snapshot":
+                if is_host and room.phase == PHASE_IN_GAME:
+                    snap_ver = msg.get("stateVersion", 0)
+                    map_val = msg.get("map", "")
+                    map_ver = msg.get("mapVersion", 0)
+                    if isinstance(map_val, str) and map_val:
+                        room.latest_map_json = map_val
+                        room.latest_map_version = int(map_ver) if isinstance(map_ver, int) else 0
+                    target_actor = msg.get("targetActor")
+                    if isinstance(target_actor, int) and target_actor > 0:
+                        target_sess = room.sessions.get(target_actor)
+                        if target_sess and not target_sess.closed:
+                            outgoing.append(([target_sess], msg))
+                    else:
+                        prev_ver = room.latest_snapshot.get("stateVersion", 0) if isinstance(room.latest_snapshot, dict) else 0
+                        if isinstance(snap_ver, int) and snap_ver >= prev_ver:
+                            room.latest_snapshot = dict(msg)
+                        clients = [s for pid, s in room.sessions.items() if pid != room.host_id and not s.closed]
+                        if clients:
+                            outgoing.append((clients, msg))
+
+            elif mtype == "cmd_rejected":
+                if is_host and room.phase == PHASE_IN_GAME:
+                    target_actor = msg.get("actor")
+                    if isinstance(target_actor, int):
+                        target_sess = room.sessions.get(target_actor)
+                        if target_sess and not target_sess.closed:
+                            outgoing.append(([target_sess], msg))
+
+            elif mtype == "sync_request":
+                if room.phase == PHASE_IN_GAME and not is_host:
+                    if isinstance(room.latest_snapshot, dict):
+                        cached = dict(room.latest_snapshot)
+                        if room.latest_map_json:
+                            cached["map"] = room.latest_map_json
+                            cached["mapVersion"] = room.latest_map_version
+                        cached["events"] = []
+                        outgoing.append(([session], cached))
+                    elif host_session and not host_session.closed:
+                        outgoing.append(([host_session], {
+                            "type": "sync_request",
+                            "actor": session.player_id,
+                            "knownVersion": msg.get("knownVersion", 0),
+                        }))
 
             elif mtype == "checksum":
                 tick = msg.get("tick")
@@ -680,6 +775,7 @@ class SpireCloudServer:
         session.room_code = None
 
         close_targets: List[ClientSession] = []
+        close_reason = "房主已解散房间"
         lobby_targets: List[ClientSession] = []
         lobby_wire: Optional[dict] = None
 
@@ -691,10 +787,16 @@ class SpireCloudServer:
             if current_sess is session:
                 room.sessions.pop(pid, None)
 
-            if room.phase == PHASE_IN_GAME:
+            if pid == room.host_id:
+                self.rooms.pop(code, None)
+                close_targets = [s for s in room.sessions.values() if not s.closed]
+                close_reason = "房主已断开连接，联机对局结束" if room.phase == PHASE_IN_GAME else "房主已解散房间"
+                logger.info("Room closed (host left, phase=%d) code=%s", room.phase, code)
+            elif room.phase == PHASE_IN_GAME:
                 member = room.members.get(pid)
                 if member:
                     member.connected = False
+                room.bump_lobby_version()
                 if room.connected_count() == 0:
                     self.rooms.pop(code, None)
                     logger.info("Room removed (all in-game players disconnected) code=%s", code)
@@ -702,18 +804,14 @@ class SpireCloudServer:
                     lobby_targets = [s for s in room.sessions.values() if not s.closed]
                     lobby_wire = room.to_lobby_wire()
             else:
-                if pid == room.host_id:
-                    self.rooms.pop(code, None)
-                    close_targets = [s for s in room.sessions.values() if not s.closed]
-                    logger.info("Room closed (host left) code=%s", code)
-                else:
-                    room.members.pop(pid, None)
-                    lobby_targets = [s for s in room.sessions.values() if not s.closed]
-                    lobby_wire = room.to_lobby_wire()
-                    logger.info("Player left lobby room=%s id=%d", code, pid)
+                room.members.pop(pid, None)
+                room.bump_lobby_version()
+                lobby_targets = [s for s in room.sessions.values() if not s.closed]
+                lobby_wire = room.to_lobby_wire()
+                logger.info("Player left lobby room=%s id=%d", code, pid)
 
         for sess in close_targets:
-            await sess.send_json({"type": "room_closed", "reason": "房主已解散房间"})
+            await sess.send_json({"type": "room_closed", "reason": close_reason})
             sess.close()
 
         if lobby_wire is not None and lobby_targets:

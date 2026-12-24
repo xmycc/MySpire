@@ -5,6 +5,7 @@
 #include "core/model/UserSettings.h"
 #include "core/multiplayer/NetTransport.h"
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -40,6 +41,14 @@ public:
     void disconnectMultiplayer(bool returnToTitle = true);
     bool isMultiplayerActive() const noexcept { return run_.isMultiplayer() && netTransport_ != nullptr; }
     bool submitGameCommand(GameCommand cmd);
+    void requestCoopResync();
+    std::vector<NetVisualEvent> drainCoopVisualEvents();
+    void clearCoopVisualEvents();
+    bool hasPendingCoopVisualEvents() const noexcept { return !coopVisualEvents_.empty(); }
+    std::uint64_t coopNoticeSeq() const noexcept { return coopNoticeSeq_; }
+    const std::string& coopNoticeText() const noexcept { return coopNoticeText_; }
+    void pushLocalCoopNotice(const std::string& text);
+    void completeDeferredCombatEndTransition();
     void setOnCoopStateUpdated(std::function<void()> cb) { onCoopStateUpdated_ = std::move(cb); }
     void pollMultiplayerCommands(float dt);
 
@@ -72,6 +81,11 @@ private:
     std::function<void()> onCoopStateUpdated_;
     bool coopSchedulerActive_ = false;
     bool coopDisconnectHandled_ = false;
+    bool combatEndTransitionDeferred_ = false;
+    std::uint64_t nextClientReqId_ = 0;
+    std::deque<NetVisualEvent> coopVisualEvents_;
+    std::string coopNoticeText_;
+    std::uint64_t coopNoticeSeq_ = 0;
 };
 
 } // namespace spire

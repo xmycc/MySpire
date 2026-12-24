@@ -25,9 +25,11 @@
 #include "core/model/ShopModel.h"
 #include "core/model/StatusInspector.h"
 #include "core/model/UserSettings.h"
+#include "core/multiplayer/CoopAuthority.h"
 #include "core/multiplayer/CoopCoordinator.h"
 #include "core/multiplayer/IMultiplayerTransport.h"
 #include "core/multiplayer/NetTransport.h"
+#include "core/multiplayer/RunStateSnapshot.h"
 
 #include <cassert>
 #include <chrono>
@@ -2148,6 +2150,7 @@ void testSeedXCostOstyPotionAndMultiplayerInterfaces() {
         GameCommand roundTripped;
         CHECK(deserializeCommandFromJson(serializeCommandToJson(polled[0]), roundTripped));
         CHECK(roundTripped.type == CommandType::VoteMapNode && roundTripped.mapNodeId == MapNodeId(7));
+        coopRun.completeNonCombatRoomAndOpenMap();
         CHECK(CommandDispatcher::apply(coopRun, roundTripped));
         CHECK(CommandDispatcher::computeRunStateHash(coopRun) != 0);
 
@@ -2797,14 +2800,23 @@ void testLanAndIpMultiplayerLobbyAndSync() {
 
     auto pumpAll = [&]() {
         bool any = false;
-        for (const auto& cmd : host.pollIncomingCommands()) { CommandDispatcher::apply(r1, cmd); any = true; }
-        for (const auto& cmd : c2.pollIncomingCommands()) { CommandDispatcher::apply(r2, cmd); any = true; }
-        for (const auto& cmd : c3.pollIncomingCommands()) { CommandDispatcher::apply(r3, cmd); any = true; }
-        if (r1.combat() && !r1.combat()->actions().isIdle()) r1.combat()->flushActions();
-        if (r2.combat() && !r2.combat()->actions().isIdle()) r2.combat()->flushActions();
-        if (r3.combat() && !r3.combat()->actions().isIdle()) r3.combat()->flushActions();
+        for (const auto& cmd : host.pollIncomingCommands()) {
+            const auto res = CoopAuthority::executeCommand(r1, cmd);
+            if (res.applied) {
+                host.broadcastStateSnapshot(res.snapshot);
+                any = true;
+            }
+        }
+        for (const auto& env : c2.pollIncomingSnapshots()) {
+            if (env.stateVersion > r2.stateVersion() && RunStateSnapshot::applySnapshot(r2, env)) any = true;
+        }
+        for (const auto& env : c3.pollIncomingSnapshots()) {
+            if (env.stateVersion > r3.stateVersion() && RunStateSnapshot::applySnapshot(r3, env)) any = true;
+        }
         return any;
     };
+    r1.bumpStateVersion();
+    host.broadcastStateSnapshot(CoopAuthority::captureSnapshot(r1, true, 0, PlayerId::invalid(), {}));
 
     // Complete Neow for all 3 players (+100 gold)
     GameCommand n1, n2, n3;
@@ -3053,13 +3065,21 @@ void testCloudRelayMultiplayerEndToEnd() {
     r3.startNewCoopRun(sp3.seed, sp3.members, SessionMode::CoopClient, c3.localPlayerId());
 
     auto pumpAll = [&]() {
-        for (const auto& cmd : host.pollIncomingCommands()) { CommandDispatcher::apply(r1, cmd); }
-        for (const auto& cmd : c2.pollIncomingCommands()) { CommandDispatcher::apply(r2, cmd); }
-        for (const auto& cmd : c3.pollIncomingCommands()) { CommandDispatcher::apply(r3, cmd); }
-        if (r1.combat() && !r1.combat()->actions().isIdle()) r1.combat()->flushActions();
-        if (r2.combat() && !r2.combat()->actions().isIdle()) r2.combat()->flushActions();
-        if (r3.combat() && !r3.combat()->actions().isIdle()) r3.combat()->flushActions();
+        for (const auto& cmd : host.pollIncomingCommands()) {
+            const auto res = CoopAuthority::executeCommand(r1, cmd);
+            if (res.applied) {
+                host.broadcastStateSnapshot(res.snapshot);
+            }
+        }
+        for (const auto& env : c2.pollIncomingSnapshots()) {
+            if (env.stateVersion > r2.stateVersion()) RunStateSnapshot::applySnapshot(r2, env);
+        }
+        for (const auto& env : c3.pollIncomingSnapshots()) {
+            if (env.stateVersion > r3.stateVersion()) RunStateSnapshot::applySnapshot(r3, env);
+        }
     };
+    r1.bumpStateVersion();
+    host.broadcastStateSnapshot(CoopAuthority::captureSnapshot(r1, true, 0, PlayerId::invalid(), {}));
 
     GameCommand n1, n2, n3;
     n1.type = CommandType::CompleteNeow; n1.choiceId = "neow_gold";
@@ -3897,6 +3917,256 @@ void testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics() {
     }
 }
 
+void testHostAuthoritativeSnapshotSyncKillResyncAndRejection() {
+    ++gTestsRun;
+
+    auto waitUntil = [](const std::function<bool()>& pred, int timeoutMs = 4000) -> bool {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (pred()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        return pred();
+    };
+
+    // 1. Start LAN Host + 1 Client on dedicated test ports
+    NetMultiplayerTransport host, client;
+    std::string err;
+    CHECK(host.startHost("AuthHost", "权威同步测试", 28855, 20261225ULL, 0, &err));
+    CHECK(client.connectToHost("127.0.0.1", 28855, "AuthClient", &err));
+    CHECK(waitUntil([&]() { return host.connectedCount() == 2; }));
+    CHECK(host.hostEnterCharacterSelect());
+    CHECK(waitUntil([&]() { return client.lobbyState().phase == LobbyPhase::CharacterSelect; }));
+    CHECK(host.setLocalHero(CharacterClass::Ironclad));
+    CHECK(client.setLocalHero(CharacterClass::Silent));
+    CHECK(host.setLocalReady(true));
+    CHECK(client.setLocalReady(true));
+    CHECK(waitUntil([&]() { return host.canHostStartGame(); }));
+    CHECK(host.hostStartGame(20261225ULL));
+
+    StartRunPayload spH, spC;
+    CHECK(waitUntil([&]() { return host.consumeStartRun(spH) && client.consumeStartRun(spC); }));
+
+    RunState rHost, rClient;
+    rHost.startNewCoopRun(spH.seed, spH.members, SessionMode::CoopHost, host.localPlayerId());
+    rClient.startNewCoopRun(spC.seed, spC.members, SessionMode::CoopClient, client.localPlayerId());
+
+    std::vector<NetVisualEvent> clientEvents;
+    std::vector<CommandRejection> clientRejects;
+    auto pump = [&]() {
+        for (const auto& pid : host.pollSyncRequests()) {
+            const auto full = CoopAuthority::captureSnapshot(rHost, true, 0, PlayerId::invalid(), {});
+            host.sendStateSnapshotTo(pid, full);
+        }
+        for (const auto& cmd : host.pollIncomingCommands()) {
+            const auto res = CoopAuthority::executeCommand(rHost, cmd);
+            if (!res.applied) {
+                CommandRejection rej;
+                rej.clientReqId = cmd.clientReqId;
+                rej.actorId = cmd.actorId;
+                rej.reason = res.rejectReason.empty() ? "无法执行" : res.rejectReason;
+                rej.currentStateVersion = rHost.stateVersion();
+                host.sendCommandRejection(rej);
+            } else {
+                host.broadcastStateSnapshot(res.snapshot);
+            }
+        }
+        for (auto& env : client.pollIncomingSnapshots()) {
+            if (env.stateVersion > rClient.stateVersion()) {
+                for (auto& ev : env.visualEvents) clientEvents.push_back(ev);
+                CHECK(RunStateSnapshot::applySnapshot(rClient, env));
+            }
+        }
+        for (auto& rej : client.pollCommandRejections()) {
+            clientRejects.push_back(std::move(rej));
+        }
+    };
+
+    // Initial full snapshot broadcast
+    rHost.bumpStateVersion();
+    host.broadcastStateSnapshot(CoopAuthority::captureSnapshot(rHost, true, 0, PlayerId::invalid(), {}));
+    CHECK(waitUntil([&]() { pump(); return rClient.stateVersion() == rHost.stateVersion(); }));
+
+    // Enter Map -> Combat
+    GameCommand n1, n2;
+    n1.type = CommandType::CompleteNeow; n1.choiceId = "neow_gold";
+    n2.type = CommandType::CompleteNeow; n2.choiceId = "neow_gold";
+    CHECK(host.sendCommand(n1));
+    CHECK(client.sendCommand(n2));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rHost.phase() == RunPhase::MapScreen && rClient.phase() == RunPhase::MapScreen;
+    }));
+
+    const auto reach = rHost.map().reachableNextNodes(rHost.currentNodeId());
+    CHECK(!reach.empty());
+    GameCommand v1, v2;
+    v1.type = CommandType::VoteMapNode; v1.mapNodeId = reach.front();
+    v2.type = CommandType::VoteMapNode; v2.mapNodeId = reach.front();
+    CHECK(host.sendCommand(v1));
+    CHECK(client.sendCommand(v2));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rHost.phase() == RunPhase::InCombat && rClient.phase() == RunPhase::InCombat;
+    }));
+    CHECK(CommandDispatcher::computeRunStateHash(rHost) == CommandDispatcher::computeRunStateHash(rClient));
+
+    // 2. Bug 1 test: Instant turn-ready & cancel toggle produces immediate snapshot + delaySec==0 visual event
+    clientEvents.clear();
+    GameCommand rdyOn;
+    rdyOn.type = CommandType::SetTurnReady;
+    rdyOn.readyFlag = true;
+    rdyOn.clientReqId = 101;
+    CHECK(host.sendCommand(rdyOn));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rClient.combat() && rClient.combat()->isPlayerTurnReady(PlayerId(1));
+    }));
+    bool sawInstantReadyEv = false;
+    for (const auto& ev : clientEvents) {
+        if (ev.kind == NetVisualEventKind::PlayerTurnReady && ev.playerId == PlayerId(1) && ev.boolA) {
+            CHECK(ev.delaySec == 0.0f);
+            sawInstantReadyEv = true;
+        }
+    }
+    CHECK(sawInstantReadyEv);
+
+    GameCommand rdyOff;
+    rdyOff.type = CommandType::SetTurnReady;
+    rdyOff.readyFlag = false;
+    CHECK(host.sendCommand(rdyOff));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rClient.combat() && !rClient.combat()->isPlayerTurnReady(PlayerId(1));
+    }));
+
+    // 3. Targeted cmd_rejected test: client marks ready then tries to play a card
+    clientRejects.clear();
+    GameCommand cReady;
+    cReady.type = CommandType::SetTurnReady;
+    cReady.readyFlag = true;
+    CHECK(client.sendCommand(cReady));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rClient.combat() && rClient.combat()->isPlayerTurnReady(PlayerId(2));
+    }));
+    GameCommand badPlay;
+    badPlay.type = CommandType::PlayCard;
+    badPlay.clientReqId = 202;
+    if (!rClient.combat()->handOf(PlayerId(2)).empty()) {
+        badPlay.cardUid = rClient.combat()->handOf(PlayerId(2)).front().uid;
+    }
+    badPlay.targetMonster = rClient.combat()->monsters().front().uid;
+    CHECK(client.sendCommand(badPlay));
+    CHECK(waitUntil([&]() { pump(); return !clientRejects.empty(); }));
+    CHECK(clientRejects.front().clientReqId == 202 && !clientRejects.front().reason.empty());
+
+    // Cancel client ready so it can play
+    cReady.readyFlag = false;
+    CHECK(client.sendCommand(cReady));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rClient.combat() && !rClient.combat()->isPlayerTurnReady(PlayerId(2));
+    }));
+
+    // 4. WaitingForCardChoice over Host Authority (Survivor discard choice on Silent)
+    auto* hostCe = rHost.combat();
+    CHECK(hostCe != nullptr);
+    hostCe->addTempCard("survivor", PileDestination::Hand, false, PlayerId(2));
+    CardInstanceId survUid;
+    for (const auto& c : hostCe->handOf(PlayerId(2))) {
+        if (c.defId == "survivor") { survUid = c.uid; break; }
+    }
+    CHECK(survUid.isValid());
+    rHost.bumpStateVersion();
+    host.broadcastStateSnapshot(CoopAuthority::captureSnapshot(rHost, false, 0, PlayerId::invalid(), {}));
+    CHECK(waitUntil([&]() { pump(); return rClient.stateVersion() == rHost.stateVersion(); }));
+
+    GameCommand playSurv;
+    playSurv.type = CommandType::PlayCard;
+    playSurv.cardUid = survUid;
+    CHECK(client.sendCommand(playSurv));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rClient.combat() && rClient.combat()->hasPendingCardChoice(PlayerId(2));
+    }));
+    const auto& req = rClient.combat()->pendingCardChoiceOf(PlayerId(2));
+    CHECK(!req.candidates.empty());
+    GameCommand resolveChoice;
+    resolveChoice.type = CommandType::ResolveCardChoice;
+    resolveChoice.chosenCardUids.push_back(req.candidates.front().uid);
+    CHECK(client.sendCommand(resolveChoice));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rClient.combat() && !rClient.combat()->hasPendingCardChoice(PlayerId(2)) &&
+               rClient.combat()->phase() == CombatPhase::PlayerInput;
+    }));
+
+    // 5. Bug 2 test: Host kills the last monster -> atomic finishCombat -> Client mirrors PostCombatReward & CombatEnded
+    for (std::size_t i = 0; i < hostCe->monsters().size(); ++i) {
+        if (i + 1 < hostCe->monsters().size()) {
+            hostCe->monsters()[i].initHp(0, hostCe->monsters()[i].maxHp());
+        } else {
+            hostCe->monsters()[i].initHp(1, hostCe->monsters()[i].maxHp());
+            hostCe->monsters()[i].clearBlock();
+        }
+    }
+    hostCe->findPlayer(PlayerId(1))->energy = 3;
+    hostCe->addTempCard("strike_r", PileDestination::Hand, false, PlayerId(1));
+    CardInstanceId killUid;
+    for (const auto& c : hostCe->handOf(PlayerId(1))) {
+        if (c.defId == "strike_r") { killUid = c.uid; break; }
+    }
+    CHECK(killUid.isValid());
+    const MonsterInstanceId lastMon = hostCe->monsters().back().uid;
+    rHost.bumpStateVersion();
+    host.broadcastStateSnapshot(CoopAuthority::captureSnapshot(rHost, false, 0, PlayerId::invalid(), {}));
+    CHECK(waitUntil([&]() { pump(); return rClient.stateVersion() == rHost.stateVersion(); }));
+
+    clientEvents.clear();
+    GameCommand killCmd;
+    killCmd.type = CommandType::PlayCard;
+    killCmd.cardUid = killUid;
+    killCmd.targetMonster = lastMon;
+    CHECK(host.sendCommand(killCmd));
+    CHECK(waitUntil([&]() {
+        pump();
+        return rHost.phase() == RunPhase::PostCombatReward && rClient.phase() == RunPhase::PostCombatReward;
+    }));
+    bool sawCombatEndedEv = false;
+    for (const auto& ev : clientEvents) {
+        if (ev.kind == NetVisualEventKind::CombatEnded && ev.boolA) sawCombatEndedEv = true;
+    }
+    CHECK(sawCombatEndedEv);
+    CHECK(CommandDispatcher::computeRunStateHash(rHost) == CommandDispatcher::computeRunStateHash(rClient));
+    CHECK(!rClient.pendingRewardsForPlayer(PlayerId(1)).cardChoices.empty());
+    CHECK(!rClient.pendingRewardsForPlayer(PlayerId(2)).cardChoices.empty());
+
+    // 6. Mid-game resync test: requestStateSync returns cached full snapshot with mapJson & empty visualEvents
+    CHECK(client.requestStateSync(0));
+    StateSnapshotEnvelope resyncSnap;
+    CHECK(waitUntil([&]() {
+        auto snaps = client.pollIncomingSnapshots();
+        if (!snaps.empty()) {
+            resyncSnap = std::move(snaps.back());
+            return true;
+        }
+        return false;
+    }));
+    CHECK(resyncSnap.stateVersion == rHost.stateVersion());
+    CHECK(!resyncSnap.mapJson.empty());
+    CHECK(resyncSnap.visualEvents.empty());
+
+    RunState freshClient;
+    freshClient.startNewCoopRun(spC.seed, spC.members, SessionMode::CoopClient, client.localPlayerId());
+    CHECK(RunStateSnapshot::applySnapshot(freshClient, resyncSnap));
+    CHECK(freshClient.phase() == RunPhase::PostCombatReward);
+    CHECK(CommandDispatcher::computeRunStateHash(freshClient) == CommandDispatcher::computeRunStateHash(rHost));
+
+    client.shutdown();
+    host.shutdown();
+}
+
 } // namespace
 
 int main() {
@@ -3924,6 +4194,7 @@ int main() {
     testCloudRelayMultiplayerEndToEnd();
     testMultiplayerFixesLanScanVotesTurnCancelAndSettlement();
     testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics();
+    testHostAuthoritativeSnapshotSyncKillResyncAndRejection();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

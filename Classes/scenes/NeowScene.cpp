@@ -66,11 +66,23 @@ bool NeowScene::init() {
     addChild(choiceContainer, 4);
 
     auto* waitLabel = UiTheme::makeLabel("", 18.0f, theme::kGreenText, TextHAlignment::CENTER, 600.0f);
-    waitLabel->setPosition(Vec2(845.0f, 220.0f));
+    waitLabel->setPosition(Vec2(845.0f, 240.0f));
     waitLabel->setVisible(false);
     addChild(waitLabel, 4);
 
-    auto refreshCoop = [&run, hud, choiceContainer, waitLabel]() {
+    Label* coopRosterLbl = nullptr;
+    Label* coopNoticeLbl = nullptr;
+    if (run.isMultiplayer()) {
+        coopRosterLbl = UiTheme::makeLabel("", 14.0f, theme::kCreamText, TextHAlignment::CENTER, 610.0f);
+        coopRosterLbl->setPosition(Vec2(845.0f, 102.0f));
+        addChild(coopRosterLbl, 5);
+
+        coopNoticeLbl = UiTheme::makeLabel("", 14.0f, theme::kRedText, TextHAlignment::CENTER, 610.0f);
+        coopNoticeLbl->setPosition(Vec2(845.0f, 134.0f));
+        addChild(coopNoticeLbl, 5);
+    }
+
+    auto refreshCoop = [&run, hud, choiceContainer, waitLabel, coopRosterLbl]() {
         if (hud) hud->refresh();
         if (!run.isMultiplayer()) return;
         const bool chosen = run.hasPlayerResolvedEvent(run.localPlayerId());
@@ -83,16 +95,44 @@ bool NeowScene::init() {
                    std::to_string(run.requiredRoomReadyCount()) + ")...";
             waitLabel->setString(txt);
         }
+        if (coopRosterLbl) {
+            std::string roster;
+            for (const Player* p : run.partyPlayers()) {
+                if (!p) continue;
+                if (!roster.empty()) roster += "   |   ";
+                const bool done = run.hasPlayerResolvedEvent(p->uid) || run.isPlayerRoomReady(p->uid);
+                roster += p->name() + (done ? " [已选]" : " [选择中]");
+            }
+            coopRosterLbl->setString(roster);
+        }
     };
 
     if (run.isMultiplayer()) {
         SceneNavigator::instance().setOnCoopStateUpdated(refreshCoop);
+        auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
+        auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        schedule([&run, refreshCoop, coopNoticeLbl, lastVer, lastNotice](float) {
+            if (!run.isMultiplayer()) return;
+            if (run.phase() != RunPhase::NeowBlessing) {
+                SceneNavigator::instance().enterCurrentRoom();
+                return;
+            }
+            const std::uint64_t nseq = SceneNavigator::instance().coopNoticeSeq();
+            if (nseq != *lastNotice) {
+                *lastNotice = nseq;
+                if (coopNoticeLbl) coopNoticeLbl->setString(SceneNavigator::instance().coopNoticeText());
+            }
+            if (run.stateVersion() != *lastVer) {
+                *lastVer = run.stateVersion();
+                refreshCoop();
+            }
+        }, "neow_coop_dirty_sync");
     }
 
     if (neow && !neow->choices.empty()) {
         const float bodyBottom = 546.0f - std::max(44.0f, body->getContentSize().height);
         const float topArea = bodyBottom - 18.0f;
-        const float bottomArea = 96.0f;
+        const float bottomArea = run.isMultiplayer() ? 156.0f : 96.0f;
         const int count = static_cast<int>(neow->choices.size());
         const float step = std::min(62.0f, std::max(48.0f, (topArea - bottomArea) / std::max(1, count)));
         const float btnH = std::min(50.0f, step - 8.0f);

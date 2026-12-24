@@ -375,6 +375,34 @@ bool MapScene::init() {
                 refreshVotes();
             });
         }
+        auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
+        auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        auto* noticeLbl = UiTheme::makeLabel("", 13.0f, theme::kRedText, TextHAlignment::CENTER, 560.0f);
+        noticeLbl->setPosition(Vec2(620.0f, 650.0f));
+        addChild(noticeLbl, 21);
+        schedule([this, &run, hud, refreshVotes, noticeLbl, lastVer, lastNotice](float) {
+            if (!run.isMultiplayer()) return;
+            if (run.phase() != RunPhase::MapScreen && run.phase() != RunPhase::PostCombatReward) {
+                SceneNavigator::instance().enterCurrentRoom();
+                return;
+            }
+            const std::uint64_t nseq = SceneNavigator::instance().coopNoticeSeq();
+            if (nseq != *lastNotice) {
+                *lastNotice = nseq;
+                if (noticeLbl) noticeLbl->setString(SceneNavigator::instance().coopNoticeText());
+            }
+            if (run.stateVersion() != *lastVer) {
+                *lastVer = run.stateVersion();
+                if (hud) hud->refresh();
+                if (run.phase() == RunPhase::PostCombatReward) {
+                    if (auto* ov = dynamic_cast<RewardOverlay*>(getChildByName("modal_overlay"))) {
+                        ov->refresh();
+                    }
+                } else {
+                    refreshVotes();
+                }
+            }
+        }, "map_coop_dirty_sync");
     }
 
     if (run.phase() == RunPhase::PostCombatReward) {

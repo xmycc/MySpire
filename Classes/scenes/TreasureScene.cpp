@@ -132,7 +132,7 @@ bool TreasureScene::init() {
 
                 std::string btnText = "选择此遗物";
                 if (takenByMe) {
-                    btnText = "✓ 你已选定";
+                    btnText = "[已选定]";
                 } else if (takenByOther) {
                     const Player* op = run.findPlayerById(owner);
                     btnText = "已被 " + (op ? op->name() : "队友") + " 选走";
@@ -172,7 +172,7 @@ bool TreasureScene::init() {
                 if (!p) continue;
                 if (!roster.empty()) roster += "   |   ";
                 roster += p->name();
-                if (run.isPlayerRoomReady(p->uid)) roster += " [✓准备]";
+                if (run.isPlayerRoomReady(p->uid)) roster += " [已准备]";
                 else if (draft.hasPlayerClaimed(p->uid)) roster += " [已选遗物]";
                 else roster += " [选择中]";
             }
@@ -181,6 +181,27 @@ bool TreasureScene::init() {
 
         rebuildCoopPool();
         SceneNavigator::instance().setOnCoopStateUpdated(rebuildCoopPool);
+        auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
+        auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        auto* noticeLbl = UiTheme::makeLabel("", 14.0f, theme::kRedText, TextHAlignment::CENTER, 920.0f);
+        noticeLbl->setPosition(Vec2(640.0f, 88.0f));
+        addChild(noticeLbl, 6);
+        schedule([&run, rebuildCoopPool, noticeLbl, lastVer, lastNotice](float) {
+            if (!run.isMultiplayer()) return;
+            if (run.phase() != RunPhase::TreasureRoom) {
+                SceneNavigator::instance().enterCurrentRoom();
+                return;
+            }
+            const std::uint64_t nseq = SceneNavigator::instance().coopNoticeSeq();
+            if (nseq != *lastNotice) {
+                *lastNotice = nseq;
+                if (noticeLbl) noticeLbl->setString(SceneNavigator::instance().coopNoticeText());
+            }
+            if (run.stateVersion() != *lastVer) {
+                *lastVer = run.stateVersion();
+                rebuildCoopPool();
+            }
+        }, "treasure_coop_dirty_sync");
         return true;
     }
 

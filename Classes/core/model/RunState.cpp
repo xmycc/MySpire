@@ -109,6 +109,8 @@ void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
     populateStarterDeck(heroClass, masterDeck_, deckIdGen_);
 
     map_ = MapGenerator::generateAct(1, rng_.stream(RngChannel::Map));
+    stateVersion_ = 0;
+    mapVersion_ += 1;
     currentAct_ = 1;
     pendingActTransition_ = false;
     currentNodeId_ = MapNodeId::invalid();
@@ -231,6 +233,7 @@ void RunState::advanceToNextAct() {
         }
     }
     map_ = MapGenerator::generateAct(currentAct_, rng_.stream(RngChannel::Map));
+    mapVersion_ += 1;
 }
 
 void RunState::completeNonCombatRoomAndOpenMap() {
@@ -276,6 +279,7 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
     if (!node) return false;
 
     node->visited = true;
+    mapVersion_ += 1;
     currentNodeId_ = nodeId;
     currentFloor_ = node->floor;
     currentRoomType_ = node->type;

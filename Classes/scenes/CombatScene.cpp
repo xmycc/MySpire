@@ -76,10 +76,15 @@ bool CombatScene::init() {
     heroNodes_.push_back({localId, heroNode_});
 
     if (run.isMultiplayer()) {
-        auto* rLbl = UiTheme::makeLabel("", 13.0f, theme::kGreenText);
-        rLbl->setPosition(heroNode_->getPosition() + Vec2(0.0f, -44.0f));
-        arenaLayer_->addChild(rLbl, 8);
-        heroReadyLabels_.push_back({localId, rLbl});
+        auto makeReadyPill = [&](const Vec2& pos, float fontSize) -> Label* {
+            auto* rLbl = UiTheme::makeLabel("", fontSize, theme::kGreenText);
+            rLbl->enableOutline(Color4B(8, 10, 14, 240), 2);
+            rLbl->setPosition(pos);
+            arenaLayer_->addChild(rLbl, 10);
+            return rLbl;
+        };
+
+        heroReadyLabels_.push_back({localId, makeReadyPill(heroNode_->getPosition() + Vec2(0.0f, 224.0f), 14.0f)});
 
         static const Vec2 kAllySlots[3] = {
             Vec2(142.0f, 385.0f),
@@ -95,11 +100,12 @@ bool CombatScene::init() {
             arenaLayer_->addChild(an, 4);
             heroNodes_.push_back({p->uid, an});
 
-            auto* aReady = UiTheme::makeLabel("", 12.5f, theme::kGreenText);
-            aReady->setPosition(an->getPosition() + Vec2(0.0f, -34.0f));
-            arenaLayer_->addChild(aReady, 8);
-            heroReadyLabels_.push_back({p->uid, aReady});
+            heroReadyLabels_.push_back({p->uid, makeReadyPill(an->getPosition() + Vec2(0.0f, 178.0f), 13.0f)});
         }
+
+        partyStatusBar_ = Node::create();
+        partyStatusBar_->setPosition(Vec2(640.0f, 642.0f));
+        addChild(partyStatusBar_, 24);
     }
 
     rebuildMonsters();
@@ -239,7 +245,7 @@ bool CombatScene::init() {
     addChild(endTurnBtn_, 15);
 
     turnHintLabel_ = UiTheme::makeLabel("", 15.0f, theme::kGoldText);
-    turnHintLabel_->setPosition(Vec2(640.0f, 642.0f));
+    turnHintLabel_->setPosition(Vec2(640.0f, run.isMultiplayer() ? 606.0f : 642.0f));
     addChild(turnHintLabel_, 16);
 
     cancelTargetBtn_ = UiTheme::makeButton("取消选择", Size(148.0f, 44.0f), [this]() {
@@ -301,7 +307,13 @@ bool CombatScene::init() {
     tooltip_ = CombatTooltip::create();
     addChild(tooltip_, 35);
 
-    subscribeEvents();
+    if (run.isMultiplayer()) {
+        SceneNavigator::instance().clearCoopVisualEvents();
+        lastObservedStateVersion_ = run.stateVersion();
+        lastObservedNoticeSeq_ = SceneNavigator::instance().coopNoticeSeq();
+    } else {
+        subscribeEvents();
+    }
 
     // Unified Touch + Primary Pointer interaction (works identically on mobile touch and desktop left-click)
     auto* touchListener = EventListenerTouchOneByOne::create();
@@ -309,10 +321,15 @@ bool CombatScene::init() {
 
     touchListener->onTouchBegan = [this](Touch* t, Event*) -> bool {
         if (hasBlockingOverlay()) return false;
-        auto* engine = SceneNavigator::instance().run().combat();
+        auto& runRef = SceneNavigator::instance().run();
+        auto* engine = runRef.combat();
         if (!engine || engine->isCombatOver()) return false;
         const Vec2 pos = t->getLocation();
         if (pos.y >= 664.0f) return false; // let TopHudBar handle HUD buttons
+        if (runRef.isMultiplayer() && isCoopVisualPlaybackBusy()) {
+            spawnRejectHint(Vec2(640.0f, 360.0f), "正在结算动画，请稍候...");
+            return true;
+        }
 
         suppressCardHoverOnRelease_ = false;
 
@@ -699,11 +716,15 @@ bool CombatScene::init() {
 
     if (run.isMultiplayer()) {
         SceneNavigator::instance().setOnCoopStateUpdated([this]() {
-            syncAllNodes();
+            syncCoopPartyStatusAndEndTurn();
         });
     }
 
     syncAllNodes();
+    if (run.isMultiplayer()) {
+        syncCoopPartyStatusAndEndTurn();
+        ensureLocalCardChoiceOverlay();
+    }
     showTurnBanner(std::string(actNameCn(run.currentAct())) + " · 第 " + std::to_string(run.currentFloor()) + " 层 - 第 1 回合", theme::kGoldText);
     scheduleUpdate();
     return true;
@@ -934,7 +955,7 @@ void CombatScene::subscribeEvents() {
     subscriptions_.push_back(bus.subscribe<PlayerTurnReadyEvent>([this](const PlayerTurnReadyEvent& ev) {
         if (ev.playerId != SceneNavigator::instance().run().localPlayerId()) {
             if (auto* hNode = findHeroNode(ev.playerId)) {
-                hNode->spawnFloatingText(ev.ready ? "✓ 已结束回合" : "取消结束",
+                hNode->spawnFloatingText(ev.ready ? "[已结束]" : "取消结束",
                                          ev.ready ? theme::kGreenText : theme::kGoldText, 16.0f, 32.0f);
             }
         }
@@ -1136,6 +1157,468 @@ void CombatScene::rebuildMonsters() {
     refreshMonsterTargetHighlights();
 }
 
+void CombatScene::syncCoopPartyStatusAndEndTurn() {
+    auto& runRef = SceneNavigator::instance().run();
+    auto* engine = runRef.combat();
+    if (!runRef.isMultiplayer()) return;
+
+    const PlayerId myId = runRef.localPlayerId();
+    const Player* myPtr = engine ? engine->findPlayer(myId) : &runRef.localPlayer();
+
+    for (const auto& pr : heroReadyLabels_) {
+        const Player* pl = engine ? engine->findPlayer(pr.first) : runRef.findPlayerById(pr.first);
+        if (!pl || !pl->isAlive()) {
+            pr.second->setString(pl ? "[已倒地]" : "");
+            pr.second->setColor(theme::kRedText);
+        } else if (engine && engine->hasPendingCardChoice(pr.first)) {
+            pr.second->setString("[选牌中]");
+            pr.second->setColor(theme::kGoldText);
+        } else if (engine && engine->isPlayerTurnForcedEnded(pr.first)) {
+            pr.second->setString("[强制结束]");
+            pr.second->setColor(theme::kRedText);
+        } else if (engine && engine->isPlayerTurnReady(pr.first)) {
+            pr.second->setString("[已结束]");
+            pr.second->setColor(theme::kGreenText);
+        } else {
+            pr.second->setString("");
+        }
+    }
+
+    if (partyStatusBar_) {
+        partyStatusBar_->removeAllChildren();
+        const auto party = engine ? engine->party() : runRef.partyPlayers();
+        const int count = static_cast<int>(party.size());
+        if (count > 0) {
+            const float chipW = 248.0f;
+            const float gap = 12.0f;
+            const float totalW = count * chipW + (count - 1) * gap;
+            float cx = -totalW * 0.5f + chipW * 0.5f;
+            for (const Player* pl : party) {
+                if (!pl) continue;
+                const bool isMe = (pl->uid == myId);
+                std::string tag = "[操作中]";
+                Color4F borderCol(0.45f, 0.58f, 0.80f, 0.85f);
+                Color4F fillCol(0.06f, 0.08f, 0.14f, 0.88f);
+                Color3B tagCol = theme::kBlueText;
+
+                if (!pl->isAlive()) {
+                    tag = "[已倒地]";
+                    borderCol = Color4F(0.88f, 0.28f, 0.28f, 0.92f);
+                    fillCol = Color4F(0.16f, 0.05f, 0.06f, 0.90f);
+                    tagCol = theme::kRedText;
+                } else if (engine && engine->hasPendingCardChoice(pl->uid)) {
+                    tag = "[选牌中]";
+                    borderCol = Color4F(0.95f, 0.78f, 0.30f, 0.95f);
+                    fillCol = Color4F(0.16f, 0.13f, 0.05f, 0.90f);
+                    tagCol = theme::kGoldText;
+                } else if (engine && engine->isPlayerTurnForcedEnded(pl->uid)) {
+                    tag = "[强制结束]";
+                    borderCol = Color4F(0.90f, 0.35f, 0.30f, 0.92f);
+                    tagCol = theme::kRedText;
+                } else if (engine && engine->isPlayerTurnReady(pl->uid)) {
+                    tag = "[已结束]";
+                    borderCol = Color4F(0.28f, 0.86f, 0.45f, 0.95f);
+                    fillCol = Color4F(0.05f, 0.16f, 0.09f, 0.90f);
+                    tagCol = theme::kGreenText;
+                }
+
+                auto* chip = DrawNode::create();
+                chip->drawSolidRect(Vec2(cx - chipW * 0.5f, -14.0f), Vec2(cx + chipW * 0.5f, 14.0f), fillCol);
+                chip->drawRect(Vec2(cx - chipW * 0.5f, -14.0f), Vec2(cx + chipW * 0.5f, 14.0f), borderCol);
+                partyStatusBar_->addChild(chip, 0);
+
+                std::string nameStr = pl->name() + (isMe ? "(我)" : "");
+                if (pl->block() > 0) {
+                    nameStr += " " + std::to_string(pl->hp()) + "/" + std::to_string(pl->maxHp()) + " 盾" + std::to_string(pl->block());
+                } else {
+                    nameStr += " " + std::to_string(pl->hp()) + "/" + std::to_string(pl->maxHp());
+                }
+                auto* nl = UiTheme::makeLabel(nameStr, 12.0f, isMe ? theme::kGoldText : theme::kCreamText);
+                nl->setAnchorPoint(Vec2(0.0f, 0.5f));
+                nl->setDimensions(170.0f, 22.0f);
+                nl->setVerticalAlignment(TextVAlignment::CENTER);
+                nl->setOverflow(Label::Overflow::SHRINK);
+                nl->setPosition(Vec2(cx - chipW * 0.5f + 8.0f, 0.0f));
+                partyStatusBar_->addChild(nl, 1);
+
+                auto* tl = UiTheme::makeLabel(tag, 12.0f, tagCol);
+                tl->setAnchorPoint(Vec2(1.0f, 0.5f));
+                tl->setPosition(Vec2(cx + chipW * 0.5f - 7.0f, 0.0f));
+                partyStatusBar_->addChild(tl, 1);
+
+                cx += chipW + gap;
+            }
+        }
+    }
+
+    if (endTurnBtn_ && engine && myPtr) {
+        const bool meReady = engine->isPlayerTurnReady(myId);
+        const bool forcedEnd = engine->isPlayerTurnForcedEnded(myId);
+        const bool canToggleEnd = myPtr->isAlive() && !engine->isCombatOver() &&
+                                  !engine->hasPendingCardChoice(myId) && !forcedEnd &&
+                                  (engine->phase() == CombatPhase::PlayerInput ||
+                                   engine->phase() == CombatPhase::WaitingForCardChoice);
+        endTurnBtn_->setEnabled(canToggleEnd);
+        endTurnBtn_->setOpacity(canToggleEnd ? 255 : 130);
+        if (auto* lbl = dynamic_cast<Label*>(endTurnBtn_->getChildByName("btn_label"))) {
+            const std::string prog = std::to_string(engine->livingReadyCount()) + "/" + std::to_string(engine->livingPlayerCount());
+            lbl->setString(meReady ? ("取消结束 (" + prog + ")") : ("结束回合 (" + prog + ")"));
+            lbl->setColor(meReady ? theme::kGoldText : theme::kCreamText);
+        }
+        if (turnHintLabel_) {
+            if (forcedEnd) {
+                turnHintLabel_->setString("时间扭曲已触发：本回合强制结束！");
+                turnHintLabel_->setColor(theme::kRedText);
+            } else if (engine->isRestrictedByVelvetChoker(myId)) {
+                turnHintLabel_->setString("天鹅绒颈圈：本回合已达 6/6 张出牌上限！");
+                turnHintLabel_->setColor(theme::kRedText);
+            } else if (engine->isRestrictedByRinging(myId)) {
+                turnHintLabel_->setString("耳鸣状态：本回合已达 1/1 张出牌上限！");
+                turnHintLabel_->setColor(theme::kRedText);
+            } else if (engine->hasAnyPendingCardChoice() && !engine->hasPendingCardChoice(myId)) {
+                const Player* waiter = engine->findPlayer(engine->pendingCardChoicePlayer());
+                const std::string wName = waiter ? waiter->name() : "队友";
+                turnHintLabel_->setString("等待队友 [" + wName + "] 选择卡牌...");
+                turnHintLabel_->setColor(theme::kGoldText);
+            } else if (meReady && !forcedEnd) {
+                turnHintLabel_->setString("你已结束回合（再次点击「取消结束」可继续出牌与用药水）");
+                turnHintLabel_->setColor(theme::kGreenText);
+            } else if (!activeCardUid_.isValid() && pendingPotionSlot_ < 0) {
+                turnHintLabel_->setString("");
+            }
+        }
+    }
+}
+
+void CombatScene::ensureLocalCardChoiceOverlay() {
+    auto& runRef = SceneNavigator::instance().run();
+    auto* engine = runRef.combat();
+    if (!engine || !runRef.isMultiplayer()) return;
+    const PlayerId myId = runRef.localPlayerId();
+    auto* existing = getChildByName("modal_overlay");
+    if (engine->hasPendingCardChoice(myId)) {
+        if (existing) return;
+        cancelSelection();
+        const auto& req = engine->pendingCardChoiceOf(myId);
+        auto* ov = DeckViewerOverlay::createCombatChoice(
+            req.promptTitle,
+            req.candidates,
+            req.requiredCount,
+            [](std::vector<CardInstanceId> picked) {
+                GameCommand cmd;
+                cmd.type = CommandType::ResolveCardChoice;
+                cmd.chosenCardUids = std::move(picked);
+                SceneNavigator::instance().submitGameCommand(cmd);
+            });
+        ov->setName("modal_overlay");
+        addChild(ov, 45);
+    }
+}
+
+void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
+    auto& runRef = SceneNavigator::instance().run();
+    auto* engine = runRef.combat();
+    const PlayerId myId = runRef.localPlayerId();
+    const bool fast = SceneNavigator::instance().settings().fastMode;
+
+    switch (ev.kind) {
+        case NetVisualEventKind::TurnChanged:
+            if (ev.boolA) {
+                showTurnBanner("玩家回合 (" + std::to_string(ev.intA) + ")", theme::kBlueText);
+            } else {
+                showTurnBanner("敌人回合", theme::kRedText);
+            }
+            syncCoopPartyStatusAndEndTurn();
+            break;
+        case NetVisualEventKind::CardPlayStarted: {
+            Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
+            const CharacterClass cls = actor ? actor->characterClass : CharacterClass::Ironclad;
+            if (ev.playerId == myId && vfxLayer_ && handView_) {
+                Vec2 destPos(640.0f, 410.0f);
+                if (ev.targetMonster.isValid()) {
+                    if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                        destPos = mn->getPosition() + Vec2(0.0f, 105.0f);
+                    }
+                }
+                const bool isExhaust = ev.boolA;
+                const bool isPower = (static_cast<CardType>(ev.intA) == CardType::Power);
+                handView_->animateAndDetachPlayedCard(
+                    ev.cardUid, destPos, isExhaust, isPower, vfxLayer_,
+                    [this, isExhaust]() {
+                        if (!vfxLayer_) return;
+                        if (isExhaust) {
+                            CardAnimEffects::playPilePulse(exhaustPileBtn_, vfxLayer_, Vec2(1216.0f, 142.0f),
+                                                           Color4F(0.96f, 0.36f, 0.24f, 0.88f));
+                        } else {
+                            CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                                           Color4F(0.92f, 0.66f, 0.28f, 0.85f));
+                        }
+                    });
+            }
+            if (auto* hNode = findHeroNode(ev.playerId)) {
+                const auto ctype = static_cast<CardType>(ev.intA);
+                if (ctype == CardType::Attack) {
+                    hNode->playAttackAction(true, ev.boolB, 1);
+                    if (ev.boolB && vfxLayer_) {
+                        SpriteAnimLibrary::instance().spawnVfxOnce(
+                            heroSlashVfxKey(cls), vfxLayer_, Vec2(885.0f, 355.0f), 22, 1.35f, false);
+                    }
+                } else {
+                    hNode->playCastAction(ctype == CardType::Power, false);
+                }
+                if (ev.playerId != myId) {
+                    if (const auto* cdef = ContentDatabase::instance().findCard(ev.strA)) {
+                        hNode->spawnFloatingText("打出：" + cdef->name, theme::kGoldText, 16.0f, 44.0f);
+                    }
+                }
+            }
+            break;
+        }
+        case NetVisualEventKind::CardPlayed:
+            if (ostyRoot_ && ostyRoot_->isVisible() && engine &&
+                ev.playerId == myId && engine->findPlayer(ev.playerId) &&
+                engine->findPlayer(ev.playerId)->ostyHp > 0 && ostySprite_) {
+                ostySprite_->stopActionByTag(9150);
+                auto* pulse = Sequence::create(
+                    MoveTo::create(0.07f, Vec2(28.0f, 24.0f)),
+                    EaseBackOut::create(MoveTo::create(0.14f, Vec2(0.0f, 16.0f))),
+                    nullptr);
+                pulse->setTag(9150);
+                ostySprite_->runAction(pulse);
+            }
+            break;
+        case NetVisualEventKind::CardDrawn:
+            if (ev.playerId == myId && handView_) {
+                const float extraDelay = ev.boolB ? (fast ? 0.16f : 0.28f) : 0.0f;
+                handView_->queueIncomingCardAnim(ev.cardUid, static_cast<CardZone>(ev.intA), ev.intB, ev.intC, extraDelay);
+            }
+            break;
+        case NetVisualEventKind::CardDiscarded:
+            if (ev.playerId == myId && handView_ && vfxLayer_) {
+                const CardZone tz = static_cast<CardZone>(ev.intA);
+                handView_->animateAndDetachCardToPile(
+                    ev.cardUid, tz, ev.intB, ev.intC, vfxLayer_,
+                    [this, tz]() {
+                        if (tz == CardZone::DiscardPile) {
+                            CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                                           Color4F(0.92f, 0.66f, 0.28f, 0.85f));
+                        } else if (tz == CardZone::ExhaustPile) {
+                            CardAnimEffects::playPilePulse(exhaustPileBtn_, vfxLayer_, Vec2(1216.0f, 142.0f),
+                                                           Color4F(0.96f, 0.36f, 0.24f, 0.88f));
+                        } else if (tz == CardZone::DrawPile) {
+                            CardAnimEffects::playPilePulse(drawPileBtn_, vfxLayer_, Vec2(64.0f, 72.0f),
+                                                           Color4F(0.45f, 0.85f, 1.0f, 0.85f));
+                        }
+                    });
+            }
+            break;
+        case NetVisualEventKind::CardAddedToPile:
+            if (ev.playerId == myId && vfxLayer_) {
+                CardInstance snap;
+                snap.uid = ev.cardUid;
+                snap.defId = ev.strA;
+                snap.upgraded = ev.boolA;
+                const auto src = static_cast<CardZone>(ev.intA);
+                const auto dst = static_cast<CardZone>(ev.intB);
+                Vec2 fromPos(430.0f, 340.0f);
+                if (src == CardZone::DiscardPile) fromPos = Vec2(1216.0f, 72.0f);
+                else if (src == CardZone::DrawPile) fromPos = Vec2(64.0f, 72.0f);
+                Vec2 toPos(1216.0f, 72.0f);
+                ui::Button* dstBtn = discardPileBtn_;
+                Color4F ringCol(0.92f, 0.66f, 0.28f, 0.85f);
+                if (dst == CardZone::DrawPile) {
+                    toPos = Vec2(64.0f, 72.0f);
+                    dstBtn = drawPileBtn_;
+                    ringCol = Color4F(0.45f, 0.85f, 1.0f, 0.85f);
+                } else if (dst == CardZone::ExhaustPile) {
+                    toPos = Vec2(1216.0f, 142.0f);
+                    dstBtn = exhaustPileBtn_;
+                    ringCol = Color4F(0.96f, 0.36f, 0.24f, 0.88f);
+                }
+                CardAnimEffects::playCardFlyBetweenZones(
+                    vfxLayer_, snap, fromPos, toPos, src == CardZone::Generated, fast,
+                    [this, dstBtn, toPos, ringCol]() {
+                        CardAnimEffects::playPilePulse(dstBtn, vfxLayer_, toPos, ringCol);
+                    });
+            }
+            break;
+        case NetVisualEventKind::DeckShuffled:
+            if (ev.playerId == myId && vfxLayer_) {
+                CardAnimEffects::playDeckShuffleEffect(
+                    vfxLayer_, Vec2(1216.0f, 72.0f), Vec2(64.0f, 72.0f), ev.intA, fast,
+                    [this]() {
+                        CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                                       Color4F(0.95f, 0.72f, 0.28f, 0.75f));
+                    },
+                    [this]() {
+                        CardAnimEffects::playPilePulse(drawPileBtn_, vfxLayer_, Vec2(64.0f, 72.0f),
+                                                       Color4F(0.98f, 0.85f, 0.34f, 0.90f), "洗牌完毕");
+                    });
+            }
+            break;
+        case NetVisualEventKind::CardUpgradedInCombat:
+            if (ev.playerId == myId) {
+                const auto zone = static_cast<CardZone>(ev.intA);
+                if (zone == CardZone::Hand && handView_) {
+                    if (auto* cn = handView_->findCardNode(ev.cardUid)) {
+                        cn->playUpgradeEffect(static_cast<float>(ev.intB) * (fast ? 0.035f : 0.06f));
+                    }
+                } else if (ev.intB == 0 && vfxLayer_) {
+                    if (zone == CardZone::DrawPile) {
+                        CardAnimEffects::playPilePulse(drawPileBtn_, vfxLayer_, Vec2(64.0f, 72.0f),
+                                                       Color4F(1.0f, 0.88f, 0.32f, 0.92f), "+升级");
+                    } else if (zone == CardZone::DiscardPile) {
+                        CardAnimEffects::playPilePulse(discardPileBtn_, vfxLayer_, Vec2(1216.0f, 72.0f),
+                                                       Color4F(1.0f, 0.88f, 0.32f, 0.92f), "+升级");
+                    }
+                }
+            }
+            break;
+        case NetVisualEventKind::MonsterAttackAnim:
+            if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                const auto itype = static_cast<IntentType>(ev.intA);
+                if (ev.intB > 0) {
+                    const bool heavy = (ev.intB >= 2) || (itype == IntentType::AttackDebuff) || (itype == IntentType::AttackBuff);
+                    mn->playAttackAction(false, heavy, ev.intB);
+                } else {
+                    const bool isDebuff = (itype == IntentType::Debuff) || (itype == IntentType::StrongDebuff);
+                    const bool isBuff = (itype == IntentType::Buff) || (itype == IntentType::DefendBuff);
+                    mn->playCastAction(isBuff, isDebuff);
+                }
+            }
+            break;
+        case NetVisualEventKind::DamageDealt: {
+            const bool blockBroken = (ev.intB > 0 && ev.intA > 0);
+            Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
+            const std::string heroVfx = actor ? heroSlashVfxKey(actor->characterClass) : std::string("vfx_slash_fire");
+            if (ev.boolA) {
+                if (auto* hNode = findHeroNode(ev.playerId)) {
+                    hNode->playHitEffect(ev.intA, ev.intB, blockBroken, "vfx_monster_claw");
+                }
+                if (ev.intA >= 8) shakeScreen(7.0f);
+            } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                mn->playHitEffect(ev.intA, ev.intB, blockBroken, heroVfx);
+                if (ev.intA >= 10) shakeScreen(5.0f);
+            }
+            break;
+        }
+        case NetVisualEventKind::BlockGained:
+            if (ev.boolA) {
+                if (auto* hNode = findHeroNode(ev.playerId)) hNode->playBlockGainEffect(ev.intA);
+            } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                mn->playBlockGainEffect(ev.intA);
+            }
+            break;
+        case NetVisualEventKind::BlockCleared:
+            if (ev.boolA) {
+                if (auto* hNode = findHeroNode(ev.playerId)) hNode->playBlockBreakEffect(false);
+            } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                mn->playBlockBreakEffect(false);
+            }
+            break;
+        case NetVisualEventKind::Healed:
+            if (ev.boolA) {
+                if (auto* hNode = findHeroNode(ev.playerId)) {
+                    hNode->spawnFloatingText("+" + std::to_string(ev.intA) + " 生命", theme::kGreenText);
+                }
+            }
+            break;
+        case NetVisualEventKind::PowerChanged: {
+            const auto pid = static_cast<PowerId>(ev.intA);
+            const int delta = ev.intB;
+            if ((delta > 0 || ((pid == PowerId::Strength || pid == PowerId::Dexterity) && delta < 0)) &&
+                pid != PowerId::LoseStrengthEot && pid != PowerId::GainStrengthEot) {
+                const bool debuff = isDebuffPower(pid) || delta < 0;
+                const std::string lbl = (delta > 0 ? "+" : "") + std::to_string(delta) + " " + powerNameCn(pid);
+                if (ev.boolA) {
+                    if (auto* hNode = findHeroNode(ev.playerId)) hNode->playPowerPulse(debuff, lbl);
+                } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                    mn->playPowerPulse(debuff, lbl);
+                }
+            }
+            break;
+        }
+        case NetVisualEventKind::MonsterDied:
+            if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                mn->playDeathEffect();
+            }
+            break;
+        case NetVisualEventKind::MonsterSpawned:
+            rebuildMonsters();
+            break;
+        case NetVisualEventKind::PotionUsed:
+            if (ev.playerId != myId) {
+                if (auto* hNode = findHeroNode(ev.playerId)) {
+                    if (const auto* pdef = ContentDatabase::instance().findPotion(ev.strA)) {
+                        hNode->spawnFloatingText("使用：" + pdef->name, theme::kBlueText, 16.0f, 36.0f);
+                    }
+                }
+            }
+            if (hudBar_) hudBar_->refresh();
+            break;
+        case NetVisualEventKind::PlayerTurnReady:
+            if (ev.playerId != myId) {
+                if (auto* hNode = findHeroNode(ev.playerId)) {
+                    hNode->spawnFloatingText(ev.boolA ? "[已结束]" : "取消结束",
+                                             ev.boolA ? theme::kGreenText : theme::kGoldText, 16.0f, 36.0f);
+                }
+            }
+            syncCoopPartyStatusAndEndTurn();
+            break;
+        case NetVisualEventKind::PlayerDowned:
+            if (auto* hNode = findHeroNode(ev.playerId)) {
+                hNode->spawnFloatingText("已倒地", theme::kRedText, 22.0f, 26.0f);
+            }
+            syncCoopPartyStatusAndEndTurn();
+            break;
+        case NetVisualEventKind::PlayerRevived:
+            if (auto* hNode = findHeroNode(ev.playerId)) {
+                hNode->spawnFloatingText("复活 +" + std::to_string(ev.intA), theme::kGreenText, 22.0f, 26.0f);
+            }
+            syncCoopPartyStatusAndEndTurn();
+            break;
+        case NetVisualEventKind::CardChoiceRequested:
+            ensureLocalCardChoiceOverlay();
+            syncCoopPartyStatusAndEndTurn();
+            break;
+        case NetVisualEventKind::CardChoiceResolved:
+            syncCoopPartyStatusAndEndTurn();
+            break;
+        case NetVisualEventKind::CombatEnded:
+            showTurnBanner(ev.boolA ? "战斗胜利！" : "队伍覆灭...", ev.boolA ? theme::kGoldText : theme::kRedText);
+            break;
+        case NetVisualEventKind::RelicTriggered:
+            break;
+    }
+}
+
+void CombatScene::openCoopCombatRewards() {
+    auto& runRef = SceneNavigator::instance().run();
+    if (runRef.phase() != RunPhase::PostCombatReward || getChildByName("modal_overlay")) {
+        return;
+    }
+    combatEndHandled_ = true;
+    cancelSelection();
+    if (hudBar_) hudBar_->refresh();
+    auto* ov = RewardOverlay::create(
+        runRef,
+        [&runRef]() {
+            if (!runRef.isMultiplayer()) {
+                runRef.completeNonCombatRoomAndOpenMap();
+                SceneNavigator::instance().gotoMap();
+            }
+        },
+        [this]() {
+            if (hudBar_) hudBar_->refresh();
+        });
+    ov->setName("modal_overlay");
+    addChild(ov, 50);
+    SceneNavigator::instance().setOnCoopStateUpdated([this, ov]() {
+        if (hudBar_) hudBar_->refresh();
+        if (ov) ov->refresh();
+    });
+}
+
 void CombatScene::syncAllNodes() {
     auto& runRef = SceneNavigator::instance().run();
     auto* engine = runRef.combat();
@@ -1152,14 +1635,23 @@ void CombatScene::syncAllNodes() {
     for (const auto& pr : heroReadyLabels_) {
         const Player* pl = engine->findPlayer(pr.first);
         if (!pl || !pl->isAlive()) {
-            pr.second->setString(pl ? "已倒地" : "");
+            pr.second->setString(pl ? "[已倒地]" : "");
+            pr.second->setColor(theme::kRedText);
+        } else if (engine->hasPendingCardChoice(pr.first)) {
+            pr.second->setString("[选牌中]");
+            pr.second->setColor(theme::kGoldText);
+        } else if (engine->isPlayerTurnForcedEnded(pr.first)) {
+            pr.second->setString("[强制结束]");
             pr.second->setColor(theme::kRedText);
         } else if (engine->isPlayerTurnReady(pr.first)) {
-            pr.second->setString("✓ 已结束回合");
+            pr.second->setString("[已结束]");
             pr.second->setColor(theme::kGreenText);
         } else {
             pr.second->setString("");
         }
+    }
+    if (runRef.isMultiplayer()) {
+        syncCoopPartyStatusAndEndTurn();
     }
 
     if (endTurnBtn_) {
@@ -1323,16 +1815,84 @@ void CombatScene::refreshHoverTooltip() {
 }
 
 void CombatScene::update(float dt) {
-    if (getChildByName("pause_overlay")) {
+    auto& run = SceneNavigator::instance().run();
+    if (!run.isMultiplayer() && getChildByName("pause_overlay")) {
         return;
     }
-    auto& run = SceneNavigator::instance().run();
-    auto* engine = run.combat();
-    if (!engine) return;
 
     const float speedScale = SceneNavigator::instance().settings().fastMode ? 2.0f : 1.0f;
     handView_->setFastMode(SceneNavigator::instance().settings().fastMode);
     handView_->updateLayout(dt);
+
+    if (run.isMultiplayer()) {
+        const std::uint64_t noticeSeq = SceneNavigator::instance().coopNoticeSeq();
+        if (noticeSeq != lastObservedNoticeSeq_) {
+            lastObservedNoticeSeq_ = noticeSeq;
+            const std::string& txt = SceneNavigator::instance().coopNoticeText();
+            if (!txt.empty()) {
+                spawnRejectHint(Vec2(640.0f, 360.0f), txt);
+                if (turnHintLabel_) {
+                    turnHintLabel_->setString(txt);
+                    turnHintLabel_->setColor(theme::kRedText);
+                }
+            }
+        }
+
+        auto drained = SceneNavigator::instance().drainCoopVisualEvents();
+        for (auto& ev : drained) {
+            coopVisualQueue_.push_back(std::move(ev));
+        }
+
+        const bool verChanged = (run.stateVersion() != lastObservedStateVersion_);
+        if (verChanged) {
+            lastObservedStateVersion_ = run.stateVersion();
+            syncCoopPartyStatusAndEndTurn();
+            if (!isCoopVisualPlaybackBusy()) {
+                syncAllNodes();
+                ensureLocalCardChoiceOverlay();
+            }
+        }
+
+        if (coopVisualTimer_ > 0.0f) {
+            coopVisualTimer_ -= dt * speedScale;
+        }
+        while (coopVisualTimer_ <= 0.0f && !coopVisualQueue_.empty()) {
+            coopVisualPlaybackActive_ = true;
+            NetVisualEvent ev = std::move(coopVisualQueue_.front());
+            coopVisualQueue_.pop_front();
+            playCoopVisualEvent(ev);
+            if (ev.delaySec > 0.0f) {
+                coopVisualTimer_ = ev.delaySec;
+                break;
+            }
+        }
+
+        const bool nowBusy = isCoopVisualPlaybackBusy();
+        if (coopVisualPlaybackActive_ && !nowBusy) {
+            coopVisualPlaybackActive_ = false;
+            if (run.phase() == RunPhase::PostCombatReward) {
+                openCoopCombatRewards();
+            } else if (run.phase() != RunPhase::InCombat) {
+                combatEndHandled_ = true;
+                SceneNavigator::instance().completeDeferredCombatEndTransition();
+            } else {
+                syncAllNodes();
+                ensureLocalCardChoiceOverlay();
+            }
+        } else if (!nowBusy && run.phase() != RunPhase::InCombat && !combatEndHandled_) {
+            if (run.phase() == RunPhase::PostCombatReward) {
+                openCoopCombatRewards();
+            } else {
+                combatEndHandled_ = true;
+                SceneNavigator::instance().completeDeferredCombatEndTransition();
+            }
+        }
+        return;
+    }
+
+    auto* engine = run.combat();
+    if (!engine) return;
+
     const bool busy = engine->stepVisual(dt * speedScale);
     if (wasResolvingActions_ && !busy) {
         syncAllNodes();
@@ -1393,6 +1953,10 @@ void CombatScene::onPotionSlotClicked(int slot) {
     const PlayerId myId = runRef.localPlayerId();
     const Player& myP = runRef.localPlayer();
     if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice(myId)) return;
+    if (runRef.isMultiplayer() && isCoopVisualPlaybackBusy()) {
+        spawnRejectHint(Vec2(640.0f, 360.0f), "正在结算动画，请稍候...");
+        return;
+    }
     if (engine->isPlayerTurnReady(myId)) {
         if (turnHintLabel_) {
             turnHintLabel_->setString("你已结束回合，点击「取消结束」后可使用药水");
@@ -1586,12 +2150,16 @@ bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target, Play
     };
 
     if (!engine || engine->isCombatOver()) return false;
+    if (runRef.isMultiplayer() && isCoopVisualPlaybackBusy()) {
+        reportReject("正在结算动画，请稍候...");
+        return false;
+    }
     if (engine->hasPendingCardChoice(myId)) {
         reportReject("请先完成当前卡牌选择！");
         return false;
     }
 
-    if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
+    if (!runRef.isMultiplayer() && engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
         engine->flushActions();
         syncAllNodes();
         if (engine->isCombatOver()) return false;

@@ -137,7 +137,7 @@ void MultiplayerLobbyScene::leaveLobbyToEntry(const std::string& reason) {
 
 std::string MultiplayerLobbyScene::buildLobbySignature(const LobbyState& st) const {
     std::ostringstream oss;
-    oss << static_cast<int>(st.phase) << '|' << st.roomCode << '|' << st.roomName << '|' << st.port << '|' << st.seed << '|';
+    oss << st.lobbyVersion << '|' << static_cast<int>(st.phase) << '|' << st.roomCode << '|' << st.roomName << '|' << st.port << '|' << st.seed << '|';
     for (const auto& m : st.members) {
         oss << m.playerId.value() << ',' << m.displayName << ',' << static_cast<int>(m.heroClass)
             << ',' << (m.connected ? 1 : 0) << ',' << (m.ready ? 1 : 0) << ';';
@@ -1127,7 +1127,7 @@ void MultiplayerLobbyScene::buildCharacterSelect(const LobbyState& st) {
         hr->setPosition(Vec2(808.0f, ry - 14.0f));
         contentLayer_->addChild(hr, 3);
 
-        auto* rd = UiTheme::makeLabel(!m.connected ? "已断开" : (m.ready ? "✓ 已确认" : "选择中..."),
+        auto* rd = UiTheme::makeLabel(!m.connected ? "已断开" : (m.ready ? "[已确认]" : "选择中..."),
                                       15.5f, !m.connected ? theme::kRedText : (m.ready ? theme::kGreenText : theme::kGoldText));
         rd->setAnchorPoint(Vec2(1.0f, 0.5f));
         rd->setPosition(Vec2(1182.0f, ry));

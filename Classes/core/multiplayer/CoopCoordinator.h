@@ -12,6 +12,7 @@ namespace spire {
 class RunState;
 
 class TurnSyncBarrier {
+    friend class RunStateSnapshot;
 public:
     void reset(const std::vector<PlayerId>& livingPlayers);
     void setPlayerReady(PlayerId playerId, bool ready);
@@ -24,6 +25,7 @@ private:
 };
 
 class MapVoteSession {
+    friend class RunStateSnapshot;
 public:
     void clear();
     void clearVote(PlayerId playerId);
@@ -41,6 +43,7 @@ private:
 };
 
 class TreasureRpsDraft {
+    friend class RunStateSnapshot;
 public:
     void begin(const std::vector<PlayerId>& players, std::vector<std::string> offeredRelics);
     bool pickRelic(PlayerId playerId, int relicIndex);
@@ -73,7 +76,7 @@ private:
 
 class CommandDispatcher {
 public:
-    static bool apply(RunState& run, const GameCommand& cmd);
+    static bool apply(RunState& run, const GameCommand& cmd, std::string* outRejectReason = nullptr);
     static std::uint64_t computeRunStateHash(const RunState& run);
 };
 

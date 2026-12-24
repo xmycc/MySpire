@@ -46,6 +46,7 @@ std::string serializeCommandToJson(const GameCommand& cmd) {
     rapidjson::Writer<rapidjson::StringBuffer> w(sb);
     w.StartObject();
     w.Key("seq"); w.Uint64(cmd.sequence);
+    w.Key("reqId"); w.Uint64(cmd.clientReqId);
     w.Key("actor"); w.Uint(cmd.actorId.value());
     w.Key("type"); w.Int(static_cast<int>(cmd.type));
     w.Key("cardUid"); w.Uint(cmd.cardUid.value());
@@ -74,6 +75,7 @@ bool deserializeCommandFromJson(const std::string& jsonText, GameCommand& outCmd
 
     outCmd = GameCommand{};
     if (doc.HasMember("seq") && doc["seq"].IsUint64()) outCmd.sequence = doc["seq"].GetUint64();
+    if (doc.HasMember("reqId") && doc["reqId"].IsUint64()) outCmd.clientReqId = doc["reqId"].GetUint64();
     if (doc.HasMember("actor") && doc["actor"].IsUint()) outCmd.actorId = PlayerId(doc["actor"].GetUint());
     if (doc.HasMember("type") && doc["type"].IsInt()) outCmd.type = static_cast<CommandType>(doc["type"].GetInt());
     if (doc.HasMember("cardUid") && doc["cardUid"].IsUint()) outCmd.cardUid = CardInstanceId(doc["cardUid"].GetUint());
@@ -93,6 +95,101 @@ bool deserializeCommandFromJson(const std::string& jsonText, GameCommand& outCmd
     if (doc.HasMember("choiceId") && doc["choiceId"].IsString()) outCmd.choiceId = doc["choiceId"].GetString();
     if (doc.HasMember("extraParam") && doc["extraParam"].IsString()) outCmd.extraParam = doc["extraParam"].GetString();
     return true;
+}
+
+static void writeVisualEventsArray(rapidjson::Writer<rapidjson::StringBuffer>& w,
+                                   const std::vector<NetVisualEvent>& events) {
+    w.StartArray();
+    for (const auto& ev : events) {
+        w.StartObject();
+        w.Key("k"); w.Int(static_cast<int>(ev.kind));
+        w.Key("p"); w.Uint(ev.playerId.value());
+        if (ev.targetMonster.isValid()) { w.Key("tm"); w.Uint(ev.targetMonster.value()); }
+        if (ev.sourceMonster.isValid()) { w.Key("sm"); w.Uint(ev.sourceMonster.value()); }
+        if (ev.cardUid.isValid()) { w.Key("c"); w.Uint(ev.cardUid.value()); }
+        if (!ev.strA.empty()) { w.Key("s"); w.String(ev.strA.c_str()); }
+        if (ev.intA != 0) { w.Key("a"); w.Int(ev.intA); }
+        if (ev.intB != 0) { w.Key("b"); w.Int(ev.intB); }
+        if (ev.intC != 0) { w.Key("i"); w.Int(ev.intC); }
+        if (ev.boolA) { w.Key("ba"); w.Bool(true); }
+        if (ev.boolB) { w.Key("bb"); w.Bool(true); }
+        if (ev.delaySec > 0.0f) { w.Key("d"); w.Double(static_cast<double>(ev.delaySec)); }
+        w.EndObject();
+    }
+    w.EndArray();
+}
+
+static void readVisualEventsArray(const rapidjson::Value& arr, std::vector<NetVisualEvent>& outEvents) {
+    outEvents.clear();
+    if (!arr.IsArray()) return;
+    for (const auto& v : arr.GetArray()) {
+        if (!v.IsObject()) continue;
+        NetVisualEvent ev;
+        if (v.HasMember("k") && v["k"].IsInt()) ev.kind = static_cast<NetVisualEventKind>(v["k"].GetInt());
+        if (v.HasMember("p") && v["p"].IsUint()) ev.playerId = PlayerId(v["p"].GetUint());
+        if (v.HasMember("tm") && v["tm"].IsUint()) ev.targetMonster = MonsterInstanceId(v["tm"].GetUint());
+        if (v.HasMember("sm") && v["sm"].IsUint()) ev.sourceMonster = MonsterInstanceId(v["sm"].GetUint());
+        if (v.HasMember("c") && v["c"].IsUint()) ev.cardUid = CardInstanceId(v["c"].GetUint());
+        if (v.HasMember("s") && v["s"].IsString()) ev.strA = v["s"].GetString();
+        if (v.HasMember("a") && v["a"].IsInt()) ev.intA = v["a"].GetInt();
+        if (v.HasMember("b") && v["b"].IsInt()) ev.intB = v["b"].GetInt();
+        if (v.HasMember("i") && v["i"].IsInt()) ev.intC = v["i"].GetInt();
+        if (v.HasMember("ba") && v["ba"].IsBool()) ev.boolA = v["ba"].GetBool();
+        if (v.HasMember("bb") && v["bb"].IsBool()) ev.boolB = v["bb"].GetBool();
+        if (v.HasMember("d") && v["d"].IsNumber()) ev.delaySec = static_cast<float>(v["d"].GetDouble());
+        outEvents.push_back(std::move(ev));
+    }
+}
+
+std::string serializeVisualEventsToJson(const std::vector<NetVisualEvent>& events) {
+    rapidjson::StringBuffer sb;
+    rapidjson::Writer<rapidjson::StringBuffer> w(sb);
+    writeVisualEventsArray(w, events);
+    return sb.GetString();
+}
+
+bool deserializeVisualEventsFromJson(const std::string& jsonText, std::vector<NetVisualEvent>& outEvents) {
+    rapidjson::Document doc;
+    doc.Parse(jsonText.c_str());
+    if (doc.HasParseError() || !doc.IsArray()) return false;
+    readVisualEventsArray(doc, outEvents);
+    return true;
+}
+
+std::string serializeSnapshotEnvelopeToJson(const StateSnapshotEnvelope& env) {
+    rapidjson::StringBuffer sb;
+    rapidjson::Writer<rapidjson::StringBuffer> w(sb);
+    w.StartObject();
+    w.Key("type"); w.String("state_snapshot");
+    w.Key("stateVersion"); w.Uint64(env.stateVersion);
+    w.Key("mapVersion"); w.Uint64(env.mapVersion);
+    w.Key("appliedReqId"); w.Uint64(env.appliedReqId);
+    w.Key("appliedActor"); w.Uint(env.appliedActorId.value());
+    w.Key("state"); w.String(env.stateJson.c_str(), static_cast<rapidjson::SizeType>(env.stateJson.size()));
+    if (!env.mapJson.empty()) {
+        w.Key("map"); w.String(env.mapJson.c_str(), static_cast<rapidjson::SizeType>(env.mapJson.size()));
+    }
+    w.Key("events");
+    writeVisualEventsArray(w, env.visualEvents);
+    w.EndObject();
+    return sb.GetString();
+}
+
+bool deserializeSnapshotEnvelopeFromJson(const std::string& jsonText, StateSnapshotEnvelope& outEnv) {
+    rapidjson::Document doc;
+    doc.Parse(jsonText.c_str());
+    if (doc.HasParseError() || !doc.IsObject()) return false;
+    outEnv = StateSnapshotEnvelope{};
+    if (doc.HasMember("stateVersion") && doc["stateVersion"].IsUint64()) outEnv.stateVersion = doc["stateVersion"].GetUint64();
+    if (doc.HasMember("mapVersion") && doc["mapVersion"].IsUint64()) outEnv.mapVersion = doc["mapVersion"].GetUint64();
+    if (doc.HasMember("appliedReqId") && doc["appliedReqId"].IsUint64()) outEnv.appliedReqId = doc["appliedReqId"].GetUint64();
+    if (doc.HasMember("appliedActor") && doc["appliedActor"].IsUint()) outEnv.appliedActorId = PlayerId(doc["appliedActor"].GetUint());
+    if (doc.HasMember("state") && doc["state"].IsString()) outEnv.stateJson.assign(doc["state"].GetString(), doc["state"].GetStringLength());
+    if (doc.HasMember("map") && doc["map"].IsString()) outEnv.mapJson.assign(doc["map"].GetString(), doc["map"].GetStringLength());
+    if (doc.HasMember("events") && doc["events"].IsArray()) {
+        readVisualEventsArray(doc["events"], outEnv.visualEvents);
+    }
+    return !outEnv.stateJson.empty();
 }
 
 void TurnSyncBarrier::reset(const std::vector<PlayerId>& livingPlayers) {
@@ -299,9 +396,14 @@ bool TreasureRpsDraft::tryResolve(const std::vector<std::string>& fallbackRelics
         return relics_.empty() ? std::string("vajra") : relics_.front();
     };
 
-    for (auto& kv : contenders) {
-        const std::string& wantedRelic = relics_[static_cast<std::size_t>(kv.first)];
-        const auto& group = kv.second;
+    std::vector<int> contenderKeys;
+    contenderKeys.reserve(contenders.size());
+    for (const auto& kv : contenders) contenderKeys.push_back(kv.first);
+    std::sort(contenderKeys.begin(), contenderKeys.end());
+
+    for (int keyIdx : contenderKeys) {
+        const std::string& wantedRelic = relics_[static_cast<std::size_t>(keyIdx)];
+        const auto& group = contenders[keyIdx];
         if (group.size() == 1) {
             awarded_[group.front().value()] = wantedRelic;
             continue;
@@ -341,46 +443,71 @@ bool TreasureRpsDraft::tryResolve(const std::vector<std::string>& fallbackRelics
     return resolved_;
 }
 
-bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
+bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd, std::string* outRejectReason) {
+    auto reject = [outRejectReason](const std::string& msg) -> bool {
+        if (outRejectReason) *outRejectReason = msg;
+        return false;
+    };
     switch (cmd.type) {
         case CommandType::PlayCard: {
             auto* ce = run.combat();
-            if (!ce) return false;
+            if (!ce) return reject("当前不在战斗中");
             if (!ce->actions().isIdle() && !ce->hasAnyPendingCardChoice()) {
                 ce->flushActions();
             }
-            return ce->playCardAs(cmd.actorId, cmd.cardUid, cmd.targetMonster, cmd.targetAlly);
+            if (ce->isCombatOver()) return reject("战斗已结束");
+            std::string reason;
+            if (!ce->canPlayCardAs(cmd.actorId, cmd.cardUid, cmd.targetMonster, cmd.targetAlly, &reason)) {
+                return reject(reason.empty() ? "当前无法打出此牌" : reason);
+            }
+            return ce->playCardAs(cmd.actorId, cmd.cardUid, cmd.targetMonster, cmd.targetAlly)
+                       ? true
+                       : reject("出牌失败");
         }
         case CommandType::UsePotion: {
             if (auto* ce = run.combat()) {
                 if (!ce->actions().isIdle() && !ce->hasAnyPendingCardChoice()) {
                     ce->flushActions();
                 }
-                return ce->usePotionAs(cmd.actorId, cmd.slotIndex, cmd.targetMonster, cmd.targetAlly);
+                if (ce->isCombatOver()) return reject("战斗已结束");
+                if (ce->isPlayerTurnReady(cmd.actorId)) return reject("你已结束回合，取消结束后可使用药水");
+                if (ce->hasPendingCardChoice(cmd.actorId)) return reject("请先完成卡牌选择");
+                if (ce->phase() != CombatPhase::PlayerInput) return reject("当前不是玩家回合");
+                return ce->usePotionAs(cmd.actorId, cmd.slotIndex, cmd.targetMonster, cmd.targetAlly)
+                           ? true
+                           : reject("当前无法使用该药水");
             }
-            return PotionExecutor::useOutsideCombatForPlayer(run, cmd.actorId, cmd.slotIndex, cmd.targetAlly);
+            return PotionExecutor::useOutsideCombatForPlayer(run, cmd.actorId, cmd.slotIndex, cmd.targetAlly)
+                       ? true
+                       : reject("当前无法使用该药水");
         }
         case CommandType::DiscardPotion:
-            return run.discardPotionForPlayer(cmd.actorId, cmd.slotIndex);
+            return run.discardPotionForPlayer(cmd.actorId, cmd.slotIndex) ? true : reject("无法丢弃该药水");
         case CommandType::ResolveCardChoice: {
             auto* ce = run.combat();
-            if (!ce) return false;
+            if (!ce) return reject("当前不在战斗中");
             std::size_t steps = 0;
             while (!ce->actions().isIdle() && !ce->hasPendingCardChoice(cmd.actorId) && !ce->isCombatOver() && steps < 4096) {
                 ce->actions().stepOne(*ce);
                 ++steps;
             }
-            return ce->resolvePendingCardChoiceAs(cmd.actorId, cmd.chosenCardUids);
+            return ce->resolvePendingCardChoiceAs(cmd.actorId, cmd.chosenCardUids)
+                       ? true
+                       : reject("卡牌选择无效或已过期");
         }
         case CommandType::SetTurnReady: {
             auto* ce = run.combat();
-            if (!ce) return false;
+            if (!ce) return reject("当前不在战斗中");
             if (!ce->actions().isIdle() && !ce->hasAnyPendingCardChoice()) {
                 ce->flushActions();
             }
-            return ce->setPlayerTurnReady(cmd.actorId, cmd.readyFlag);
+            if (ce->isCombatOver()) return reject("战斗已结束");
+            if (ce->hasPendingCardChoice(cmd.actorId)) return reject("请先完成当前卡牌选择");
+            if (!cmd.readyFlag && ce->isPlayerTurnForcedEnded(cmd.actorId)) return reject("时间扭曲强制结束，无法取消");
+            return ce->setPlayerTurnReady(cmd.actorId, cmd.readyFlag) ? true : reject("当前无法切换结束回合状态");
         }
         case CommandType::VoteMapNode: {
+            if (run.phase() != RunPhase::MapScreen) return reject("当前不在地图界面");
             if (!cmd.mapNodeId.isValid()) {
                 run.mapVote().clearVote(cmd.actorId);
                 return true;
@@ -400,30 +527,34 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
             return true;
         }
         case CommandType::EnterMapNode: {
-            return run.enterMapNode(cmd.mapNodeId);
+            return run.enterMapNode(cmd.mapNodeId) ? true : reject("无法进入目标节点");
         }
         case CommandType::RestHeal: {
-            if (run.hasPlayerTakenRestAction(cmd.actorId)) return false;
+            if (run.phase() != RunPhase::RestSite) return reject("当前不在篝火房间");
+            if (run.hasPlayerTakenRestAction(cmd.actorId)) return reject("你已执行过休整操作");
             const int amt = run.restHealAmountForPlayer(cmd.actorId);
-            if (!run.applyRestHealForPlayer(cmd.actorId)) return false;
+            if (!run.applyRestHealForPlayer(cmd.actorId)) return reject("无法休息");
             run.setPlayerRestSummary(cmd.actorId, "你安稳地休息了一会儿，回复了 " + std::to_string(amt) + " 点生命！");
             return true;
         }
         case CommandType::RestSmith: {
-            if (run.hasPlayerTakenRestAction(cmd.actorId)) return false;
+            if (run.phase() != RunPhase::RestSite) return reject("当前不在篝火房间");
+            if (run.hasPlayerTakenRestAction(cmd.actorId)) return reject("你已执行过休整操作");
             const CardInstance* before = run.findPlayerDeckCard(cmd.actorId, cmd.cardUid);
             const std::string cName = before ? before->displayName() : "卡牌";
             const bool ok = run.upgradeCardInPlayerDeck(cmd.actorId, cmd.cardUid);
             if (ok) {
                 run.markPlayerRestAction(cmd.actorId);
                 run.setPlayerRestSummary(cmd.actorId, "铁锤落下，【" + cName + "】已完成强化升级！");
+                return true;
             }
-            return ok;
+            return reject("该卡牌无法升级");
         }
         case CommandType::RestMendAlly: {
-            if (run.hasPlayerTakenRestAction(cmd.actorId)) return false;
+            if (run.phase() != RunPhase::RestSite) return reject("当前不在篝火房间");
+            if (run.hasPlayerTakenRestAction(cmd.actorId)) return reject("你已执行过休整操作");
             Player* target = run.findPlayerById(cmd.targetAlly);
-            if (!target || target->uid == cmd.actorId || !target->isAlive()) return false;
+            if (!target || target->uid == cmd.actorId || !target->isAlive()) return reject("无效的队友目标");
             const int healAmt = std::max(1, static_cast<int>(target->maxHp() * 0.30f));
             target->heal(healAmt);
             run.markPlayerRestAction(cmd.actorId);
@@ -431,13 +562,15 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
             return true;
         }
         case CommandType::TreasurePickRelic: {
+            if (run.phase() != RunPhase::TreasureRoom) return reject("当前不在宝箱房间");
             std::string pickedRelic;
             if (run.treasureDraft().claimExclusiveRelic(cmd.actorId, cmd.slotIndex, &pickedRelic)) {
                 run.grantRelicForPlayer(cmd.actorId, pickedRelic);
                 run.setTreasureOpened(true);
                 return true;
             }
-            return false;
+            if (run.treasureDraft().hasPlayerClaimed(cmd.actorId)) return reject("你已选定遗物，无法更改");
+            return reject("该遗物已被其他队友选走");
         }
         case CommandType::TreasureRpsChoice: {
             const bool ok = run.treasureDraft().submitRps(cmd.actorId, cmd.rpsMove);
@@ -447,10 +580,10 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
                 }
                 run.setTreasureOpened(true);
             }
-            return ok;
+            return ok ? true : reject("猜拳选择无效");
         }
         case CommandType::CompleteNeow: {
-            if (run.phase() != RunPhase::NeowBlessing) return false;
+            if (run.phase() != RunPhase::NeowBlessing) return reject("当前不在涅奥房间");
             const EventDef* neow = run.activeEvent();
             if (neow && !run.hasPlayerResolvedEvent(cmd.actorId)) {
                 for (const auto& ch : neow->choices) {
@@ -492,10 +625,15 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
             return true;
         }
         case CommandType::VoteEventChoice: {
+            if (run.phase() != RunPhase::EventRoom) return reject("当前不在事件房间");
             const EventDef* ev = run.activeEvent();
-            if (!ev || run.hasPlayerResolvedEvent(cmd.actorId)) return false;
+            if (!ev) return reject("事件数据缺失");
+            if (run.hasPlayerResolvedEvent(cmd.actorId)) return reject("你已完成事件抉择");
             for (const auto& ch : ev->choices) {
                 if (ch.id == cmd.choiceId) {
+                    if (!EventModel::isChoiceAvailableForPlayer(run, cmd.actorId, ch)) {
+                        return reject("金币不足，无法选择该项");
+                    }
                     const auto res = EventModel::applyChoiceForPlayer(run, cmd.actorId, ch);
                     std::string summary = res.summaryText;
                     if (res.needsCardSelectionForUpgrade && cmd.cardUid.isValid()) {
@@ -531,7 +669,7 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
                     return true;
                 }
             }
-            return false;
+            return reject("无效的事件选项");
         }
         case CommandType::ClaimReward: {
             if (run.isMultiplayer() && run.phase() == RunPhase::InCombat && run.combat()) {
@@ -540,7 +678,7 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
                 if (ce->isCombatOver()) run.finishCombat(ce->isVictory());
             }
             Player* p = run.findPlayerById(cmd.actorId);
-            if (!p) return false;
+            if (!p) return reject("找不到玩家数据");
             const auto& rw = run.pendingRewardsForPlayer(cmd.actorId);
             const std::string& kind = cmd.choiceId;
             if (kind == "gold" && !run.hasClaimedReward(cmd.actorId, 0) && rw.gold > 0) {
@@ -563,7 +701,7 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
                     run.markClaimedReward(cmd.actorId, 3);
                     return true;
                 }
-                return false;
+                return reject("药水栏已满，请先丢弃药水");
             }
             if (kind == "card" && !run.hasClaimedReward(cmd.actorId, 4)) {
                 if (cmd.slotIndex >= 0 && cmd.slotIndex < static_cast<int>(rw.cardChoices.size())) {
@@ -573,24 +711,25 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
                 run.markClaimedReward(cmd.actorId, 4);
                 return true;
             }
-            return false;
+            return reject("该奖励已领取或不可用");
         }
         case CommandType::ShopAction: {
+            if (run.phase() != RunPhase::ShopScreen) return reject("当前不在商店");
             const std::string& op = cmd.choiceId;
             auto& shop = run.shopForPlayer(cmd.actorId);
             if (op == "buy_card") {
-                return ShopModel::buyCardForPlayer(run, cmd.actorId, shop, cmd.slotIndex);
+                return ShopModel::buyCardForPlayer(run, cmd.actorId, shop, cmd.slotIndex) ? true : reject("金币不足或商品已售");
             }
             if (op == "buy_relic") {
-                return ShopModel::buyRelicForPlayer(run, cmd.actorId, shop, cmd.slotIndex);
+                return ShopModel::buyRelicForPlayer(run, cmd.actorId, shop, cmd.slotIndex) ? true : reject("金币不足或商品已售");
             }
             if (op == "buy_potion") {
-                return ShopModel::buyPotionForPlayer(run, cmd.actorId, shop, cmd.slotIndex);
+                return ShopModel::buyPotionForPlayer(run, cmd.actorId, shop, cmd.slotIndex) ? true : reject("金币不足或药水栏已满");
             }
             if (op == "remove_card") {
-                return ShopModel::removeCardForPlayer(run, cmd.actorId, shop, cmd.cardUid);
+                return ShopModel::removeCardForPlayer(run, cmd.actorId, shop, cmd.cardUid) ? true : reject("金币不足或本次已删牌");
             }
-            return false;
+            return reject("未知的商店操作");
         }
         case CommandType::RoomReady: {
             if (run.isMultiplayer() && run.phase() == RunPhase::InCombat && run.combat()) {
@@ -615,7 +754,7 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         case CommandType::MapPing:
             return true;
     }
-    return false;
+    return reject("未知指令");
 }
 
 std::uint64_t CommandDispatcher::computeRunStateHash(const RunState& run) {

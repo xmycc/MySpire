@@ -160,6 +160,7 @@ public:
     const std::string& dataDir() const noexcept { return dataDir_; }
     const std::vector<std::string>& loadedModNames() const noexcept { return loadedMods_; }
     bool isLoaded() const noexcept { return loaded_; }
+    std::string contentFingerprint() const;
 
     const CardDef* findCard(const std::string& id) const;
     const MonsterDef* findMonster(const std::string& id) const;

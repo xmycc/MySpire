@@ -112,6 +112,13 @@ public:
 
     bool sendCommand(const GameCommand& cmd) override;
     std::vector<GameCommand> pollIncomingCommands() override;
+    bool broadcastStateSnapshot(const StateSnapshotEnvelope& env) override;
+    bool sendStateSnapshotTo(PlayerId targetPid, const StateSnapshotEnvelope& env) override;
+    std::vector<StateSnapshotEnvelope> pollIncomingSnapshots() override;
+    bool sendCommandRejection(const CommandRejection& rej) override;
+    std::vector<CommandRejection> pollCommandRejections() override;
+    bool requestStateSync(std::uint64_t knownVersion) override;
+    std::vector<PlayerId> pollSyncRequests() override;
     void sendStateChecksum(std::uint64_t tick, std::uint64_t checksum) override;
     std::vector<CoopMemberSlot> connectedMembers() const override;
 
@@ -168,6 +175,27 @@ public:
     bool sendCommand(const GameCommand& cmd) override { return net_ && net_->sendCommand(cmd); }
     std::vector<GameCommand> pollIncomingCommands() override {
         return net_ ? net_->pollIncomingCommands() : std::vector<GameCommand>{};
+    }
+    bool broadcastStateSnapshot(const StateSnapshotEnvelope& env) override {
+        return net_ && net_->broadcastStateSnapshot(env);
+    }
+    bool sendStateSnapshotTo(PlayerId targetPid, const StateSnapshotEnvelope& env) override {
+        return net_ && net_->sendStateSnapshotTo(targetPid, env);
+    }
+    std::vector<StateSnapshotEnvelope> pollIncomingSnapshots() override {
+        return net_ ? net_->pollIncomingSnapshots() : std::vector<StateSnapshotEnvelope>{};
+    }
+    bool sendCommandRejection(const CommandRejection& rej) override {
+        return net_ && net_->sendCommandRejection(rej);
+    }
+    std::vector<CommandRejection> pollCommandRejections() override {
+        return net_ ? net_->pollCommandRejections() : std::vector<CommandRejection>{};
+    }
+    bool requestStateSync(std::uint64_t knownVersion) override {
+        return net_ && net_->requestStateSync(knownVersion);
+    }
+    std::vector<PlayerId> pollSyncRequests() override {
+        return net_ ? net_->pollSyncRequests() : std::vector<PlayerId>{};
     }
     void sendStateChecksum(std::uint64_t tick, std::uint64_t checksum) override {
         if (net_) net_->sendStateChecksum(tick, checksum);

@@ -115,7 +115,7 @@ bool EventScene::init() {
                     if (!p) continue;
                     if (!txt.empty()) txt += "   ";
                     txt += p->name();
-                    if (run.isPlayerRoomReady(p->uid)) txt += "[✓准备]";
+                    if (run.isPlayerRoomReady(p->uid)) txt += "[已准备]";
                     else if (run.hasPlayerResolvedEvent(p->uid)) txt += "[已抉择]";
                     else txt += "[选择中]";
                 }
@@ -123,6 +123,27 @@ bool EventScene::init() {
             }
         };
         SceneNavigator::instance().setOnCoopStateUpdated(updateEventCoop);
+        auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
+        auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        auto* noticeLbl = UiTheme::makeLabel("", 14.0f, theme::kRedText, TextHAlignment::CENTER, 600.0f);
+        noticeLbl->setPosition(Vec2(845.0f, 146.0f));
+        addChild(noticeLbl, 5);
+        schedule([&run, updateEventCoop, noticeLbl, lastVer, lastNotice](float) {
+            if (!run.isMultiplayer()) return;
+            if (run.phase() != RunPhase::EventRoom) {
+                SceneNavigator::instance().enterCurrentRoom();
+                return;
+            }
+            const std::uint64_t nseq = SceneNavigator::instance().coopNoticeSeq();
+            if (nseq != *lastNotice) {
+                *lastNotice = nseq;
+                if (noticeLbl) noticeLbl->setString(SceneNavigator::instance().coopNoticeText());
+            }
+            if (run.stateVersion() != *lastVer) {
+                *lastVer = run.stateVersion();
+                updateEventCoop();
+            }
+        }, "event_coop_dirty_sync");
     }
 
     if (run.hasPlayerResolvedEvent(run.localPlayerId())) {

@@ -16,6 +16,13 @@ public:
 
     virtual bool sendCommand(const GameCommand& cmd) = 0;
     virtual std::vector<GameCommand> pollIncomingCommands() = 0;
+    virtual bool broadcastStateSnapshot(const StateSnapshotEnvelope&) { return false; }
+    virtual bool sendStateSnapshotTo(PlayerId, const StateSnapshotEnvelope&) { return false; }
+    virtual std::vector<StateSnapshotEnvelope> pollIncomingSnapshots() { return {}; }
+    virtual bool sendCommandRejection(const CommandRejection&) { return false; }
+    virtual std::vector<CommandRejection> pollCommandRejections() { return {}; }
+    virtual bool requestStateSync(std::uint64_t /*knownVersion*/) { return false; }
+    virtual std::vector<PlayerId> pollSyncRequests() { return {}; }
     virtual void sendStateChecksum(std::uint64_t tick, std::uint64_t checksum) = 0;
     virtual std::vector<CoopMemberSlot> connectedMembers() const = 0;
 };

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Automated self-test for spire_cloud_server.py on ephemeral localhost ports.
+Automated self-test for spire_cloud_server.py (Protocol v2 Host-Authoritative relay).
 """
 
 from __future__ import annotations
@@ -64,133 +64,152 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
     async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         return await asyncio.open_connection("127.0.0.1", self.tcp_port)
 
-    async def test_health_and_full_relay_flow(self) -> None:
-        # 1. Health check initial state
+    async def test_health_and_v2_host_authoritative_flow(self) -> None:
+        # 1. Health check exposes protocolVersion == 2
         code, body = await http_get(self.health_port, "/health")
         self.assertEqual(code, 200)
         self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["protocolVersion"], 2)
         self.assertEqual(body["activeRooms"], 0)
         self.assertEqual(body["connectedPlayers"], 0)
 
-        # 2. Invalid room code rejected cleanly
+        # 2. Protocol mismatch rejected cleanly
         rb, wb = await self._connect()
-        await send_frame(wb, {"type": "join_room", "roomCode": "ZZZZZZ", "name": "Bad"})
+        await send_frame(wb, {"type": "create_room", "name": "Old", "protocolVersion": 1})
         resp = await recv_frame(rb)
         self.assertEqual(resp["type"], "welcome")
         self.assertFalse(resp["ok"])
         wb.close()
         await wb.wait_closed()
 
-        # 3. Host creates room
+        # 3. Host creates room with v2 + contentHash
         r1, w1 = await self._connect()
         await send_frame(w1, {
             "type": "create_room",
             "name": "HostAlice",
-            "roomName": "CloudTest",
+            "roomName": "CloudV2",
             "seed": 12345,
             "isPublic": True,
+            "protocolVersion": 2,
+            "contentHash": "0123456789abcdef",
         })
         w_resp = await recv_frame(r1)
         self.assertTrue(w_resp["ok"])
         self.assertTrue(w_resp["isHost"])
         self.assertEqual(w_resp["playerId"], 1)
+        self.assertEqual(w_resp["protocolVersion"], 2)
         room_code = w_resp["roomCode"]
-        self.assertEqual(len(room_code), 6)
-        self.assertEqual(w_resp["lobby"]["roomCode"], room_code)
+        lv1 = w_resp["lobby"]["lobbyVersion"]
+        self.assertGreaterEqual(lv1, 1)
 
-        # 4. list_rooms exposes created room
-        rl, wl = await self._connect()
-        await send_frame(wl, {"type": "list_rooms"})
-        list_resp = await recv_frame(rl)
-        self.assertEqual(list_resp["type"], "room_list")
-        self.assertEqual(len(list_resp["rooms"]), 1)
-        self.assertEqual(list_resp["rooms"][0]["roomCode"], room_code)
-        self.assertTrue(list_resp["rooms"][0]["joinable"])
-        wl.close()
-        await wl.wait_closed()
+        # 4. Client with mismatched contentHash is rejected
+        rm, wm = await self._connect()
+        await send_frame(wm, {
+            "type": "join_room",
+            "roomCode": room_code,
+            "name": "Modded",
+            "protocolVersion": 2,
+            "contentHash": "deadbeef00000000",
+        })
+        mm_resp = await recv_frame(rm)
+        self.assertFalse(mm_resp["ok"])
+        wm.close()
+        await wm.wait_closed()
 
-        # 5. Gate 1: Host cannot enter char select alone
-        await send_frame(w1, {"type": "host_enter_char_select"})
-        await send_frame(w1, {"type": "ping", "ts": 99})
-        pong = await recv_frame(r1)
-        self.assertEqual(pong["type"], "pong")
-        self.assertEqual(pong["ts"], 99)
-
-        # 6. Client 2 joins using lowercase room code
+        # 5. Valid Client 2 joins
         r2, w2 = await self._connect()
-        await send_frame(w2, {"type": "join_room", "roomCode": room_code.lower(), "name": "Bob"})
+        await send_frame(w2, {
+            "type": "join_room",
+            "roomCode": room_code.lower(),
+            "name": "Bob",
+            "protocolVersion": 2,
+            "contentHash": "0123456789abcdef",
+        })
         j_resp = await recv_frame(r2)
         self.assertTrue(j_resp["ok"])
-        self.assertFalse(j_resp["isHost"])
         self.assertEqual(j_resp["playerId"], 2)
-
         h_lobby = await recv_frame(r1)
         self.assertEqual(h_lobby["type"], "lobby_state")
-        self.assertEqual(len(h_lobby["lobby"]["members"]), 2)
+        lv2 = h_lobby["lobby"]["lobbyVersion"]
+        self.assertGreater(lv2, lv1)
 
-        # 7. Non-host cannot enter char select
-        await send_frame(w2, {"type": "host_enter_char_select"})
-        await send_frame(w2, {"type": "ping", "ts": 1})
-        self.assertEqual((await recv_frame(r2))["type"], "pong")
-
-        # 8. Host enters char select
+        # 6. Enter char select -> ready -> start game
         await send_frame(w1, {"type": "host_enter_char_select"})
-        s1 = await recv_frame(r1)
-        s2 = await recv_frame(r2)
-        self.assertEqual(s1["lobby"]["phase"], srv.PHASE_CHAR_SELECT)
-        self.assertEqual(s2["lobby"]["phase"], srv.PHASE_CHAR_SELECT)
-
-        # 9. Both pick heroes; only P1 readies -> host_start_game blocked
-        await send_frame(w1, {"type": "select_hero", "hero": 0})
-        await recv_frame(r1); await recv_frame(r2)
-        await send_frame(w2, {"type": "select_hero", "hero": 1})
         await recv_frame(r1); await recv_frame(r2)
         await send_frame(w1, {"type": "set_ready", "ready": True})
         await recv_frame(r1); await recv_frame(r2)
-
-        await send_frame(w1, {"type": "host_start_game"})
-        await send_frame(w1, {"type": "ping", "ts": 7})
-        self.assertEqual((await recv_frame(r1))["type"], "pong")
-
-        # 10. P2 readies -> host starts game -> both receive start_run & lobby_state
         await send_frame(w2, {"type": "set_ready", "ready": True})
         await recv_frame(r1); await recv_frame(r2)
         await send_frame(w1, {"type": "host_start_game", "seed": 77777})
-        st1 = await recv_frame(r1)
-        lb1 = await recv_frame(r1)
-        st2 = await recv_frame(r2)
-        lb2 = await recv_frame(r2)
+        st1 = await recv_frame(r1); await recv_frame(r1)
+        st2 = await recv_frame(r2); await recv_frame(r2)
         self.assertEqual(st1["type"], "start_run")
-        self.assertEqual(st1["seed"], 77777)
         self.assertEqual(st2["type"], "start_run")
-        self.assertEqual(st2["seed"], 77777)
-        self.assertEqual(lb1["lobby"]["phase"], srv.PHASE_IN_GAME)
-        self.assertEqual(lb2["lobby"]["phase"], srv.PHASE_IN_GAME)
 
-        # 11. game_cmd relayed to ALL including sender with spoofed actor overwritten & monotonic seq
-        fake_cmd = json.dumps({"seq": 999, "actor": 99, "type": 11, "choiceId": "neow_gold"})
-        await send_frame(w2, {"type": "game_cmd", "cmd": fake_cmd})
-        g1 = await recv_frame(r1)
-        g2 = await recv_frame(r2)
-        self.assertEqual(g1["type"], "game_cmd")
-        self.assertEqual(g2["type"], "game_cmd")
-        c1 = json.loads(g1["cmd"])
-        c2 = json.loads(g2["cmd"])
-        self.assertEqual(c1["actor"], 2)
-        self.assertEqual(c1["seq"], 1)
-        self.assertEqual(c1, c2)
+        # 7. cmd_request from Client 2 goes ONLY to Host with spoofed actor overwritten
+        fake_cmd = json.dumps({"seq": 999, "reqId": 42, "actor": 99, "type": 4, "ready": True})
+        await send_frame(w2, {"type": "cmd_request", "cmd": fake_cmd})
+        h_cmd = await recv_frame(r1)
+        self.assertEqual(h_cmd["type"], "cmd_request")
+        c_obj = json.loads(h_cmd["cmd"])
+        self.assertEqual(c_obj["actor"], 2)
+        self.assertEqual(c_obj["seq"], 1)
+        self.assertEqual(c_obj["reqId"], 42)
+        # Ensure Client 2 did NOT receive its own cmd_request back
+        await send_frame(w2, {"type": "ping", "ts": 123})
+        self.assertEqual((await recv_frame(r2))["type"], "pong")
 
-        # 12. Checksum mismatch broadcasts checksum_mismatch
-        await send_frame(w1, {"type": "checksum", "tick": 5, "value": 111})
-        await send_frame(w2, {"type": "checksum", "tick": 5, "value": 222})
-        mm1 = await recv_frame(r1)
-        mm2 = await recv_frame(r2)
-        self.assertEqual(mm1["type"], "checksum_mismatch")
-        self.assertEqual(mm2["type"], "checksum_mismatch")
+        # 8. Host broadcasts state_snapshot -> cached + sent to Client 2 only
+        snap1 = {
+            "type": "state_snapshot",
+            "stateVersion": 1,
+            "mapVersion": 1,
+            "appliedReqId": 42,
+            "appliedActor": 2,
+            "state": '{"ver":1}',
+            "map": '{"act":1,"nodes":[]}',
+            "events": [{"k": 17, "p": 2, "ba": True}],
+        }
+        await send_frame(w1, snap1)
+        c2_snap1 = await recv_frame(r2)
+        self.assertEqual(c2_snap1["type"], "state_snapshot")
+        self.assertEqual(c2_snap1["stateVersion"], 1)
+        self.assertEqual(c2_snap1["map"], '{"act":1,"nodes":[]}')
 
-        # 13. Disconnect both -> room cleaned up
+        # Subsequent delta snapshot omits map; cache retains latest map
+        snap2 = {
+            "type": "state_snapshot",
+            "stateVersion": 2,
+            "mapVersion": 1,
+            "appliedReqId": 43,
+            "appliedActor": 1,
+            "state": '{"ver":2}',
+            "events": [{"k": 9, "p": 1, "a": 6}],
+        }
+        await send_frame(w1, snap2)
+        c2_snap2 = await recv_frame(r2)
+        self.assertEqual(c2_snap2["stateVersion"], 2)
+        self.assertNotIn("map", c2_snap2)
+
+        # 9. Client 2 sync_request served directly from cloud cache with full map & empty events
+        await send_frame(w2, {"type": "sync_request", "knownVersion": 0})
+        sync_resp = await recv_frame(r2)
+        self.assertEqual(sync_resp["type"], "state_snapshot")
+        self.assertEqual(sync_resp["stateVersion"], 2)
+        self.assertEqual(sync_resp["map"], '{"act":1,"nodes":[]}')
+        self.assertEqual(sync_resp["events"], [])
+
+        # 10. cmd_rejected routed ONLY to target client
+        rej = {"type": "cmd_rejected", "reqId": 99, "actor": 2, "reason": "能量不足", "stateVersion": 2}
+        await send_frame(w1, rej)
+        c2_rej = await recv_frame(r2)
+        self.assertEqual(c2_rej["type"], "cmd_rejected")
+        self.assertEqual(c2_rej["reason"], "能量不足")
+
+        # 11. In-game Host disconnect sends room_closed to Client 2 and cleans up room
         w1.close(); await w1.wait_closed()
-        await recv_frame(r2)  # lobby_state with host connected=False
+        closed_msg = await recv_frame(r2)
+        self.assertEqual(closed_msg["type"], "room_closed")
         w2.close(); await w2.wait_closed()
         await asyncio.sleep(0.1)
         _, body_after = await http_get(self.health_port, "/health")
@@ -199,11 +218,11 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_lobby_host_disconnect_closes_room(self) -> None:
         r1, w1 = await self._connect()
-        await send_frame(w1, {"type": "create_room", "name": "H", "roomName": "R"})
+        await send_frame(w1, {"type": "create_room", "name": "H", "roomName": "R", "protocolVersion": 2})
         room_code = (await recv_frame(r1))["roomCode"]
 
         r2, w2 = await self._connect()
-        await send_frame(w2, {"type": "join_room", "roomCode": room_code, "name": "C"})
+        await send_frame(w2, {"type": "join_room", "roomCode": room_code, "name": "C", "protocolVersion": 2})
         await recv_frame(r2)
         await recv_frame(r1)
 

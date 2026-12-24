@@ -175,7 +175,7 @@ bool RestScene::init() {
                     if (!p) continue;
                     if (!txt.empty()) txt += "   |   ";
                     txt += p->name() + " " + std::to_string(p->hp()) + "/" + std::to_string(p->maxHp());
-                    if (run.isPlayerRoomReady(p->uid)) txt += " [✓准备]";
+                    if (run.isPlayerRoomReady(p->uid)) txt += " [已准备]";
                     else if (run.hasPlayerTakenRestAction(p->uid)) txt += " [已休整]";
                     else txt += " [休整中]";
                 }
@@ -191,6 +191,27 @@ bool RestScene::init() {
         };
         updateCoopRoster();
         SceneNavigator::instance().setOnCoopStateUpdated(updateCoopRoster);
+        auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
+        auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        schedule([this, &run, updateCoopRoster, lastVer, lastNotice](float) {
+            if (!run.isMultiplayer()) return;
+            if (run.phase() != RunPhase::RestSite) {
+                SceneNavigator::instance().enterCurrentRoom();
+                return;
+            }
+            const std::uint64_t nseq = SceneNavigator::instance().coopNoticeSeq();
+            if (nseq != *lastNotice) {
+                *lastNotice = nseq;
+                if (statusLbl_ && !SceneNavigator::instance().coopNoticeText().empty()) {
+                    statusLbl_->setString(SceneNavigator::instance().coopNoticeText());
+                    statusLbl_->setColor(theme::kRedText);
+                }
+            }
+            if (run.stateVersion() != *lastVer) {
+                *lastVer = run.stateVersion();
+                updateCoopRoster();
+            }
+        }, "rest_coop_dirty_sync");
     }
 
     return true;

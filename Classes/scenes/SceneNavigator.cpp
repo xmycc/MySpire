@@ -1,7 +1,9 @@
 #include "scenes/SceneNavigator.h"
 #include "core/model/DeveloperApi.h"
 #include "core/model/SaveManager.h"
+#include "core/multiplayer/CoopAuthority.h"
 #include "core/multiplayer/CoopCoordinator.h"
+#include "core/multiplayer/RunStateSnapshot.h"
 #include "scenes/CombatScene.h"
 #include "scenes/EventScene.h"
 #include "scenes/GameOverScene.h"
@@ -107,6 +109,11 @@ void SceneNavigator::disconnectMultiplayer(bool returnToTitle) {
         netTransport_.reset();
     }
     coopDisconnectHandled_ = false;
+    combatEndTransitionDeferred_ = false;
+    nextClientReqId_ = 0;
+    coopVisualEvents_.clear();
+    coopNoticeText_.clear();
+    coopNoticeSeq_ = 0;
     run_.setSessionMode(SessionMode::SinglePlayer);
     run_.allies().clear();
     run_.allyDecks().clear();
@@ -122,9 +129,19 @@ void SceneNavigator::startCoopRunFromNetwork(std::uint64_t seed, const std::vect
     const SessionMode mode = netTransport_->mode();
     const PlayerId localId = netTransport_->localPlayerId();
     coopDisconnectHandled_ = false;
+    combatEndTransitionDeferred_ = false;
+    coopVisualEvents_.clear();
+    coopNoticeText_.clear();
 
     run_.startNewCoopRun(seed, members, mode, localId);
     run_.setTransport(std::make_unique<SharedNetTransportAdapter>(netTransport_));
+    if (mode == SessionMode::CoopHost) {
+        run_.bumpStateVersion();
+        const auto initSnap = CoopAuthority::captureSnapshot(run_, true, 0, localId, {});
+        netTransport_->broadcastStateSnapshot(initSnap);
+    } else if (mode == SessionMode::CoopClient) {
+        netTransport_->requestStateSync(0);
+    }
     ensureCoopScheduler();
     gotoNeow();
 }
@@ -134,8 +151,44 @@ bool SceneNavigator::submitGameCommand(GameCommand cmd) {
         cmd.actorId = run_.localPlayerId();
         return CommandDispatcher::apply(run_, cmd);
     }
+    cmd.clientReqId = ++nextClientReqId_;
     cmd.actorId = netTransport_->localPlayerId();
     return netTransport_->sendCommand(cmd);
+}
+
+void SceneNavigator::requestCoopResync() {
+    if (!isMultiplayerActive() || !netTransport_->isConnected()) return;
+    if (netTransport_->mode() == SessionMode::CoopClient) {
+        netTransport_->requestStateSync(run_.stateVersion());
+    }
+}
+
+std::vector<NetVisualEvent> SceneNavigator::drainCoopVisualEvents() {
+    std::vector<NetVisualEvent> out;
+    out.reserve(coopVisualEvents_.size());
+    while (!coopVisualEvents_.empty()) {
+        out.push_back(std::move(coopVisualEvents_.front()));
+        coopVisualEvents_.pop_front();
+    }
+    return out;
+}
+
+void SceneNavigator::clearCoopVisualEvents() {
+    coopVisualEvents_.clear();
+}
+
+void SceneNavigator::pushLocalCoopNotice(const std::string& text) {
+    if (text.empty()) return;
+    coopNoticeText_ = text;
+    ++coopNoticeSeq_;
+}
+
+void SceneNavigator::completeDeferredCombatEndTransition() {
+    if (!combatEndTransitionDeferred_) return;
+    combatEndTransitionDeferred_ = false;
+    if (run_.phase() != RunPhase::InCombat) {
+        enterCurrentRoom();
+    }
 }
 
 void SceneNavigator::ensureCoopScheduler() {
@@ -165,25 +218,86 @@ void SceneNavigator::pollMultiplayerCommands(float) {
         return;
     }
 
-    const auto cmds = netTransport_->pollIncomingCommands();
-    if (cmds.empty()) return;
-
     const RunPhase startPhase = run_.phase();
     bool anyApplied = false;
-    for (const auto& cmd : cmds) {
-        if (CommandDispatcher::apply(run_, cmd)) {
+
+    if (netTransport_->mode() == SessionMode::CoopHost) {
+        // Serve full-state resync requests from clients first
+        const auto syncReqs = netTransport_->pollSyncRequests();
+        for (PlayerId targetPid : syncReqs) {
+            if (!targetPid.isValid()) continue;
+            const auto fullSnap = CoopAuthority::captureSnapshot(run_, true, 0, PlayerId::invalid(), {});
+            netTransport_->sendStateSnapshotTo(targetPid, fullSnap);
+        }
+
+        // Execute incoming command requests authoritatively on Host
+        const auto cmds = netTransport_->pollIncomingCommands();
+        for (const auto& cmd : cmds) {
+            const RunPhase beforeCmdPhase = run_.phase();
+            AuthoritativeCommandResult res = CoopAuthority::executeCommand(run_, cmd);
+            if (!res.applied) {
+                CommandRejection rej;
+                rej.clientReqId = cmd.clientReqId;
+                rej.actorId = cmd.actorId;
+                rej.reason = res.rejectReason.empty() ? "当前无法执行该操作" : res.rejectReason;
+                rej.currentStateVersion = run_.stateVersion();
+                netTransport_->sendCommandRejection(rej);
+                continue;
+            }
             anyApplied = true;
-            if (cmd.type == CommandType::SetTurnReady ||
-                cmd.type == CommandType::VoteMapNode ||
-                cmd.type == CommandType::RoomReady) {
-                netTransport_->sendStateChecksum(cmd.sequence, CommandDispatcher::computeRunStateHash(run_));
+            netTransport_->broadcastStateSnapshot(res.snapshot);
+            if (beforeCmdPhase == RunPhase::InCombat && !res.snapshot.visualEvents.empty()) {
+                for (auto& ev : res.snapshot.visualEvents) {
+                    coopVisualEvents_.push_back(std::move(ev));
+                }
+            }
+        }
+
+        // Surface any rejections targeting the Host player
+        const auto rejs = netTransport_->pollCommandRejections();
+        for (const auto& rej : rejs) {
+            pushLocalCoopNotice(rej.reason);
+        }
+    } else if (netTransport_->mode() == SessionMode::CoopClient) {
+        const auto rejs = netTransport_->pollCommandRejections();
+        for (const auto& rej : rejs) {
+            pushLocalCoopNotice(rej.reason);
+        }
+
+        const auto snaps = netTransport_->pollIncomingSnapshots();
+        for (const auto& env : snaps) {
+            if (run_.stateVersion() > 0 && env.stateVersion <= run_.stateVersion()) {
+                continue;
+            }
+            if (env.mapVersion != run_.mapVersion() && env.mapJson.empty()) {
+                netTransport_->requestStateSync(run_.stateVersion());
+                break;
+            }
+            const RunPhase beforeSnapPhase = run_.phase();
+            if (RunStateSnapshot::applySnapshot(run_, env)) {
+                anyApplied = true;
+                if (beforeSnapPhase == RunPhase::InCombat && !env.visualEvents.empty()) {
+                    for (const auto& ev : env.visualEvents) {
+                        coopVisualEvents_.push_back(ev);
+                    }
+                }
             }
         }
     }
+
     if (!anyApplied) return;
 
     if (run_.phase() != startPhase) {
-        enterCurrentRoom();
+        if (startPhase == RunPhase::InCombat && !coopVisualEvents_.empty()) {
+            combatEndTransitionDeferred_ = true;
+            if (onCoopStateUpdated_) {
+                auto cb = onCoopStateUpdated_;
+                cb();
+            }
+        } else {
+            combatEndTransitionDeferred_ = false;
+            enterCurrentRoom();
+        }
     } else if (onCoopStateUpdated_) {
         auto cb = onCoopStateUpdated_;
         cb();

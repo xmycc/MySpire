@@ -101,6 +101,24 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
         roster->setName("coop_ready_roster");
         roster->setPosition(Vec2(theme::kDesignW * 0.5f, 166.0f));
         addChild(roster, 4);
+
+        lastObservedStateVersion_ = run.stateVersion();
+        lastObservedNoticeSeq_ = SceneNavigator::instance().coopNoticeSeq();
+        schedule([this](float) {
+            if (!run_ || !run_->isMultiplayer()) return;
+            const std::uint64_t nseq = SceneNavigator::instance().coopNoticeSeq();
+            if (nseq != lastObservedNoticeSeq_) {
+                lastObservedNoticeSeq_ = nseq;
+                if (hintLabel_ && !SceneNavigator::instance().coopNoticeText().empty()) {
+                    hintLabel_->setString(SceneNavigator::instance().coopNoticeText());
+                    hintLabel_->setColor(theme::kRedText);
+                }
+            }
+            if (run_->stateVersion() != lastObservedStateVersion_) {
+                lastObservedStateVersion_ = run_->stateVersion();
+                refresh();
+            }
+        }, "reward_coop_dirty_sync");
     }
 
     refresh();
@@ -124,7 +142,7 @@ void RewardOverlay::refresh() {
                 for (const Player* p : run_->partyPlayers()) {
                     if (!p) continue;
                     if (!txt.empty()) txt += "   ";
-                    txt += p->name() + (run_->isPlayerRoomReady(p->uid) ? " [✓已准备]" : " [领取中]");
+                    txt += p->name() + (run_->isPlayerRoomReady(p->uid) ? " [已准备]" : " [领取中]");
                 }
                 roster->setString(txt);
             }

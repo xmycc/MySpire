@@ -587,4 +587,108 @@ std::vector<const RelicDef*> ContentDatabase::relicsByTier(RelicTier tier,
     return out;
 }
 
+std::string ContentDatabase::contentFingerprint() const {
+    auto hashU64 = [](std::uint64_t h, std::uint64_t v) noexcept {
+        for (int i = 0; i < 8; ++i) {
+            h ^= ((v >> (i * 8)) & 0xFFULL);
+            h *= 1099511628211ULL;
+        }
+        return h;
+    };
+    auto hashStr = [](std::uint64_t h, const std::string& s) noexcept {
+        for (unsigned char c : s) {
+            h ^= static_cast<std::uint64_t>(c);
+            h *= 1099511628211ULL;
+        }
+        h ^= 0xFFULL;
+        h *= 1099511628211ULL;
+        return h;
+    };
+
+    std::uint64_t h = 14695981039346656037ULL;
+
+    std::vector<const CardDef*> sortedCards;
+    sortedCards.reserve(cards_.all().size());
+    for (const auto& c : cards_.all()) sortedCards.push_back(&c);
+    std::sort(sortedCards.begin(), sortedCards.end(), [](const CardDef* a, const CardDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedCards.size());
+    for (const CardDef* c : sortedCards) {
+        h = hashStr(h, c->id);
+        h = hashStr(h, c->cardClass);
+        h = hashU64(h, static_cast<std::uint64_t>(c->type));
+        h = hashU64(h, static_cast<std::uint64_t>(c->rarity));
+        h = hashU64(h, static_cast<std::uint64_t>(c->target));
+        h = hashU64(h, static_cast<std::uint64_t>(c->cost));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedCost));
+        h = hashU64(h, static_cast<std::uint64_t>(c->damage));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedDamage));
+        h = hashU64(h, static_cast<std::uint64_t>(c->block));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedBlock));
+        h = hashU64(h, static_cast<std::uint64_t>(c->magic));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedMagic));
+        h = hashU64(h, (c->xCost ? 1ULL : 0ULL) | (c->multiplayerOnly ? 2ULL : 0ULL) | (c->exhaust ? 4ULL : 0ULL));
+    }
+
+    std::vector<const MonsterDef*> sortedMonsters;
+    sortedMonsters.reserve(monsters_.all().size());
+    for (const auto& m : monsters_.all()) sortedMonsters.push_back(&m);
+    std::sort(sortedMonsters.begin(), sortedMonsters.end(), [](const MonsterDef* a, const MonsterDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedMonsters.size());
+    for (const MonsterDef* m : sortedMonsters) {
+        h = hashStr(h, m->id);
+        h = hashU64(h, static_cast<std::uint64_t>(m->tier));
+        h = hashU64(h, static_cast<std::uint64_t>(m->minHp));
+        h = hashU64(h, static_cast<std::uint64_t>(m->maxHp));
+        h = hashU64(h, static_cast<std::uint64_t>(m->act));
+    }
+
+    std::vector<const RelicDef*> sortedRelics;
+    sortedRelics.reserve(relics_.all().size());
+    for (const auto& r : relics_.all()) sortedRelics.push_back(&r);
+    std::sort(sortedRelics.begin(), sortedRelics.end(), [](const RelicDef* a, const RelicDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedRelics.size());
+    for (const RelicDef* r : sortedRelics) {
+        h = hashStr(h, r->id);
+        h = hashStr(h, r->relicClass);
+        h = hashU64(h, static_cast<std::uint64_t>(r->tier));
+        h = hashU64(h, r->multiplayerOnly ? 1ULL : 0ULL);
+    }
+
+    std::vector<const PotionDef*> sortedPotions;
+    sortedPotions.reserve(potions_.all().size());
+    for (const auto& p : potions_.all()) sortedPotions.push_back(&p);
+    std::sort(sortedPotions.begin(), sortedPotions.end(), [](const PotionDef* a, const PotionDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedPotions.size());
+    for (const PotionDef* p : sortedPotions) {
+        h = hashStr(h, p->id);
+        h = hashU64(h, static_cast<std::uint64_t>(p->rarity));
+        h = hashU64(h, static_cast<std::uint64_t>(p->target));
+        h = hashU64(h, static_cast<std::uint64_t>(p->value));
+    }
+
+    std::vector<const EventDef*> sortedEvents;
+    sortedEvents.reserve(events_.size());
+    for (const auto& e : events_) sortedEvents.push_back(&e);
+    std::sort(sortedEvents.begin(), sortedEvents.end(), [](const EventDef* a, const EventDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedEvents.size());
+    for (const EventDef* e : sortedEvents) {
+        h = hashStr(h, e->id);
+        h = hashU64(h, static_cast<std::uint64_t>(e->act));
+        h = hashU64(h, e->choices.size());
+        for (const auto& ch : e->choices) {
+            h = hashStr(h, ch.id);
+            h = hashStr(h, ch.effect);
+            h = hashU64(h, static_cast<std::uint64_t>(ch.minGold));
+        }
+    }
+
+    static const char kHex[] = "0123456789abcdef";
+    std::string out(16, '0');
+    for (int i = 15; i >= 0; --i) {
+        out[static_cast<std::size_t>(i)] = kHex[h & 0xFULL];
+        h >>= 4;
+    }
+    return out;
+}
+
 } // namespace spire

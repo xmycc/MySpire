@@ -73,4 +73,5 @@ void AppDelegate::applicationDidEnterBackground() {
 
 void AppDelegate::applicationWillEnterForeground() {
     Director::getInstance()->startAnimation();
+    spire::SceneNavigator::instance().requestCoopResync();
 }

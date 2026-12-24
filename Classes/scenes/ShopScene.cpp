@@ -73,7 +73,7 @@ bool ShopScene::init() {
                 std::string txt = "独立商店 · ";
                 for (const Player* p : run.partyPlayers()) {
                     if (!p) continue;
-                    txt += p->name() + (run.isPlayerRoomReady(p->uid) ? "[✓] " : "[逛店] ");
+                    txt += p->name() + (run.isPlayerRoomReady(p->uid) ? "[已准备] " : "[逛店] ");
                 }
                 coopStatusLbl->setString(txt);
             }
@@ -84,6 +84,28 @@ bool ShopScene::init() {
             rebuildShelf();
             updateLeaveAndRoster();
         });
+        auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
+        auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        schedule([this, &run, updateLeaveAndRoster, lastVer, lastNotice](float) {
+            if (!run.isMultiplayer()) return;
+            if (run.phase() != RunPhase::ShopScreen) {
+                SceneNavigator::instance().enterCurrentRoom();
+                return;
+            }
+            const std::uint64_t nseq = SceneNavigator::instance().coopNoticeSeq();
+            if (nseq != *lastNotice) {
+                *lastNotice = nseq;
+                if (msgLabel_ && !SceneNavigator::instance().coopNoticeText().empty()) {
+                    msgLabel_->setString(SceneNavigator::instance().coopNoticeText());
+                    msgLabel_->setColor(theme::kRedText);
+                }
+            }
+            if (run.stateVersion() != *lastVer) {
+                *lastVer = run.stateVersion();
+                rebuildShelf();
+                updateLeaveAndRoster();
+            }
+        }, "shop_coop_dirty_sync");
     }
 
     rebuildShelf();
