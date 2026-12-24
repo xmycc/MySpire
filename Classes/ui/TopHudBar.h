@@ -19,11 +19,13 @@ public:
     cocos2d::Vec2 potionSlotWorldPos(int slot) const;
     void setOnPotionClicked(std::function<void(int slot)> cb) { onPotionUseRequested_ = std::move(cb); }
     void setOnPotionUseRequested(std::function<void(int slot)> cb) { onPotionUseRequested_ = std::move(cb); }
+    void setOnPotionDiscarded(std::function<void()> cb) { onPotionDiscarded_ = std::move(cb); }
     void setOnDeckClicked(std::function<void()> cb) { onDeckClicked_ = std::move(cb); }
     void setOnMapClicked(std::function<void()> cb) { onMapClicked_ = std::move(cb); }
     void setOnPauseClicked(std::function<void()> cb) { onPauseClicked_ = std::move(cb); }
 
 private:
+    float potionSlotStep() const;
     void showTooltip(const std::string& text, float worldX);
     void showPotionPopup(int slot);
 
@@ -40,8 +42,11 @@ private:
     cocos2d::Label* tooltipLabel_ = nullptr;
     cocos2d::Node* potionPopup_ = nullptr;
     int openPotionSlot_ = -1;
+    int relicPage_ = 0;
+    int relicTotalPages_ = 1;
 
     std::function<void(int)> onPotionUseRequested_;
+    std::function<void()> onPotionDiscarded_;
     std::function<void()> onDeckClicked_;
     std::function<void()> onMapClicked_;
     std::function<void()> onPauseClicked_;

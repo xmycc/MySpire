@@ -3379,6 +3379,524 @@ void testMultiplayerFixesLanScanVotesTurnCancelAndSettlement() {
     CHECK(run.treasureDraft().isResolved());
 }
 
+void testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics() {
+    ++gTestsRun;
+
+    auto makeMonster = [](const std::string& id, std::uint32_t uidVal, int hp) {
+        Monster m;
+        m.uid = MonsterInstanceId(uidVal);
+        m.defId = id;
+        m.setName(id);
+        m.initHp(hp, hp);
+        return m;
+    };
+
+    // 1. Multiplayer non-host settlement & persistence across map nodes
+    {
+        RunState run;
+        std::vector<CoopMemberSlot> members = {
+            CoopMemberSlot{PlayerId(1), "Host", CharacterClass::Ironclad, true, true},
+            CoopMemberSlot{PlayerId(2), "Client", CharacterClass::Silent, true, true}
+        };
+        run.startNewCoopRun(20261224ULL, members, SessionMode::CoopHost, PlayerId(2));
+
+        // Verify per-player shop removals, rarity pity, and potion drop chance survive enterMapNode
+        run.incrementShopRemovalsForPlayer(PlayerId(2));
+        run.bumpCardRarityPityForPlayer(PlayerId(2), 7);
+        run.adjustPotionDropChanceForPlayer(PlayerId(2), 20);
+        const int rem2Before = run.shopRemovalsUsedForPlayer(PlayerId(2));
+        const int pity2Before = run.cardRarityPityForPlayer(PlayerId(2));
+        const int pot2Before = run.potionDropChanceForPlayer(PlayerId(2));
+        CHECK(rem2Before == 1);
+        CHECK(pity2Before == 2);
+        CHECK(pot2Before == 60);
+
+        run.completeNeowAndOpenMap();
+        const auto reachable = run.map().reachableNextNodes(run.currentNodeId());
+        CHECK(!reachable.empty());
+        CHECK(run.enterMapNode(reachable.front()));
+        CHECK(run.shopRemovalsUsedForPlayer(PlayerId(2)) == rem2Before);
+        CHECK(run.cardRarityPityForPlayer(PlayerId(2)) == pity2Before);
+        CHECK(run.potionDropChanceForPlayer(PlayerId(2)) == pot2Before);
+        CHECK(run.shopRemovalsUsedForPlayer(PlayerId(1)) == 0);
+
+        // Class-isolated combat rewards (with multiplayer cards eligible in pools)
+        const auto coopSilentUncommon = ContentDatabase::instance().cardsByRarity(
+            CardRarity::Uncommon, CharacterClass::Silent, true, true);
+        const bool hasFlanking = std::any_of(coopSilentUncommon.begin(), coopSilentUncommon.end(),
+                                             [](const CardDef* d) { return d && d->id == "coop_flanking"; });
+        CHECK(hasFlanking);
+
+        run.setCurrentRoomType(RoomType::Monster);
+        run.finishCombat(true);
+        const auto& rw1 = run.pendingRewardsForPlayer(PlayerId(1));
+        const auto& rw2 = run.pendingRewardsForPlayer(PlayerId(2));
+        CHECK(!rw1.cardChoices.empty() && !rw2.cardChoices.empty());
+        for (const auto& c : rw1.cardChoices) CHECK(c.def() && c.def()->cardClass == "Ironclad");
+        for (const auto& c : rw2.cardChoices) CHECK(c.def() && c.def()->cardClass == "Silent");
+
+        // Post-combat potion discard & claim (Bug #3) for non-host
+        run.pendingRewardsForPlayer(PlayerId(2)).potionId = "fire_potion";
+        Player* p2 = run.findPlayerById(PlayerId(2));
+        p2->potions.clear();
+        run.grantPotionForPlayer(PlayerId(2), "block_potion");
+        run.grantPotionForPlayer(PlayerId(2), "strength_potion");
+        run.grantPotionForPlayer(PlayerId(2), "energy_potion");
+        GameCommand claimFull;
+        claimFull.type = CommandType::ClaimReward;
+        claimFull.actorId = PlayerId(2);
+        claimFull.choiceId = "potion";
+        CHECK(!CommandDispatcher::apply(run, claimFull));
+        GameCommand discardP2;
+        discardP2.type = CommandType::DiscardPotion;
+        discardP2.actorId = PlayerId(2);
+        discardP2.slotIndex = 0;
+        CHECK(CommandDispatcher::apply(run, discardP2));
+        CHECK(p2->potions.size() == 2);
+        CHECK(CommandDispatcher::apply(run, claimFull));
+        CHECK(p2->potions.size() == 3);
+        CHECK(run.hasClaimedReward(PlayerId(2), 3));
+
+        // ResolveCardChoice steps queued RequestCardChoiceAction even before host visual step completes
+        run.startCustomCombat({makeMonster("jaw_worm", 1, 80)});
+        auto* ce = run.combat();
+        ce->flushActions();
+        ce->addTempCard("survivor", PileDestination::Hand, false, PlayerId(2));
+        ce->addTempCard("strike_g", PileDestination::Hand, false, PlayerId(2));
+        ce->addTempCard("defend_g", PileDestination::Hand, false, PlayerId(2));
+        CardInstanceId survUid, discUid;
+        for (const auto& c : ce->handOf(PlayerId(2))) {
+            if (c.defId == "survivor") survUid = c.uid;
+            else if (c.defId == "strike_g") discUid = c.uid;
+        }
+        CHECK(survUid.isValid() && discUid.isValid());
+        // Play survivor WITHOUT calling flushActions() so RequestCardChoiceAction stays queued
+        CHECK(ce->playCardAs(PlayerId(2), survUid));
+        CHECK(!ce->hasPendingCardChoice(PlayerId(2)));
+        GameCommand resolveCmd;
+        resolveCmd.type = CommandType::ResolveCardChoice;
+        resolveCmd.actorId = PlayerId(2);
+        resolveCmd.chosenCardUids = {discUid};
+        CHECK(CommandDispatcher::apply(run, resolveCmd));
+        CHECK(!ce->hasPendingCardChoice(PlayerId(2)));
+        // Ensure discard happened on P2
+        const bool inDiscard = std::any_of(ce->discardPileOf(PlayerId(2)).begin(),
+                                           ce->discardPileOf(PlayerId(2)).end(),
+                                           [discUid](const CardInstance& c) { return c.uid == discUid; });
+        CHECK(inDiscard);
+
+        // Non-host Piercing Wail triggers non-host's Sadistic Nature (not host's)
+        ce->flushActions();
+        ce->findPlayer(PlayerId(1))->powers().set(PowerId::SadisticNature, 10);
+        ce->findPlayer(PlayerId(2))->powers().set(PowerId::SadisticNature, 5);
+        ce->findPlayer(PlayerId(2))->energy = 5;
+        ce->addTempCard("piercing_wail", PileDestination::Hand, false, PlayerId(2));
+        CardInstanceId pwUid;
+        for (const auto& c : ce->handOf(PlayerId(2))) {
+            if (c.defId == "piercing_wail") pwUid = c.uid;
+        }
+        const int hpBeforePw = ce->monsters()[0].hp();
+        CHECK(pwUid.isValid() && ce->playCardAs(PlayerId(2), pwUid));
+        ce->flushActions();
+        CHECK(ce->monsters()[0].hp() == hpBeforePw - 5);
+
+        // Same-class Ironclad+Ironclad Treasure pool does not consume extra Relic RNG
+        RunState sameCls;
+        std::vector<CoopMemberSlot> icMembers = {
+            CoopMemberSlot{PlayerId(1), "H1", CharacterClass::Ironclad, true, true},
+            CoopMemberSlot{PlayerId(2), "H2", CharacterClass::Ironclad, true, true}
+        };
+        sameCls.startNewCoopRun(998877ULL, icMembers, SessionMode::CoopHost, PlayerId(2));
+        sameCls.completeNeowAndOpenMap();
+        MapNode tNode;
+        tNode.id = MapNodeId(888);
+        tNode.floor = 1;
+        tNode.col = 0;
+        tNode.type = RoomType::Treasure;
+        sameCls.map().nodes.push_back(tNode);
+        sameCls.setCurrentNodeId(MapNodeId::invalid());
+        sameCls.completeNeowAndOpenMap();
+        // Enter node directly if reachable
+        for (auto& n : sameCls.map().nodes) {
+            if (n.floor == 1) { n.type = RoomType::Treasure; break; }
+        }
+        const auto r1 = sameCls.map().reachableNextNodes(sameCls.currentNodeId());
+        CHECK(!r1.empty() && sameCls.enterMapNode(r1.front()));
+        CHECK(sameCls.treasureDraft().offeredRelics().size() >= 3);
+
+        // VoteEventChoice transitions to Defeat when all party players die in event
+        RunState evRun;
+        evRun.startNewCoopRun(555ULL, members, SessionMode::CoopHost, PlayerId(2));
+        evRun.setActiveEvent(ContentDatabase::instance().findEvent("scrap_ooze"));
+        evRun.setPhase(RunPhase::EventRoom);
+        evRun.findPlayerById(PlayerId(1))->initHp(1, 80);
+        evRun.findPlayerById(PlayerId(2))->initHp(1, 70);
+        GameCommand ev1; ev1.type = CommandType::VoteEventChoice; ev1.actorId = PlayerId(1); ev1.choiceId = "so_reach";
+        CHECK(CommandDispatcher::apply(evRun, ev1));
+        CHECK(evRun.phase() == RunPhase::EventRoom);
+        GameCommand ev2; ev2.type = CommandType::VoteEventChoice; ev2.actorId = PlayerId(2); ev2.choiceId = "so_reach";
+        CHECK(CommandDispatcher::apply(evRun, ev2));
+        CHECK(evRun.phase() == RunPhase::Defeat);
+    }
+
+    // 2. Mid-turn card-play lockout reasons (Velvet Choker, Ringing, TimeWarp, Teammate Choice)
+    {
+        RunState run;
+        run.startNewRun(3030ULL, CharacterClass::Silent);
+        run.grantRelic("velvet_choker");
+        run.startCustomCombat({makeMonster("jaw_worm", 1, 200)});
+        auto* ce = run.combat();
+        ce->flushActions();
+        ce->slotFor(PlayerId(1))->hand.clear();
+        ce->player().energy = 20;
+        for (int i = 0; i < 7; ++i) {
+            ce->addTempCard("slice", PileDestination::Hand, false);
+        }
+        std::vector<CardInstanceId> slices;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "slice") slices.push_back(c.uid);
+        }
+        CHECK(slices.size() >= 7);
+        for (int i = 0; i < 6; ++i) {
+            CHECK(ce->playCard(slices[static_cast<std::size_t>(i)], ce->monsters()[0].uid));
+            ce->flushActions();
+        }
+        CHECK(ce->cardsPlayedThisTurn(PlayerId(1)) == 6);
+        CHECK(ce->isRestrictedByVelvetChoker(PlayerId(1)));
+        std::string selReason, playReason;
+        CHECK(!ce->canSelectCardAs(PlayerId(1), slices[6], &selReason));
+        CHECK(selReason.find("天鹅绒颈圈") != std::string::npos);
+        CHECK(!ce->canPlayCardAs(PlayerId(1), slices[6], ce->monsters()[0].uid, PlayerId::invalid(), &playReason));
+        CHECK(playReason.find("天鹅绒颈圈") != std::string::npos);
+
+        // Ringing on next turn
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        ce->slotFor(PlayerId(1))->hand.clear();
+        ce->player().powers().set(PowerId::Ringing, 1);
+        ce->addTempCard("slice", PileDestination::Hand, false);
+        ce->addTempCard("slice", PileDestination::Hand, false);
+        std::vector<CardInstanceId> s2;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "slice") s2.push_back(c.uid);
+        }
+        CHECK(s2.size() >= 2);
+        CHECK(ce->playCard(s2[0], ce->monsters()[0].uid));
+        ce->flushActions();
+        std::string ringReason;
+        CHECK(!ce->canSelectCardAs(PlayerId(1), s2[1], &ringReason));
+        CHECK(ringReason.find("耳鸣") != std::string::npos);
+
+        // TimeWarp 12th card forces turn end with explicit reason
+        RunState twRun;
+        twRun.startNewRun(3031ULL, CharacterClass::Silent);
+        twRun.startCustomCombat({makeMonster("time_eater", 1, 500)});
+        auto* tce = twRun.combat();
+        tce->flushActions();
+        tce->slotFor(PlayerId(1))->hand.clear();
+        tce->player().energy = 30;
+        tce->monsters()[0].powers().set(PowerId::TimeWarp, 1);
+        tce->addTempCard("slice", PileDestination::Hand, false);
+        tce->addTempCard("slice", PileDestination::Hand, false);
+        std::vector<CardInstanceId> twSlices;
+        for (const auto& c : tce->hand()) {
+            if (c.defId == "slice") twSlices.push_back(c.uid);
+        }
+        CHECK(twSlices.size() >= 2);
+        CHECK(tce->playCard(twSlices[0], tce->monsters()[0].uid));
+        CHECK(tce->isPlayerTurnForcedEnded(PlayerId(1)));
+        std::string twReason;
+        CHECK(!tce->canSelectCardAs(PlayerId(1), twSlices[1], &twReason));
+        CHECK(twReason.find("时间扭曲") != std::string::npos);
+        tce->flushActions();
+        CHECK(tce->turnNumber() == 2);
+
+        // Teammate WaitingForCardChoice gives teammate-waiting reason
+        RunState waitRun;
+        std::vector<CoopMemberSlot> mem = {
+            CoopMemberSlot{PlayerId(1), "Alice", CharacterClass::Ironclad, true, true},
+            CoopMemberSlot{PlayerId(2), "Bob", CharacterClass::Silent, true, true}
+        };
+        waitRun.startNewCoopRun(3032ULL, mem, SessionMode::CoopHost, PlayerId(1));
+        waitRun.startCustomCombat({makeMonster("jaw_worm", 1, 100)});
+        auto* wce = waitRun.combat();
+        wce->flushActions();
+        wce->addTempCard("survivor", PileDestination::Hand, false, PlayerId(2));
+        wce->addTempCard("strike_g", PileDestination::Hand, false, PlayerId(2));
+        wce->addTempCard("defend_g", PileDestination::Hand, false, PlayerId(2));
+        CardInstanceId bSurv;
+        for (const auto& c : wce->handOf(PlayerId(2))) {
+            if (c.defId == "survivor") bSurv = c.uid;
+        }
+        CHECK(wce->playCardAs(PlayerId(2), bSurv));
+        wce->flushActions();
+        CHECK(wce->hasPendingCardChoice(PlayerId(2)));
+        std::string waitReason;
+        CHECK(!wce->handOf(PlayerId(1)).empty());
+        CHECK(!wce->canSelectCardAs(PlayerId(1), wce->handOf(PlayerId(1)).front().uid, &waitReason));
+        CHECK(waitReason.find("Bob") != std::string::npos);
+    }
+
+    // 3. Turn-1-only vs every-turn relics (Turns 1, 2, 3)
+    {
+        RunState run;
+        run.startNewRun(4040ULL, CharacterClass::Silent); // starts with ring_of_the_snake (+2 draw T1)
+        run.grantRelic("lantern");            // +1 energy T1 only
+        run.grantRelic("bag_of_preparation"); // +2 draw T1 only
+        run.grantRelic("anchor");             // +10 block T1 only
+        run.grantRelic("bag_of_marbles");     // 1 Vulnerable T1 only
+        run.grantRelic("horn_cleat");         // +14 block T2 only
+        run.grantRelic("akabeko");            // +8 dmg first attack only
+        run.startCustomCombat({makeMonster("jaw_worm", 1, 300)});
+        auto* ce = run.combat();
+        ce->flushActions();
+        CHECK(ce->turnNumber() == 1);
+        CHECK(ce->player().energy == 4); // 3 base + 1 lantern
+        CHECK(ce->player().block() == 10); // anchor
+        CHECK(ce->hand().size() == 9); // 5 base + 2 ring + 2 bag_of_prep
+        CHECK(ce->monsters()[0].powers().get(PowerId::Vulnerable) == 1); // bag_of_marbles
+
+        // Play first attack to consume akabeko
+        ce->addTempCard("strike_g", PileDestination::Hand, false);
+        CardInstanceId st1;
+        for (const auto& c : ce->hand()) {
+            if (c.defId == "strike_g") { st1 = c.uid; break; }
+        }
+        const int prevAtk = ce->previewDamage(ce->hand()[0], &ce->monsters()[0]);
+        (void)prevAtk;
+        const int mHpBeforeAka = ce->monsters()[0].hp();
+        CHECK(st1.isValid() && ce->playCard(st1, ce->monsters()[0].uid));
+        ce->flushActions();
+        // (6 + 8) * 1.5 = 21 with Vulnerable
+        CHECK(mHpBeforeAka - ce->monsters()[0].hp() == 21);
+
+        // Turn 2: no lantern, no anchor, no extra draw, no marbles re-apply, YES horn_cleat (+14 block)
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        CHECK(ce->turnNumber() == 2);
+        CHECK(ce->player().energy == 3);
+        CHECK(ce->player().block() == 14);
+        CHECK(ce->hand().size() == 5);
+        CHECK(ce->monsters()[0].powers().get(PowerId::Vulnerable) == 0);
+
+        // Turn 3: no horn_cleat, no lantern, no extra draw
+        CHECK(ce->endPlayerTurn());
+        ce->flushActions();
+        CHECK(ce->turnNumber() == 3);
+        CHECK(ce->player().energy == 3);
+        CHECK(ce->player().block() == 0);
+        CHECK(ce->hand().size() == 5);
+
+        // Big mushroom: -2 draw Turn 1 only, normal 5 draw Turn 2
+        RunState bmRun;
+        bmRun.startNewRun(4041ULL, CharacterClass::Ironclad);
+        bmRun.grantRelic("big_mushroom");
+        bmRun.startCustomCombat({makeMonster("jaw_worm", 1, 150)});
+        auto* bmce = bmRun.combat();
+        bmce->flushActions();
+        CHECK(bmce->hand().size() == 3);
+        CHECK(bmce->endPlayerTurn());
+        bmce->flushActions();
+        CHECK(bmce->hand().size() == 5);
+    }
+
+    // 4. Card, Relic, Event & Monster accuracy fixes
+    {
+        // Discovery tempTurnCost resets at end of turn
+        RunState dRun;
+        dRun.startNewRun(5050ULL, CharacterClass::Ironclad);
+        dRun.startCustomCombat({makeMonster("jaw_worm", 1, 200)});
+        auto* dce = dRun.combat();
+        dce->flushActions();
+        dce->addTempCard("discovery", PileDestination::Hand, false);
+        CardInstanceId discCardUid;
+        for (const auto& c : dce->hand()) {
+            if (c.defId == "discovery") { discCardUid = c.uid; break; }
+        }
+        const std::size_t handBeforeDisc = dce->hand().size();
+        CHECK(discCardUid.isValid() && dce->playCard(discCardUid));
+        dce->flushActions();
+        CardInstanceId genUid;
+        for (const auto& c : dce->hand()) {
+            if (c.tempTurnCost == 0) { genUid = c.uid; break; }
+        }
+        (void)handBeforeDisc;
+        CHECK(genUid.isValid());
+        CHECK(dce->endPlayerTurn());
+        dce->flushActions();
+        bool foundReset = false;
+        for (const auto& c : dce->allCombatCards()) {
+            if (c.uid == genUid) {
+                CHECK(c.tempTurnCost == -1);
+                foundReset = true;
+            }
+        }
+        CHECK(foundReset);
+
+        // Feed & Hand of Greed on the SOLE/LAST monster in combat
+        RunState fRun;
+        fRun.startNewRun(5051ULL, CharacterClass::Ironclad);
+        fRun.startCustomCombat({makeMonster("jaw_worm", 1, 8)});
+        auto* fce = fRun.combat();
+        fce->flushActions();
+        const int maxHpBeforeFeed = fce->player().maxHp();
+        fce->addTempCard("feed", PileDestination::Hand, false);
+        CardInstanceId feedUid;
+        for (const auto& c : fce->hand()) {
+            if (c.defId == "feed") { feedUid = c.uid; break; }
+        }
+        CHECK(feedUid.isValid() && fce->playCard(feedUid, fce->monsters()[0].uid));
+        fce->flushActions();
+        CHECK(fce->isVictory());
+        CHECK(fce->player().maxHp() == maxHpBeforeFeed + 3);
+
+        RunState gRun;
+        gRun.startNewRun(5052ULL, CharacterClass::Ironclad);
+        gRun.startCustomCombat({makeMonster("jaw_worm", 1, 15)});
+        auto* gce = gRun.combat();
+        gce->flushActions();
+        const int goldBeforeHog = gce->player().gold;
+        gce->addTempCard("hand_of_greed", PileDestination::Hand, false);
+        CardInstanceId hogUid;
+        for (const auto& c : gce->hand()) {
+            if (c.defId == "hand_of_greed") { hogUid = c.uid; break; }
+        }
+        CHECK(hogUid.isValid() && gce->playCard(hogUid, gce->monsters()[0].uid));
+        gce->flushActions();
+        CHECK(gce->isVictory());
+        CHECK(gce->player().gold == goldBeforeHog + 20);
+
+        // Wrist Blade boosts 0-cost AOE attack (dramatic_entrance: 8 + 4 = 12)
+        RunState wbRun;
+        wbRun.startNewRun(5053ULL, CharacterClass::Silent);
+        wbRun.grantRelic("wrist_blade");
+        wbRun.startCustomCombat({makeMonster("jaw_worm", 1, 100)});
+        auto* wce = wbRun.combat();
+        wce->flushActions();
+        wce->addTempCard("dramatic_entrance", PileDestination::Hand, false);
+        CardInstanceId deUid;
+        for (const auto& c : wce->hand()) {
+            if (c.defId == "dramatic_entrance") { deUid = c.uid; break; }
+        }
+        const int hpBeforeDe = wce->monsters()[0].hp();
+        CHECK(deUid.isValid() && wce->playCard(deUid));
+        wce->flushActions();
+        CHECK(hpBeforeDe - wce->monsters()[0].hp() == 12);
+
+        // Bone Flute triggers +3 block on Rattle Strike
+        RunState bfRun;
+        bfRun.startNewRun(5054ULL, CharacterClass::Necrobinder);
+        bfRun.grantRelic("bone_flute");
+        bfRun.startCustomCombat({makeMonster("jaw_worm", 1, 100)});
+        auto* bce = bfRun.combat();
+        bce->flushActions();
+        bce->player().clearBlock();
+        bce->addTempCard("rattle_strike", PileDestination::Hand, false);
+        CardInstanceId rsUid;
+        for (const auto& c : bce->hand()) {
+            if (c.defId == "rattle_strike") { rsUid = c.uid; break; }
+        }
+        CHECK(rsUid.isValid() && bce->playCard(rsUid, bce->monsters()[0].uid));
+        bce->flushActions();
+        CHECK(bce->player().block() == 3);
+
+        // Haunt deals flat Thorns damage (unaffected by Strength/Vulnerable)
+        RunState hRun;
+        hRun.startNewRun(5055ULL, CharacterClass::Necrobinder);
+        hRun.startCustomCombat({makeMonster("jaw_worm", 1, 100)});
+        auto* hce = hRun.combat();
+        hce->flushActions();
+        hce->player().powers().set(PowerId::Haunt, 6);
+        hce->player().powers().set(PowerId::Strength, 5);
+        hce->monsters()[0].powers().set(PowerId::Vulnerable, 2);
+        hce->addTempCard("soul", PileDestination::Hand, false);
+        CardInstanceId soulUid;
+        for (const auto& c : hce->hand()) {
+            if (c.defId == "soul") { soulUid = c.uid; break; }
+        }
+        const int hpBeforeSoul = hce->monsters()[0].hp();
+        CHECK(soulUid.isValid() && hce->playCard(soulUid));
+        hce->flushActions();
+        CHECK(hpBeforeSoul - hce->monsters()[0].hp() == 6);
+
+        // Sadistic Nature triggers on Poison (deadly_poison)
+        RunState snRun;
+        snRun.startNewRun(5056ULL, CharacterClass::Silent);
+        snRun.startCustomCombat({makeMonster("jaw_worm", 1, 100)});
+        auto* snce = snRun.combat();
+        snce->flushActions();
+        snce->player().powers().set(PowerId::SadisticNature, 5);
+        snce->addTempCard("deadly_poison", PileDestination::Hand, false);
+        CardInstanceId dpUid;
+        for (const auto& c : snce->hand()) {
+            if (c.defId == "deadly_poison") { dpUid = c.uid; break; }
+        }
+        const int hpBeforeDp = snce->monsters()[0].hp();
+        CHECK(dpUid.isValid() && snce->playCard(dpUid, snce->monsters()[0].uid));
+        snce->flushActions();
+        CHECK(hpBeforeDp - snce->monsters()[0].hp() == 5);
+
+        // Book Repair Knife does NOT heal on bronze_orb / torch_head / dagger_minion Doom kills
+        RunState brRun;
+        brRun.startNewRun(5057ULL, CharacterClass::Necrobinder);
+        brRun.grantRelic("book_repair_knife");
+        brRun.player().initHp(40, 66);
+        brRun.startCustomCombat({
+            makeMonster("bronze_orb", 1, 5),
+            makeMonster("torch_head", 2, 5),
+            makeMonster("dagger_minion", 3, 5),
+            makeMonster("jaw_worm", 4, 50)
+        });
+        auto* brce = brRun.combat();
+        brce->flushActions();
+        for (int i = 0; i < 3; ++i) {
+            brce->monsters()[static_cast<std::size_t>(i)].powers().set(PowerId::Doom, 10);
+            brce->actions().emplaceBottom<DoomCheckAction>(brce->monsters()[static_cast<std::size_t>(i)].uid);
+        }
+        brce->flushActions();
+        CHECK(brce->player().hp() == 40);
+        brce->monsters()[3].powers().set(PowerId::Doom, 60);
+        brce->actions().emplaceBottom<DoomCheckAction>(brce->monsters()[3].uid);
+        brce->flushActions();
+        CHECK(brce->player().hp() == 44);
+
+        // Spheric Guardian Barricade keeps block across enemy turns & Spiker Thorns retaliates
+        RunState sgRun;
+        sgRun.startNewRun(5058ULL, CharacterClass::Ironclad);
+        sgRun.startCustomCombat({makeMonster("spheric_guardian", 1, 100), makeMonster("spiker", 2, 100)});
+        auto* sgce = sgRun.combat();
+        sgce->flushActions();
+        CHECK(sgce->monsters()[0].powers().has(PowerId::Barricade));
+        CHECK(sgce->monsters()[0].block() >= 40);
+        const int sgBlockBefore = sgce->monsters()[0].block();
+        CHECK(sgce->endPlayerTurn());
+        sgce->flushActions();
+        CHECK(sgce->monsters()[0].block() >= sgBlockBefore);
+
+        sgce->addTempCard("strike_r", PileDestination::Hand, false);
+        CardInstanceId spStrike;
+        for (const auto& c : sgce->hand()) {
+            if (c.defId == "strike_r") { spStrike = c.uid; break; }
+        }
+        sgce->player().clearBlock();
+        const int pHpBeforeThorns = sgce->player().hp();
+        CHECK(spStrike.isValid() && sgce->playCard(spStrike, sgce->monsters()[1].uid));
+        sgce->flushActions();
+        CHECK(sgce->player().hp() < pHpBeforeThorns);
+
+        // Moai Head event decreases max HP by 4 and heals 50%
+        RunState moRun;
+        moRun.startNewRun(5059ULL, CharacterClass::Ironclad);
+        moRun.player().initHp(20, 80);
+        const EventDef* moai = ContentDatabase::instance().findEvent("moai_head_beyond");
+        CHECK(moai != nullptr && !moai->choices.empty());
+        const auto moRes = EventModel::applyChoice(moRun, moai->choices[0]);
+        CHECK(moRes.completed);
+        CHECK(moRun.player().maxHp() == 76);
+        CHECK(moRun.player().hp() == 58); // 20 + 50% of 76 = 58
+    }
+}
+
 } // namespace
 
 int main() {
@@ -3405,6 +3923,7 @@ int main() {
     testMobileAssetReaderAndCrossPlatformNet();
     testCloudRelayMultiplayerEndToEnd();
     testMultiplayerFixesLanScanVotesTurnCancelAndSettlement();
+    testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

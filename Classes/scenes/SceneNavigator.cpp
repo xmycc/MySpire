@@ -385,7 +385,6 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
 
 void SceneNavigator::replaceWith(Scene* scene) {
     if (!scene) return;
-    onCoopStateUpdated_ = nullptr;
     attachGlobalHotkeys(scene);
     auto* dir = Director::getInstance();
     if (dir->getRunningScene()) {
@@ -396,20 +395,24 @@ void SceneNavigator::replaceWith(Scene* scene) {
 }
 
 void SceneNavigator::gotoTitle() {
+    onCoopStateUpdated_ = nullptr;
     replaceWith(TitleScene::createScene());
 }
 
 void SceneNavigator::gotoMultiplayerLobby() {
+    onCoopStateUpdated_ = nullptr;
     replaceWith(MultiplayerLobbyScene::createScene());
 }
 
 void SceneNavigator::gotoNeow() {
     saveRun();
+    onCoopStateUpdated_ = nullptr;
     replaceWith(NeowScene::createScene());
 }
 
 void SceneNavigator::gotoMap() {
     saveRun();
+    onCoopStateUpdated_ = nullptr;
     replaceWith(MapScene::createScene());
 }
 
@@ -417,6 +420,7 @@ void SceneNavigator::enterCurrentRoom() {
     if (isActiveRunPhase(run_.phase())) {
         saveRun();
     }
+    onCoopStateUpdated_ = nullptr;
     switch (run_.phase()) {
         case RunPhase::NeowBlessing:
             replaceWith(NeowScene::createScene());
@@ -452,6 +456,7 @@ void SceneNavigator::enterCurrentRoom() {
 }
 
 void SceneNavigator::gotoGameOver(bool victory) {
+    onCoopStateUpdated_ = nullptr;
     if (run_.isMultiplayer()) {
         stopCoopScheduler();
         if (netTransport_) {

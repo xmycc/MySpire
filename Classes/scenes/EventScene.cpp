@@ -88,13 +88,14 @@ bool EventScene::init() {
         SceneNavigator::instance().saveRun();
     };
 
+    std::function<void()> updateEventCoop;
     Label* coopRosterLbl = nullptr;
     if (run.isMultiplayer()) {
         coopRosterLbl = UiTheme::makeLabel("", 14.0f, theme::kCreamText, TextHAlignment::CENTER, 600.0f);
         coopRosterLbl->setPosition(Vec2(845.0f, 118.0f));
         addChild(coopRosterLbl, 5);
 
-        auto updateEventCoop = [&run, hud, body, choiceContainer, continueBtn, coopRosterLbl]() {
+        updateEventCoop = [&run, hud, body, choiceContainer, continueBtn, coopRosterLbl]() {
             if (hud) hud->refresh();
             const PlayerId myId = run.localPlayerId();
             if (run.hasPlayerResolvedEvent(myId)) {
@@ -121,7 +122,6 @@ bool EventScene::init() {
                 coopRosterLbl->setString(txt);
             }
         };
-        updateEventCoop();
         SceneNavigator::instance().setOnCoopStateUpdated(updateEventCoop);
     }
 
@@ -141,6 +141,7 @@ bool EventScene::init() {
             const bool avail = EventModel::isChoiceAvailableForPlayer(run, run.localPlayerId(), ch);
             auto* btn = UiTheme::makeButton(ch.label, Size(604.0f, btnH), [this, &run, ch, showFinished]() {
                 if (run.isMultiplayer()) {
+                    if (run.hasPlayerResolvedEvent(run.localPlayerId())) return;
                     if (ch.effect.rfind("upgrade_card", 0) == 0) {
                         addChild(DeckViewerOverlay::create("选择一张卡牌升级", run.localDeck(), DeckViewerMode::PickToUpgrade,
                                                            [ch](CardInstanceId uid) {
@@ -244,6 +245,10 @@ bool EventScene::init() {
         }
     } else {
         continueBtn->setVisible(true);
+    }
+
+    if (updateEventCoop) {
+        updateEventCoop();
     }
 
     return true;

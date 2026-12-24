@@ -67,17 +67,18 @@ void HandView::syncWithEngine(const CombatEngine& engine, const Monster* hovered
         const int dmg = engine.previewDamageFor(actorId, card, hoveredTarget);
         const int blk = engine.previewBlockFor(actorId, card);
         const bool canInput = (engine.phase() == CombatPhase::PlayerInput) &&
-                              !engine.hasPendingCardChoice(actorId) &&
+                              !engine.hasAnyPendingCardChoice() &&
                               !turnEnded &&
                               actor.isAlive();
         const int effCost = engine.effectiveCardCostFor(actor, card);
         const int sCost = card.starCost();
         const bool blockedByRinging = engine.isRestrictedByRinging(actorId);
-        const bool affordable = card.isPlayableType() && !blockedByRinging &&
+        const bool blockedByChoker = engine.isRestrictedByVelvetChoker(actorId);
+        const bool affordable = card.isPlayableType() && !blockedByRinging && !blockedByChoker &&
                                 (card.isXCost() ? (actor.energy >= 0) : (actor.energy >= effCost)) &&
                                 (actor.stars >= sCost);
         const bool playable = affordable && canInput;
-        const bool showRedCost = !card.isPlayableType() || blockedByRinging ||
+        const bool showRedCost = !card.isPlayableType() || blockedByRinging || blockedByChoker ||
                                  (!card.isXCost() && actor.energy < effCost) ||
                                  (actor.stars < sCost);
 

@@ -365,6 +365,11 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
         case CommandType::ResolveCardChoice: {
             auto* ce = run.combat();
             if (!ce) return false;
+            std::size_t steps = 0;
+            while (!ce->actions().isIdle() && !ce->hasPendingCardChoice(cmd.actorId) && !ce->isCombatOver() && steps < 4096) {
+                ce->actions().stepOne(*ce);
+                ++steps;
+            }
             return ce->resolvePendingCardChoiceAs(cmd.actorId, cmd.chosenCardUids);
         }
         case CommandType::SetTurnReady: {
@@ -513,6 +518,16 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd) {
                     }
                     run.setPlayerEventSummary(cmd.actorId, summary);
                     run.markPlayerResolvedEvent(cmd.actorId);
+                    bool anyAlive = false;
+                    for (const Player* p : run.partyPlayers()) {
+                        if (p && p->isAlive()) {
+                            anyAlive = true;
+                            break;
+                        }
+                    }
+                    if (!anyAlive) {
+                        run.setPhase(RunPhase::Defeat);
+                    }
                     return true;
                 }
             }

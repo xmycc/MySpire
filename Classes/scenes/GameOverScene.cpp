@@ -44,10 +44,10 @@ bool GameOverScene::initWithResult(bool victory) {
 
     const std::string summary =
         "到达进度: " + std::string(actNameCn(run.currentAct())) + " · 第 " + std::to_string(run.currentFloor()) + " 层\n" +
-        "最终生命: " + std::to_string(run.player().hp()) + " / " + std::to_string(run.player().maxHp()) + "\n" +
-        "持有金币: " + std::to_string(run.player().gold) + "\n" +
-        "牌组数量: " + std::to_string(run.masterDeck().size()) + " 张\n" +
-        "遗物数量: " + std::to_string(run.player().relics.size()) + " 件\n" +
+        "最终生命: " + std::to_string(run.localPlayer().hp()) + " / " + std::to_string(run.localPlayer().maxHp()) + "\n" +
+        "持有金币: " + std::to_string(run.localPlayer().gold) + "\n" +
+        "牌组数量: " + std::to_string(run.localDeck().size()) + " 张\n" +
+        "遗物数量: " + std::to_string(run.localPlayer().relics.size()) + " 件\n" +
         "击杀怪物: " + std::to_string(run.stats().monstersSlain) + "  (精英: " + std::to_string(run.stats().elitesSlain) + ")\n" +
         "累计伤害: " + std::to_string(run.stats().totalDamageDealt) + "\n" +
         "随机种子: " + std::to_string(run.rng().masterSeed());
@@ -59,7 +59,7 @@ bool GameOverScene::initWithResult(bool victory) {
     auto* againBtn = UiTheme::makeButton("再来一局", Size(210.0f, 50.0f), [&run]() {
         const auto seed = static_cast<std::uint64_t>(
             std::chrono::high_resolution_clock::now().time_since_epoch().count() & 0xFFFFFFFFULL);
-        SceneNavigator::instance().startNewRun(seed, run.player().characterClass);
+        SceneNavigator::instance().startNewRun(seed, run.localPlayer().characterClass);
     }, true, 20.0f);
     againBtn->setPosition(Vec2(515.0f, 178.0f));
     addChild(againBtn, 3);

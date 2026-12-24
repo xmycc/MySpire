@@ -292,7 +292,7 @@ bool DeveloperApi::executeDeclarativeCardEffects(CombatEngine& engine,
                 if (pid == PowerId::Poison) {
                     engine.actions().emplaceBottom<ApplyPoisonAction>(target, val, false, actorId);
                 } else {
-                    engine.actions().emplaceBottom<ApplyPowerAction>(false, target, pid, val, isDebuffPower(pid), actorId);
+                    engine.actions().emplaceBottom<ApplyPowerAction>(false, target, pid, val, false, actorId);
                 }
             }
         } else if (ef.op == "apply_power_all") {
@@ -303,7 +303,7 @@ bool DeveloperApi::executeDeclarativeCardEffects(CombatEngine& engine,
                     if (pid == PowerId::Poison) {
                         engine.actions().emplaceBottom<ApplyPoisonAction>(m.uid, val, false, actorId);
                     } else {
-                        engine.actions().emplaceBottom<ApplyPowerAction>(false, m.uid, pid, val, isDebuffPower(pid), actorId);
+                        engine.actions().emplaceBottom<ApplyPowerAction>(false, m.uid, pid, val, false, actorId);
                     }
                 }
             }
@@ -370,7 +370,7 @@ void DeveloperApi::executeDeclarativeRelicTriggers(const RelicDef& def,
                     if (pid == PowerId::Poison) {
                         engine->actions().emplaceBottom<ApplyPoisonAction>(m.uid, tr.value, false, player.uid);
                     } else {
-                        engine->actions().emplaceBottom<ApplyPowerAction>(false, m.uid, pid, tr.value, isDebuffPower(pid), player.uid);
+                        engine->actions().emplaceBottom<ApplyPowerAction>(false, m.uid, pid, tr.value, false, player.uid);
                     }
                 }
             }

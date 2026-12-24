@@ -57,6 +57,11 @@ bool MapScene::init() {
         ov->setName("modal_overlay");
         addChild(ov, 30);
     });
+    hud->setOnPotionDiscarded([this]() {
+        if (auto* ov = dynamic_cast<RewardOverlay*>(getChildByName("modal_overlay"))) {
+            ov->refresh();
+        }
+    });
     addChild(hud, 20);
 
     // Legend sidebar on right

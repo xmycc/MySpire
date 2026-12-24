@@ -50,11 +50,11 @@ ShopInventory ShopModel::generateForPlayer(const RunState& run, PlayerId pid, Rn
     const Player* target = run.findPlayerById(pid);
     if (!target) target = &run.player();
     const CharacterClass heroClass = target->characterClass;
-    auto commons = db.cardsByRarity(CardRarity::Common, heroClass);
-    auto uncommons = db.cardsByRarity(CardRarity::Uncommon, heroClass);
-    auto rares = db.cardsByRarity(CardRarity::Rare, heroClass);
-    auto colorlessUncommon = db.colorlessCardsByRarity(CardRarity::Uncommon);
-    auto colorlessRare = db.colorlessCardsByRarity(CardRarity::Rare);
+    auto commons = db.cardsByRarity(CardRarity::Common, heroClass, true, run.isMultiplayer());
+    auto uncommons = db.cardsByRarity(CardRarity::Uncommon, heroClass, true, run.isMultiplayer());
+    auto rares = db.cardsByRarity(CardRarity::Rare, heroClass, true, run.isMultiplayer());
+    auto colorlessUncommon = db.colorlessCardsByRarity(CardRarity::Uncommon, run.isMultiplayer());
+    auto colorlessRare = db.colorlessCardsByRarity(CardRarity::Rare, run.isMultiplayer());
 
     std::set<std::string> usedIds;
     auto pickFrom = [&](const std::vector<const CardDef*>& pool) -> const CardDef* {

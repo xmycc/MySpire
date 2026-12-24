@@ -222,9 +222,6 @@ void RunState::advanceToNextAct() {
     restSummaryByPlayer_.clear();
     rewardsByPlayer_.clear();
     shopsByPlayer_.clear();
-    shopRemovalsByPlayer_.clear();
-    cardRarityPityByPlayer_.clear();
-    potionDropChanceByPlayer_.clear();
     clearPerPlayerRewards();
 
     for (Player* p : partyPlayers()) {
@@ -296,9 +293,6 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
     restSummaryByPlayer_.clear();
     rewardsByPlayer_.clear();
     shopsByPlayer_.clear();
-    shopRemovalsByPlayer_.clear();
-    cardRarityPityByPlayer_.clear();
-    potionDropChanceByPlayer_.clear();
     clearPerPlayerRewards();
 
     switch (node->type) {
@@ -327,7 +321,6 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
             break;
         case RoomType::Treasure:
             rewardsByPlayer_.clear();
-            pendingRewards_ = RewardGenerator::generateTreasureRewards(*this);
             if (isMultiplayer()) {
                 std::vector<PlayerId> pids;
                 for (Player* p : partyPlayers()) {
@@ -384,6 +377,8 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
                     rewardsByPlayer_[pid.value()] = std::move(prw);
                 }
                 pendingRewards_ = pendingRewardsForPlayer(localPlayerId_);
+            } else {
+                pendingRewards_ = RewardGenerator::generateTreasureRewards(*this);
             }
             fsm_.transitionTo(RunPhase::TreasureRoom);
             break;
@@ -1132,7 +1127,7 @@ bool RunState::transformCardInPlayerDeck(PlayerId pid, CardInstanceId uid, std::
         if (targetRarity == CardRarity::Basic || targetRarity == CardRarity::Special || targetRarity == CardRarity::Curse) {
             targetRarity = CardRarity::Common;
         }
-        auto pool = ContentDatabase::instance().cardsByRarity(targetRarity, cls);
+        auto pool = ContentDatabase::instance().cardsByRarity(targetRarity, cls, true, isMultiplayer());
         if (pool.empty()) return false;
         const CardDef* picked = pool[static_cast<std::size_t>(
             rng_.stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
@@ -1189,7 +1184,7 @@ std::string RunState::pickUnownedRelicIdForPlayer(PlayerId pid, RelicTier prefer
     const auto& db = ContentDatabase::instance();
     const char* clsKey = characterClassKey(p->characterClass);
     std::vector<std::string> candidates;
-    for (const auto* r : db.relicsByTier(preferredTier, p->characterClass)) {
+    for (const auto* r : db.relicsByTier(preferredTier, p->characterClass, isMultiplayer())) {
         if (r && !p->hasRelic(r->id)) candidates.push_back(r->id);
     }
     if (candidates.empty()) {

@@ -140,9 +140,9 @@ EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pi
         }
     } else if (op == "gain_colorless_card") {
         const CardRarity rar = (parts.size() >= 2 && parts[1] == "Rare") ? CardRarity::Rare : CardRarity::Uncommon;
-        auto pool = ContentDatabase::instance().colorlessCardsByRarity(rar);
+        auto pool = ContentDatabase::instance().colorlessCardsByRarity(rar, run.isMultiplayer());
         if (pool.empty()) {
-            pool = ContentDatabase::instance().colorlessCardsByRarity(CardRarity::Uncommon);
+            pool = ContentDatabase::instance().colorlessCardsByRarity(CardRarity::Uncommon, run.isMultiplayer());
         }
         if (!pool.empty()) {
             const CardDef* picked = pool[static_cast<std::size_t>(
@@ -154,7 +154,7 @@ EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pi
         const CardRarity rar = (parts.size() >= 2 && parts[1] == "Rare") ? CardRarity::Rare
                              : (parts.size() >= 2 && parts[1] == "Uncommon") ? CardRarity::Uncommon
                              : CardRarity::Common;
-        auto pool = ContentDatabase::instance().cardsByRarity(rar, actor->characterClass);
+        auto pool = ContentDatabase::instance().cardsByRarity(rar, actor->characterClass, true, run.isMultiplayer());
         if (!pool.empty()) {
             const CardDef* picked = pool[static_cast<std::size_t>(
                 run.rng().stream(RngChannel::Card).nextInt(0, static_cast<int>(pool.size()) - 1))];
@@ -164,8 +164,8 @@ EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pi
     } else if (op == "hp_loss_random_rare" && parts.size() >= 2) {
         const int dmg = std::stoi(parts[1]);
         actor->takeUnblockedHpLoss(dmg);
-        auto pool = ContentDatabase::instance().cardsByRarity(CardRarity::Rare, actor->characterClass);
-        if (pool.empty()) pool = ContentDatabase::instance().cardsByRarity(CardRarity::Uncommon, actor->characterClass);
+        auto pool = ContentDatabase::instance().cardsByRarity(CardRarity::Rare, actor->characterClass, true, run.isMultiplayer());
+        if (pool.empty()) pool = ContentDatabase::instance().cardsByRarity(CardRarity::Uncommon, actor->characterClass, true, run.isMultiplayer());
         std::string cardTitle = "稀有卡牌";
         if (!pool.empty()) {
             const CardDef* picked = pool[static_cast<std::size_t>(
@@ -210,7 +210,7 @@ EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pi
     } else if (op == "heal_and_card" && parts.size() >= 2) {
         const int healAmt = std::stoi(parts[1]);
         const int healed = actor->heal(healAmt);
-        auto pool = ContentDatabase::instance().cardsByRarity(CardRarity::Common, actor->characterClass);
+        auto pool = ContentDatabase::instance().cardsByRarity(CardRarity::Common, actor->characterClass, true, run.isMultiplayer());
         std::string cname = "卡牌";
         if (!pool.empty()) {
             const CardDef* picked = pool[static_cast<std::size_t>(
@@ -241,6 +241,12 @@ EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pi
         actor->gold += g;
         const int healed = actor->heal(h);
         res.summaryText = "搜刮了 " + std::to_string(g) + " 金币，并回复了 " + std::to_string(healed) + " 点生命。";
+    } else if (op == "maxhp_loss_heal_percent" && parts.size() >= 3) {
+        const int loss = std::stoi(parts[1]);
+        const int pct = std::stoi(parts[2]);
+        actor->decreaseMaxHp(loss);
+        const int healed = actor->heal(std::max(1, (actor->maxHp() * pct) / 100));
+        res.summaryText = "最大生命减少了 " + std::to_string(loss) + " 点，回复了 " + std::to_string(healed) + " 点生命。";
     } else if (op == "maxhp_loss_upgrade_random" && parts.size() >= 3) {
         const int loss = std::stoi(parts[1]);
         const int count = std::stoi(parts[2]);

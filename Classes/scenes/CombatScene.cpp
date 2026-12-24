@@ -58,6 +58,11 @@ bool CombatScene::init() {
     hudBar_->setOnPotionUseRequested([this](int slot) {
         onPotionSlotClicked(slot);
     });
+    hudBar_->setOnPotionDiscarded([this]() {
+        if (auto* ov = dynamic_cast<RewardOverlay*>(getChildByName("modal_overlay"))) {
+            ov->refresh();
+        }
+    });
     addChild(hudBar_, 25);
 
     const PlayerId localId = run.localPlayerId();
@@ -376,23 +381,13 @@ bool CombatScene::init() {
             if (!cn->isPlayable()) {
                 cn->playRejectAnimation();
                 handView_->setHoveredCard(cn->cardUid());
-                std::string reason = "当前无法打出！";
-                if (engine->phase() != CombatPhase::PlayerInput) {
-                    reason = "当前不是玩家回合！";
-                } else if (engine->isPlayerTurnReady(myId)) {
-                    reason = "你已结束回合，等待队友中！";
-                } else if (engine->hasPendingCardChoice(myId)) {
-                    reason = "请先完成当前卡牌选择！";
-                } else if (const CardInstance* c = engine->findCardInHand(myId, cn->cardUid())) {
+                std::string reason;
+                engine->canSelectCardAs(myId, cn->cardUid(), &reason);
+                if (reason.empty()) reason = "当前无法打出！";
+                if (const CardInstance* c = engine->findCardInHand(myId, cn->cardUid())) {
                     const int effCost = engine->effectiveCardCostFor(myP, *c);
-                    if (!c->isPlayableType()) {
-                        reason = "状态/诅咒牌无法打出！";
-                    } else if (engine->isRestrictedByRinging(myId)) {
-                        reason = "耳鸣状态：本回合最多只能打出 1 张牌！";
-                    } else if (c->starCost() > myP.stars) {
-                        reason = "星辰不足！（需要 " + std::to_string(c->starCost()) + " 颗）";
-                    } else if (!c->isXCost() && myP.energy < effCost) {
-                        reason = "能量不足！（需要 " + std::to_string(effCost) + " 点）";
+                    if (c->isPlayableType() && !c->isXCost() && myP.energy < effCost &&
+                        !engine->isRestrictedByRinging(myId) && !engine->isRestrictedByVelvetChoker(myId)) {
                         playEnergyRejectPulse();
                     }
                 }
@@ -1187,16 +1182,25 @@ void CombatScene::syncAllNodes() {
                 lbl->setColor(theme::kCreamText);
             }
         }
-        if (isCoop && turnHintLabel_ && !activeCardUid_.isValid() && pendingPotionSlot_ < 0) {
-            if (engine->hasAnyPendingCardChoice() && !engine->hasPendingCardChoice(myId)) {
+        if (turnHintLabel_ && !activeCardUid_.isValid() && pendingPotionSlot_ < 0) {
+            if (forcedEnd) {
+                turnHintLabel_->setString("时间扭曲已触发：本回合强制结束！");
+                turnHintLabel_->setColor(theme::kRedText);
+            } else if (engine->isRestrictedByVelvetChoker(myId)) {
+                turnHintLabel_->setString("天鹅绒颈圈：本回合已达 6/6 张出牌上限！");
+                turnHintLabel_->setColor(theme::kRedText);
+            } else if (engine->isRestrictedByRinging(myId)) {
+                turnHintLabel_->setString("耳鸣状态：本回合已达 1/1 张出牌上限！");
+                turnHintLabel_->setColor(theme::kRedText);
+            } else if (isCoop && engine->hasAnyPendingCardChoice() && !engine->hasPendingCardChoice(myId)) {
                 const Player* waiter = engine->findPlayer(engine->pendingCardChoicePlayer());
                 const std::string wName = waiter ? waiter->name() : "队友";
                 turnHintLabel_->setString("等待队友 [" + wName + "] 选择卡牌...");
                 turnHintLabel_->setColor(theme::kGoldText);
-            } else if (meReady && !forcedEnd) {
+            } else if (isCoop && meReady && !forcedEnd) {
                 turnHintLabel_->setString("你已结束回合（再次点击「取消结束」可继续出牌与用药水）");
                 turnHintLabel_->setColor(theme::kGreenText);
-            } else {
+            } else if (isCoop) {
                 turnHintLabel_->setString("");
             }
         }
@@ -1355,6 +1359,9 @@ void CombatScene::update(float dt) {
             runAction(Sequence::create(
                 DelayTime::create(0.55f),
                 CallFunc::create([this, &run]() {
+                    if (run.phase() != RunPhase::PostCombatReward || getChildByName("modal_overlay")) {
+                        return;
+                    }
                     hudBar_->refresh();
                     auto* ov = RewardOverlay::create(
                         run,
@@ -1550,17 +1557,53 @@ bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target, Play
     auto& runRef = SceneNavigator::instance().run();
     auto* engine = runRef.combat();
     const PlayerId myId = runRef.localPlayerId();
-    if (!engine || engine->isCombatOver() || engine->hasPendingCardChoice(myId)) return false;
+    auto reportReject = [this, engine, uid, myId](const std::string& msg) {
+        const std::string text = msg.empty() ? "当前无法打出此牌！" : msg;
+        if (turnHintLabel_) {
+            turnHintLabel_->setString(text);
+            turnHintLabel_->setColor(theme::kRedText);
+        }
+        Vec2 popupPos(640.0f, 340.0f);
+        if (handView_) {
+            if (auto* cn = handView_->findCardNode(uid)) {
+                cn->playRejectAnimation();
+                if (cn->getParent()) {
+                    popupPos = cn->getParent()->convertToWorldSpace(cn->getPosition()) + Vec2(0.0f, 118.0f);
+                }
+            }
+        }
+        if (engine) {
+            const Player* myP = engine->findPlayer(myId);
+            if (const CardInstance* c = engine->findCardInHand(myId, uid); myP && c) {
+                const int effCost = engine->effectiveCardCostFor(*myP, *c);
+                if (c->isPlayableType() && !c->isXCost() && myP->energy < effCost &&
+                    !engine->isRestrictedByRinging(myId) && !engine->isRestrictedByVelvetChoker(myId)) {
+                    playEnergyRejectPulse();
+                }
+            }
+        }
+        spawnRejectHint(popupPos, text);
+    };
+
+    if (!engine || engine->isCombatOver()) return false;
+    if (engine->hasPendingCardChoice(myId)) {
+        reportReject("请先完成当前卡牌选择！");
+        return false;
+    }
 
     if (engine->phase() == CombatPhase::PlayerInput && !engine->actions().isIdle()) {
         engine->flushActions();
         syncAllNodes();
-        if (engine->isCombatOver() || engine->hasPendingCardChoice(myId)) {
+        if (engine->isCombatOver()) return false;
+        if (engine->hasPendingCardChoice(myId)) {
+            reportReject("请先完成当前卡牌选择！");
             return false;
         }
     }
 
-    if (!engine->canPlayCardAs(myId, uid, target, targetAlly)) {
+    std::string reason;
+    if (!engine->canPlayCardAs(myId, uid, target, targetAlly, &reason)) {
+        reportReject(reason);
         return false;
     }
     if (runRef.isMultiplayer()) {

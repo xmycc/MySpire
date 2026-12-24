@@ -27,6 +27,11 @@ bool TreasureScene::init() {
     hud->setOnDeckClicked([this, &run]() {
         addChild(DeckViewerOverlay::create("当前牌组", run.localDeck()), 30);
     });
+    hud->setOnPotionDiscarded([this]() {
+        if (auto* ov = dynamic_cast<RewardOverlay*>(getChildByName("modal_overlay"))) {
+            ov->refresh();
+        }
+    });
     addChild(hud, 20);
 
     auto* title = UiTheme::makeLabel(run.isMultiplayer() ? "古代宝箱 · 共享遗物池 (先选先得·锁定)" : "古代宝箱", 32.0f, theme::kGoldText);

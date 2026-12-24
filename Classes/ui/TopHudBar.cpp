@@ -76,7 +76,7 @@ bool TopHudBar::init(RunState& run) {
     addChild(potionRow_, 2);
 
     relicRow_ = Node::create();
-    relicRow_->setPosition(Vec2(610.0f, 28.0f));
+    relicRow_->setPosition(Vec2(0.0f, 28.0f));
     addChild(relicRow_, 2);
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
@@ -153,6 +153,25 @@ bool TopHudBar::init(RunState& run) {
         }
     });
     _eventDispatcher->addEventListenerWithSceneGraphPriority(resizeListener, this);
+
+    auto* wheelListener = EventListenerMouse::create();
+    wheelListener->onMouseScroll = [this](EventMouse* e) {
+        if (relicTotalPages_ <= 1) return;
+        const Vec2 p = e->getLocationInView();
+        if (p.x >= 590.0f && p.x <= 940.0f && p.y >= theme::kDesignH - 56.0f && p.y <= theme::kDesignH) {
+            const float delta = e->getScrollY();
+            if (delta < 0.0f && relicPage_ + 1 < relicTotalPages_) {
+                ++relicPage_;
+                refresh();
+                e->stopPropagation();
+            } else if (delta > 0.0f && relicPage_ > 0) {
+                --relicPage_;
+                refresh();
+                e->stopPropagation();
+            }
+        }
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(wheelListener, this);
 #endif
 
     tooltipBox_ = Node::create();
@@ -172,8 +191,14 @@ bool TopHudBar::init(RunState& run) {
     return true;
 }
 
+float TopHudBar::potionSlotStep() const {
+    if (!run_) return 42.0f;
+    const int maxSlots = run_->localPlayer().maxPotionSlots;
+    return (maxSlots > 3) ? std::min(42.0f, 108.0f / static_cast<float>(std::max(1, maxSlots - 1))) : 42.0f;
+}
+
 Vec2 TopHudBar::potionSlotWorldPos(int slot) const {
-    return Vec2(476.0f + static_cast<float>(slot) * 42.0f, theme::kDesignH - 28.0f);
+    return Vec2(476.0f + static_cast<float>(slot) * potionSlotStep(), theme::kDesignH - 28.0f);
 }
 
 void TopHudBar::showTooltip(const std::string& text, float worldX) {
@@ -302,6 +327,7 @@ void TopHudBar::showPotionPopup(int slot) {
             hidePotionPopup();
             SceneNavigator::instance().saveRun();
             refresh();
+            if (onPotionDiscarded_) onPotionDiscarded_();
         }
     }, false, 15.0f);
     discardBtn->setPosition(Vec2(76.0f, btnY));
@@ -325,8 +351,9 @@ void TopHudBar::refresh() {
     }
 
     potionRow_->removeAllChildren();
+    const float potStep = potionSlotStep();
     for (int i = 0; i < p.maxPotionSlots; ++i) {
-        const float x = i * 42.0f;
+        const float x = i * potStep;
         auto* socket = DrawNode::create();
         socket->drawSolidCircle(Vec2(x, 0.0f), 16.5f, 0.0f, 24, Color4F(0.11f, 0.13f, 0.19f, 0.92f));
         socket->drawCircle(Vec2(x, 0.0f), 16.5f, 0.0f, 24, false, Color4F(0.56f, 0.46f, 0.30f, 0.78f));
@@ -347,26 +374,89 @@ void TopHudBar::refresh() {
 
     relicRow_->removeAllChildren();
     const int nRelics = static_cast<int>(p.relics.size());
-    const float relicStep = (nRelics > 8) ? std::max(24.0f, 304.0f / static_cast<float>(nRelics - 1)) : 38.0f;
-    for (int i = 0; i < nRelics; ++i) {
-        const auto& r = p.relics[static_cast<std::size_t>(i)];
+    const CombatEngine* ce = run_->combat();
+
+    auto addRelicIcon = [&](const RelicInstance& r, float rx) {
         const auto* rdef = ContentDatabase::instance().findRelic(r.defId);
         const std::string icon = rdef ? ("images/relics/" + rdef->icon + ".png") : "images/relics/relic_burning_blood.png";
+        const bool isChokerInCombat = (r.defId == "velvet_choker" && ce != nullptr);
+        const int chokerPlayed = isChokerInCombat ? ce->cardsPlayedThisTurn(p.uid) : 0;
+
         auto* btn = ui::Button::create(icon, icon);
         btn->setScale(0.56f);
-        const float rx = i * relicStep;
         btn->setPosition(Vec2(rx, 0.0f));
-        btn->addClickEventListener([this, rdef, rx](Ref*) {
+        btn->addClickEventListener([this, rdef, rx, isChokerInCombat, chokerPlayed](Ref*) {
             if (!rdef) return;
-            showTooltip(rdef->name + ": " + rdef->desc, 610.0f + rx);
+            std::string tip = rdef->name + ": " + rdef->desc;
+            if (isChokerInCombat) {
+                tip += " (本回合已出 " + std::to_string(chokerPlayed) + "/6 张)";
+            }
+            showTooltip(tip, rx);
         });
         relicRow_->addChild(btn, 1);
 
-        if (r.counter >= 0) {
+        if (isChokerInCombat) {
+            auto* cnt = UiTheme::makeLabel(std::to_string(chokerPlayed) + "/6", 11.5f,
+                                           chokerPlayed >= 6 ? theme::kRedText : theme::kCreamText);
+            cnt->setPosition(Vec2(rx + 9.0f, -13.0f));
+            relicRow_->addChild(cnt, 2);
+        } else if (r.counter >= 0) {
             auto* cnt = UiTheme::makeLabel(std::to_string(r.counter), 13.0f, theme::kCreamText);
             cnt->setPosition(Vec2(rx + 12.0f, -12.0f));
             relicRow_->addChild(cnt, 2);
         }
+    };
+
+    if (nRelics <= 8) {
+        relicTotalPages_ = 1;
+        relicPage_ = 0;
+        for (int i = 0; i < nRelics; ++i) {
+            addRelicIcon(p.relics[static_cast<std::size_t>(i)], 612.0f + i * 38.0f);
+        }
+    } else {
+        constexpr int kPerPage = 6;
+        relicTotalPages_ = (nRelics + kPerPage - 1) / kPerPage;
+        relicPage_ = std::clamp(relicPage_, 0, relicTotalPages_ - 1);
+
+        const bool canPrev = (relicPage_ > 0);
+        auto* prevBtn = UiTheme::makeButton("<", Size(26.0f, 30.0f), [this]() {
+            if (relicPage_ > 0) {
+                --relicPage_;
+                refresh();
+            }
+        }, false, 15.0f);
+        prevBtn->setPosition(Vec2(609.0f, 0.0f));
+        prevBtn->setEnabled(canPrev);
+        if (!canPrev) prevBtn->setOpacity(115);
+        relicRow_->addChild(prevBtn, 3);
+
+        const int start = relicPage_ * kPerPage;
+        const int end = std::min(nRelics, start + kPerPage);
+        for (int idx = start; idx < end; ++idx) {
+            const float rx = 644.0f + static_cast<float>(idx - start) * 38.0f;
+            addRelicIcon(p.relics[static_cast<std::size_t>(idx)], rx);
+        }
+
+        const bool canNext = (relicPage_ + 1 < relicTotalPages_);
+        auto* nextBtn = UiTheme::makeButton(">", Size(26.0f, 30.0f), [this]() {
+            if (relicPage_ + 1 < relicTotalPages_) {
+                ++relicPage_;
+                refresh();
+            }
+        }, false, 15.0f);
+        nextBtn->setPosition(Vec2(870.0f, 0.0f));
+        nextBtn->setEnabled(canNext);
+        if (!canNext) nextBtn->setOpacity(115);
+        relicRow_->addChild(nextBtn, 3);
+
+        auto* pageLbl = UiTheme::makeLabel(std::to_string(relicPage_ + 1) + "/" + std::to_string(relicTotalPages_),
+                                           13.0f, theme::kGoldText);
+        pageLbl->setDimensions(44.0f, 24.0f);
+        pageLbl->setHorizontalAlignment(TextHAlignment::CENTER);
+        pageLbl->setVerticalAlignment(TextVAlignment::CENTER);
+        pageLbl->setOverflow(Label::Overflow::SHRINK);
+        pageLbl->setPosition(Vec2(910.0f, 0.0f));
+        relicRow_->addChild(pageLbl, 3);
     }
 }
 

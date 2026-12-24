@@ -75,6 +75,9 @@ public:
                        MonsterInstanceId target = MonsterInstanceId::invalid(),
                        PlayerId targetAlly = PlayerId::invalid(),
                        std::string* outReason = nullptr) const;
+    bool canSelectCardAs(PlayerId actorId,
+                         CardInstanceId cardUid,
+                         std::string* outReason = nullptr) const;
     bool playCardAs(PlayerId actorId,
                     CardInstanceId cardUid,
                     MonsterInstanceId target = MonsterInstanceId::invalid(),
@@ -156,6 +159,11 @@ public:
     TargetType effectiveCardTargetFor(const Player& p, const CardInstance& card) const;
     bool isRestrictedByRinging() const noexcept { return isRestrictedByRinging(PlayerId(1)); }
     bool isRestrictedByRinging(PlayerId actorId) const noexcept;
+    bool isRestrictedByVelvetChoker() const noexcept {
+        return isRestrictedByVelvetChoker(slots_.empty() || !slots_[0].player ? PlayerId(1) : slots_[0].player->uid);
+    }
+    bool isRestrictedByVelvetChoker(PlayerId actorId) const noexcept;
+    int cardsPlayedThisTurn(PlayerId actorId) const noexcept;
     int previewDamage(const CardInstance& card, const Monster* target) const;
     int previewDamageFor(PlayerId actorId, const CardInstance& card, const Monster* target) const;
     int previewBlock(const CardInstance& card) const;

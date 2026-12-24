@@ -3,6 +3,7 @@
 #include "scenes/SceneNavigator.h"
 #include "ui/CardNode.h"
 #include "ui/UiTheme.h"
+#include <algorithm>
 
 USING_NS_CC;
 
@@ -27,25 +28,51 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
     onRewardClaimed_ = std::move(onRewardClaimed);
     setContentSize(Size(theme::kDesignW, theme::kDesignH));
 
-    auto* bg = LayerColor::create(Color4B(8, 10, 16, 210), theme::kDesignW, theme::kDesignH);
+    // Keep the top 56px HUD bar visible and clickable when the card picker is closed.
+    auto* bg = LayerColor::create(Color4B(8, 10, 16, 206), theme::kDesignW, theme::kDesignH - 56.0f);
+    bg->setPosition(Vec2(0.0f, 0.0f));
     addChild(bg, 0);
 
     auto listener = EventListenerTouchOneByOne::create();
     listener->setSwallowTouches(true);
-    listener->onTouchBegan = [](Touch*, Event*) { return true; };
+    listener->onTouchBegan = [this](Touch* t, Event*) {
+        if (pickerNode_ && pickerNode_->isVisible()) {
+            return true;
+        }
+        return t->getLocation().y < theme::kDesignH - 56.0f;
+    };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, bg);
     UiTheme::blockMouseWheelPropagation(bg);
 
-    auto* panel = UiTheme::makePanel(Size(560.0f, 480.0f));
-    panel->setPosition(Vec2(theme::kDesignW * 0.5f, theme::kDesignH * 0.5f + 16.0f));
+    // Main panel: x=330..950, y=48..640 (strictly below TopHudBar at y=664..720)
+    auto* panel = UiTheme::makePanel(Size(620.0f, 592.0f));
+    panel->setPosition(Vec2(theme::kDesignW * 0.5f, 344.0f));
     addChild(panel, 1);
 
-    auto* title = UiTheme::makeLabel(run.isMultiplayer() ? "联机战利品 (各自领取)" : "战利品", 30.0f, theme::kGoldText);
-    title->setPosition(Vec2(theme::kDesignW * 0.5f, 578.0f));
+    const std::string titleText = run.isMultiplayer()
+                                      ? ("联机战利品 · " + std::string(characterNameCn(run.localPlayer().characterClass)) + " (各自领取)")
+                                      : "战利品";
+    auto* title = UiTheme::makeLabel(titleText, 27.0f, theme::kGoldText);
+    title->setDimensions(580.0f, 36.0f);
+    title->setHorizontalAlignment(TextHAlignment::CENTER);
+    title->setVerticalAlignment(TextVAlignment::CENTER);
+    title->setOverflow(Label::Overflow::SHRINK);
+    title->setPosition(Vec2(theme::kDesignW * 0.5f, 608.0f));
     addChild(title, 2);
 
     contentNode_ = Node::create();
     addChild(contentNode_, 3);
+
+    hintLabel_ = UiTheme::makeLabel("", 14.5f, theme::kGoldText, TextHAlignment::CENTER, 560.0f);
+    hintLabel_->setDimensions(560.0f, 26.0f);
+    hintLabel_->setVerticalAlignment(TextVAlignment::CENTER);
+    hintLabel_->setOverflow(Label::Overflow::SHRINK);
+    hintLabel_->setPosition(Vec2(theme::kDesignW * 0.5f, 320.0f));
+    addChild(hintLabel_, 3);
+
+    potionBarNode_ = Node::create();
+    potionBarNode_->setPosition(Vec2(theme::kDesignW * 0.5f, 249.0f));
+    addChild(potionBarNode_, 4);
 
     pickerNode_ = Node::create();
     pickerNode_->setVisible(false);
@@ -54,7 +81,7 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
     const std::string proceedTitle = run.isPendingActTransition()
                                          ? (run.currentAct() == 1 ? "前往第二幕 · 城市" : "前往第三幕 · 终幕")
                                          : "继续前进";
-    auto* nextBtn = UiTheme::makeButton(proceedTitle, Size(290.0f, 50.0f), [this]() {
+    auto* nextBtn = UiTheme::makeButton(proceedTitle, Size(290.0f, 46.0f), [this]() {
         if (run_->isMultiplayer()) {
             const bool curReady = run_->isPlayerRoomReady(run_->localPlayerId());
             GameCommand cmd;
@@ -64,15 +91,15 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
         } else if (onProceed_) {
             onProceed_();
         }
-    }, true, 18.5f);
-    nextBtn->setPosition(Vec2(theme::kDesignW * 0.5f, 110.0f));
+    }, true, 18.0f);
+    nextBtn->setPosition(Vec2(theme::kDesignW * 0.5f, 108.0f));
     addChild(nextBtn, 4);
     nextBtnLabel_ = dynamic_cast<Label*>(nextBtn->getChildByName("btn_label"));
 
     if (run.isMultiplayer()) {
-        auto* roster = UiTheme::makeLabel("", 13.5f, theme::kCreamText, TextHAlignment::CENTER, 520.0f);
+        auto* roster = UiTheme::makeLabel("", 13.5f, theme::kCreamText, TextHAlignment::CENTER, 560.0f);
         roster->setName("coop_ready_roster");
-        roster->setPosition(Vec2(theme::kDesignW * 0.5f, 154.0f));
+        roster->setPosition(Vec2(theme::kDesignW * 0.5f, 166.0f));
         addChild(roster, 4);
     }
 
@@ -82,6 +109,11 @@ bool RewardOverlay::init(RunState& run, std::function<void()> onProceed, std::fu
 
 void RewardOverlay::refresh() {
     if (!run_) return;
+    const auto& potions = run_->localPlayer().potions;
+    if (selectedPotionSlot_ >= static_cast<int>(potions.size())) {
+        selectedPotionSlot_ = -1;
+    }
+
     if (nextBtnLabel_) {
         if (run_->isMultiplayer()) {
             const bool meReady = run_->isPlayerRoomReady(run_->localPlayerId());
@@ -103,16 +135,28 @@ void RewardOverlay::refresh() {
         }
     }
     rebuildList();
+    rebuildPotionBar();
 }
 
 void RewardOverlay::rebuildList() {
     contentNode_->removeAllChildren();
     const PlayerId myId = run_->localPlayerId();
     auto& rw = run_->pendingRewardsForPlayer(myId);
-    float y = 500.0f;
 
-    if (!run_->hasClaimedReward(myId, 0) && rw.gold > 0) {
-        auto* btn = UiTheme::makeButton("金币 +" + std::to_string(rw.gold), Size(380.0f, 54.0f), [this]() {
+    const bool hasGold = !run_->hasClaimedReward(myId, 0) && rw.gold > 0;
+    const bool hasRelic = !run_->hasClaimedReward(myId, 1) && !rw.relicId.empty();
+    const bool hasExtraRelic = !run_->hasClaimedReward(myId, 2) && !rw.extraRelicId.empty();
+    const bool hasPotion = !run_->hasClaimedReward(myId, 3) && !rw.potionId.empty();
+    const bool hasCard = !run_->hasClaimedReward(myId, 4) && !rw.cardChoices.empty();
+
+    const int itemCount = (hasGold ? 1 : 0) + (hasRelic ? 1 : 0) + (hasExtraRelic ? 1 : 0) +
+                          (hasPotion ? 1 : 0) + (hasCard ? 1 : 0);
+    const float btnH = (itemCount >= 5) ? 42.0f : 46.0f;
+    const float step = (itemCount >= 5) ? 48.0f : 54.0f;
+    float y = (itemCount >= 5) ? 560.0f : 556.0f;
+
+    if (hasGold) {
+        auto* btn = UiTheme::makeButton("金币 +" + std::to_string(rw.gold), Size(420.0f, btnH), [this]() {
             if (run_->isMultiplayer()) {
                 GameCommand cmd;
                 cmd.type = CommandType::ClaimReward;
@@ -122,19 +166,20 @@ void RewardOverlay::rebuildList() {
                 auto& r = run_->pendingRewards();
                 run_->player().gold += r.gold;
                 r.goldClaimed = true;
+                if (hintLabel_) hintLabel_->setString("");
                 if (onRewardClaimed_) onRewardClaimed_();
-                rebuildList();
+                refresh();
             }
-        }, false, 20.0f);
+        }, false, 18.5f);
         btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
         contentNode_->addChild(btn);
-        y -= 72.0f;
+        y -= step;
     }
 
-    if (!run_->hasClaimedReward(myId, 1) && !rw.relicId.empty()) {
+    if (hasRelic) {
         const auto* rdef = ContentDatabase::instance().findRelic(rw.relicId);
         const std::string label = "遗物：" + (rdef ? rdef->name : rw.relicId);
-        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+        auto* btn = UiTheme::makeButton(label, Size(420.0f, btnH), [this]() {
             if (run_->isMultiplayer()) {
                 GameCommand cmd;
                 cmd.type = CommandType::ClaimReward;
@@ -144,19 +189,20 @@ void RewardOverlay::rebuildList() {
                 auto& r = run_->pendingRewards();
                 run_->grantRelic(r.relicId);
                 r.relicClaimed = true;
+                if (hintLabel_) hintLabel_->setString("");
                 if (onRewardClaimed_) onRewardClaimed_();
-                rebuildList();
+                refresh();
             }
-        }, true, 20.0f);
+        }, true, 18.5f);
         btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
         contentNode_->addChild(btn);
-        y -= 72.0f;
+        y -= step;
     }
 
-    if (!run_->hasClaimedReward(myId, 2) && !rw.extraRelicId.empty()) {
+    if (hasExtraRelic) {
         const auto* rdef = ContentDatabase::instance().findRelic(rw.extraRelicId);
         const std::string label = "黑星遗物：" + (rdef ? rdef->name : rw.extraRelicId);
-        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+        auto* btn = UiTheme::makeButton(label, Size(420.0f, btnH), [this]() {
             if (run_->isMultiplayer()) {
                 GameCommand cmd;
                 cmd.type = CommandType::ClaimReward;
@@ -166,44 +212,181 @@ void RewardOverlay::rebuildList() {
                 auto& r = run_->pendingRewards();
                 run_->grantRelic(r.extraRelicId);
                 r.extraRelicClaimed = true;
+                if (hintLabel_) hintLabel_->setString("");
                 if (onRewardClaimed_) onRewardClaimed_();
-                rebuildList();
+                refresh();
             }
-        }, true, 20.0f);
+        }, true, 18.5f);
         btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
         contentNode_->addChild(btn);
-        y -= 72.0f;
+        y -= step;
     }
 
-    if (!run_->hasClaimedReward(myId, 3) && !rw.potionId.empty()) {
+    if (hasPotion) {
         const auto* pdef = ContentDatabase::instance().findPotion(rw.potionId);
-        const std::string label = "药水：" + (pdef ? pdef->name : rw.potionId);
-        auto* btn = UiTheme::makeButton(label, Size(380.0f, 54.0f), [this]() {
+        const auto& myP = run_->localPlayer();
+        const bool isFull = static_cast<int>(myP.potions.size()) >= myP.maxPotionSlots;
+        std::string label = "药水：" + (pdef ? pdef->name : rw.potionId);
+        if (isFull) {
+            label += " (药水栏已满)";
+        }
+        auto* btn = UiTheme::makeButton(label, Size(420.0f, btnH), [this]() {
+            const auto& curP = run_->localPlayer();
+            if (static_cast<int>(curP.potions.size()) >= curP.maxPotionSlots) {
+                if (hintLabel_) {
+                    hintLabel_->setString("药水栏已满 (" + std::to_string(curP.potions.size()) + "/" +
+                                          std::to_string(curP.maxPotionSlots) + ")！请点击下方药水并「丢弃」后再领取");
+                    hintLabel_->setColor(theme::kRedText);
+                }
+                if (selectedPotionSlot_ < 0 && !curP.potions.empty()) {
+                    selectedPotionSlot_ = 0;
+                    rebuildPotionBar();
+                }
+                if (potionBarNode_) {
+                    potionBarNode_->stopActionByTag(9401);
+                    potionBarNode_->setScale(1.0f);
+                    auto* pulse = Sequence::create(
+                        ScaleTo::create(0.08f, 1.045f),
+                        ScaleTo::create(0.10f, 1.0f),
+                        nullptr);
+                    pulse->setTag(9401);
+                    potionBarNode_->runAction(pulse);
+                }
+                return;
+            }
             if (run_->isMultiplayer()) {
                 GameCommand cmd;
                 cmd.type = CommandType::ClaimReward;
                 cmd.choiceId = "potion";
                 SceneNavigator::instance().submitGameCommand(cmd);
+                if (hintLabel_) hintLabel_->setString("");
             } else {
                 auto& r = run_->pendingRewards();
                 if (run_->grantPotion(r.potionId)) {
                     r.potionClaimed = true;
+                    if (hintLabel_) {
+                        hintLabel_->setString("已获得新药水！");
+                        hintLabel_->setColor(theme::kGreenText);
+                    }
                     if (onRewardClaimed_) onRewardClaimed_();
-                    rebuildList();
+                    refresh();
                 }
             }
-        }, false, 20.0f);
+        }, false, 18.0f);
         btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
         contentNode_->addChild(btn);
-        y -= 72.0f;
+        y -= step;
     }
 
-    if (!run_->hasClaimedReward(myId, 4) && !rw.cardChoices.empty()) {
-        auto* btn = UiTheme::makeButton("将一张卡牌加入牌组 (3选1)", Size(380.0f, 54.0f), [this]() {
+    if (hasCard) {
+        auto* btn = UiTheme::makeButton("将一张卡牌加入牌组 (3选1)", Size(420.0f, btnH), [this]() {
             showCardPicker();
-        }, true, 20.0f);
+        }, true, 18.5f);
         btn->setPosition(Vec2(theme::kDesignW * 0.5f, y));
         contentNode_->addChild(btn);
+    }
+
+    if (itemCount == 0) {
+        auto* emptyLbl = UiTheme::makeLabel("所有战利品已领取完毕", 17.0f, theme::kMutedText);
+        emptyLbl->setPosition(Vec2(theme::kDesignW * 0.5f, 455.0f));
+        contentNode_->addChild(emptyLbl);
+    }
+}
+
+void RewardOverlay::rebuildPotionBar() {
+    if (!potionBarNode_ || !run_) return;
+    potionBarNode_->removeAllChildren();
+
+    const auto& p = run_->localPlayer();
+    const int nPot = static_cast<int>(p.potions.size());
+    const int maxSlots = std::max(1, p.maxPotionSlots);
+    const bool isFull = nPot >= maxSlots;
+
+    // Local coordinates centered around (0, 0) representing world (640, 249), box size 560 x 106
+    auto* box = DrawNode::create();
+    box->drawSolidRect(Vec2(-280.0f, -53.0f), Vec2(280.0f, 53.0f), Color4F(0.06f, 0.08f, 0.13f, 0.90f));
+    box->drawRect(Vec2(-280.0f, -53.0f), Vec2(280.0f, 53.0f),
+                  isFull ? Color4F(0.90f, 0.42f, 0.34f, 0.88f) : Color4F(0.62f, 0.52f, 0.32f, 0.78f));
+    potionBarNode_->addChild(box, 0);
+
+    const std::string hdrText = "当前药水栏 (" + std::to_string(nPot) + "/" + std::to_string(maxSlots) +
+                                ") · 点击已有药水可查看并丢弃";
+    auto* hdr = UiTheme::makeLabel(hdrText, 13.5f, isFull ? theme::kRedText : theme::kGoldText);
+    hdr->setPosition(Vec2(0.0f, 37.0f));
+    potionBarNode_->addChild(hdr, 1);
+
+    const float slotStep = (maxSlots > 6) ? std::min(52.0f, 380.0f / static_cast<float>(maxSlots - 1)) : 52.0f;
+    const float startX = -0.5f * static_cast<float>(maxSlots - 1) * slotStep;
+    const float slotY = -3.0f;
+
+    for (int i = 0; i < maxSlots; ++i) {
+        const float sx = startX + static_cast<float>(i) * slotStep;
+        const bool selected = (i == selectedPotionSlot_ && i < nPot);
+        auto* socket = DrawNode::create();
+        socket->drawSolidCircle(Vec2(sx, slotY), 19.0f, 0.0f, 24, Color4F(0.11f, 0.13f, 0.19f, 0.94f));
+        socket->drawCircle(Vec2(sx, slotY), 19.0f, 0.0f, 24, false,
+                           selected ? Color4F(1.0f, 0.86f, 0.32f, 1.0f) : Color4F(0.56f, 0.46f, 0.30f, 0.78f));
+        if (selected) {
+            socket->drawCircle(Vec2(sx, slotY), 22.0f, 0.0f, 24, false, Color4F(1.0f, 0.76f, 0.20f, 0.85f));
+        }
+        potionBarNode_->addChild(socket, 1);
+
+        if (i < nPot) {
+            const auto* pdef = ContentDatabase::instance().findPotion(p.potions[static_cast<std::size_t>(i)].defId);
+            const std::string icon = pdef ? ("images/potions/" + pdef->icon + ".png") : "images/potions/potion_fire.png";
+            auto* btn = ui::Button::create(icon, icon);
+            btn->setScale(0.62f);
+            btn->setPosition(Vec2(sx, slotY));
+            btn->addClickEventListener([this, i](Ref*) {
+                selectedPotionSlot_ = (selectedPotionSlot_ == i) ? -1 : i;
+                rebuildPotionBar();
+            });
+            potionBarNode_->addChild(btn, 2);
+        }
+    }
+
+    const float detailY = -37.0f;
+    if (selectedPotionSlot_ >= 0 && selectedPotionSlot_ < nPot) {
+        const auto* pdef = ContentDatabase::instance().findPotion(p.potions[static_cast<std::size_t>(selectedPotionSlot_)].defId);
+        const std::string desc = pdef ? ("【" + pdef->name + "】" + pdef->desc) : "未知药水";
+        auto* detailLbl = UiTheme::makeLabel(desc, 13.0f, theme::kCreamText, TextHAlignment::LEFT, 424.0f);
+        detailLbl->setAnchorPoint(Vec2(0.0f, 0.5f));
+        detailLbl->setDimensions(424.0f, 28.0f);
+        detailLbl->setVerticalAlignment(TextVAlignment::CENTER);
+        detailLbl->setOverflow(Label::Overflow::SHRINK);
+        detailLbl->setPosition(Vec2(-264.0f, detailY));
+        potionBarNode_->addChild(detailLbl, 2);
+
+        const int slotToDiscard = selectedPotionSlot_;
+        auto* discardBtn = UiTheme::makeButton("丢弃", Size(92.0f, 30.0f), [this, slotToDiscard]() {
+            if (!run_) return;
+            if (run_->isMultiplayer()) {
+                GameCommand cmd;
+                cmd.type = CommandType::DiscardPotion;
+                cmd.slotIndex = slotToDiscard;
+                SceneNavigator::instance().submitGameCommand(cmd);
+                selectedPotionSlot_ = -1;
+                if (hintLabel_) {
+                    hintLabel_->setString("正在丢弃药水...");
+                    hintLabel_->setColor(theme::kGoldText);
+                }
+            } else if (run_->discardPotion(slotToDiscard)) {
+                selectedPotionSlot_ = -1;
+                if (hintLabel_) {
+                    hintLabel_->setString("已丢弃药水，现在可以领取新药水！");
+                    hintLabel_->setColor(theme::kGreenText);
+                }
+                if (onRewardClaimed_) onRewardClaimed_();
+                refresh();
+            }
+        }, false, 14.5f);
+        discardBtn->setPosition(Vec2(220.0f, detailY));
+        potionBarNode_->addChild(discardBtn, 3);
+    } else {
+        const std::string msg = p.potions.empty() ? "药水栏空，可直接领取药水" : "点击上方药水图标可查看效果或丢弃";
+        auto* tip = UiTheme::makeLabel(msg, 12.5f, theme::kMutedText);
+        tip->setPosition(Vec2(0.0f, detailY));
+        potionBarNode_->addChild(tip, 2);
     }
 }
 
@@ -246,8 +429,9 @@ void RewardOverlay::showCardPicker() {
                 run_->addCardToMasterDeck(card.defId, card.upgraded);
                 run_->pendingRewards().cardClaimed = true;
                 pickerNode_->setVisible(false);
+                if (hintLabel_) hintLabel_->setString("");
                 if (onRewardClaimed_) onRewardClaimed_();
-                rebuildList();
+                refresh();
             }
         });
         pickerNode_->addChild(pick, 3);

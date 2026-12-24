@@ -16,14 +16,18 @@ public:
 
 private:
     void rebuildList();
+    void rebuildPotionBar();
     void showCardPicker();
 
     RunState* run_ = nullptr;
     std::function<void()> onProceed_;
     std::function<void()> onRewardClaimed_;
     cocos2d::Node* contentNode_ = nullptr;
+    cocos2d::Node* potionBarNode_ = nullptr;
+    cocos2d::Label* hintLabel_ = nullptr;
     cocos2d::Node* pickerNode_ = nullptr;
     cocos2d::Label* nextBtnLabel_ = nullptr;
+    int selectedPotionSlot_ = -1;
 };
 
 } // namespace spire
