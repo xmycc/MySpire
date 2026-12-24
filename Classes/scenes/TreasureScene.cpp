@@ -183,12 +183,15 @@ bool TreasureScene::init() {
         SceneNavigator::instance().setOnCoopStateUpdated(rebuildCoopPool);
         auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
         auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        auto exitTriggered = std::make_shared<bool>(false);
         auto* noticeLbl = UiTheme::makeLabel("", 14.0f, theme::kRedText, TextHAlignment::CENTER, 920.0f);
         noticeLbl->setPosition(Vec2(640.0f, 88.0f));
         addChild(noticeLbl, 6);
-        schedule([&run, rebuildCoopPool, noticeLbl, lastVer, lastNotice](float) {
-            if (!run.isMultiplayer()) return;
+        schedule([this, &run, rebuildCoopPool, noticeLbl, lastVer, lastNotice, exitTriggered](float) {
+            if (!run.isMultiplayer() || *exitTriggered || SceneNavigator::instance().isSceneTransitioning()) return;
             if (run.phase() != RunPhase::TreasureRoom) {
+                *exitTriggered = true;
+                unschedule("treasure_coop_dirty_sync");
                 SceneNavigator::instance().enterCurrentRoom();
                 return;
             }

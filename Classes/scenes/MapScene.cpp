@@ -137,12 +137,12 @@ bool MapScene::init() {
     UiTheme::enableMouseWheelScroll(scroll, 130.0f, true);
     addChild(scroll, 5);
 
-    constexpr float floorGap = 96.0f;
-    constexpr float innerW = 860.0f;
-    constexpr float innerH = 16 * floorGap + 150.0f;
+    static constexpr float floorGap = 96.0f;
+    static constexpr float innerW = 860.0f;
+    static constexpr float innerH = 16 * floorGap + 150.0f;
     scroll->setInnerContainerSize(Size(innerW, innerH));
 
-    auto nodePos = [&](const MapNode& n) -> Vec2 {
+    auto nodePos = [](const MapNode& n) -> Vec2 {
         if (n.floor == SpireMap::kBossFloor) {
             return Vec2(innerW * 0.5f, innerH - 95.0f);
         }
@@ -377,12 +377,15 @@ bool MapScene::init() {
         }
         auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
         auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        auto exitTriggered = std::make_shared<bool>(false);
         auto* noticeLbl = UiTheme::makeLabel("", 13.0f, theme::kRedText, TextHAlignment::CENTER, 560.0f);
         noticeLbl->setPosition(Vec2(620.0f, 650.0f));
         addChild(noticeLbl, 21);
-        schedule([this, &run, hud, refreshVotes, noticeLbl, lastVer, lastNotice](float) {
-            if (!run.isMultiplayer()) return;
+        schedule([this, &run, hud, refreshVotes, noticeLbl, lastVer, lastNotice, exitTriggered](float) {
+            if (!run.isMultiplayer() || *exitTriggered || SceneNavigator::instance().isSceneTransitioning()) return;
             if (run.phase() != RunPhase::MapScreen && run.phase() != RunPhase::PostCombatReward) {
+                *exitTriggered = true;
+                unschedule("map_coop_dirty_sync");
                 SceneNavigator::instance().enterCurrentRoom();
                 return;
             }

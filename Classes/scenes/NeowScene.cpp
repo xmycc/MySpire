@@ -111,9 +111,12 @@ bool NeowScene::init() {
         SceneNavigator::instance().setOnCoopStateUpdated(refreshCoop);
         auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
         auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
-        schedule([&run, refreshCoop, coopNoticeLbl, lastVer, lastNotice](float) {
-            if (!run.isMultiplayer()) return;
+        auto exitTriggered = std::make_shared<bool>(false);
+        schedule([this, &run, refreshCoop, coopNoticeLbl, lastVer, lastNotice, exitTriggered](float) {
+            if (!run.isMultiplayer() || *exitTriggered || SceneNavigator::instance().isSceneTransitioning()) return;
             if (run.phase() != RunPhase::NeowBlessing) {
+                *exitTriggered = true;
+                unschedule("neow_coop_dirty_sync");
                 SceneNavigator::instance().enterCurrentRoom();
                 return;
             }

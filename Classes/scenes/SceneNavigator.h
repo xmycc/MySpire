@@ -63,6 +63,7 @@ public:
     void gotoMap();
     void enterCurrentRoom();
     void gotoGameOver(bool victory);
+    bool isSceneTransitioning() const;
 
 private:
     SceneNavigator() = default;

@@ -1,3 +1,4 @@
+#include "cli/CliApp.h"
 #include "core/generic/ActionPipeline.h"
 #include "core/generic/DataTable.h"
 #include "core/generic/EventBus.h"
@@ -4167,6 +4168,231 @@ void testHostAuthoritativeSnapshotSyncKillResyncAndRejection() {
     host.shutdown();
 }
 
+void testCliTuiEndToEndAndCoreParity() {
+    ++gTestsRun;
+
+    const std::string tmpSave = "cli_test_save_tmp.json";
+    std::remove(tmpSave.c_str());
+
+    CliOptions opt;
+    opt.savePath = tmpSave;
+    opt.showPrompt = false;
+    CliApp app(opt);
+
+    auto exec = [&](const std::string& line) -> std::pair<bool, std::string> {
+        std::ostringstream oss;
+        const bool ok = app.executeLine(line, oss);
+        return {ok, oss.str()};
+    };
+
+    // 1. New solo run -> Neow
+    {
+        const auto [ok, out] = exec("n i 20261224");
+        CHECK(ok);
+        CHECK(app.run().phase() == RunPhase::NeowBlessing);
+        CHECK(out.find("S ph=NEOW") != std::string::npos);
+        CHECK(out.find("EVT id=") != std::string::npos);
+    }
+
+    // 2. Neow choice -> Map
+    {
+        const auto [ok, out] = exec("c 0");
+        CHECK(ok);
+        CHECK(app.run().phase() == RunPhase::MapScreen);
+        CHECK(out.find("MAP a=1") != std::string::npos);
+    }
+
+    // 3. Enter floor 1 combat -> inspect lists & lookup
+    {
+        const auto [ok, out] = exec("g 0");
+        CHECK(ok);
+        CHECK(app.run().phase() == RunPhase::InCombat);
+        CHECK(out.find("S ph=CMB") != std::string::npos);
+        CHECK(out.find("E 0:") != std::string::npos);
+        CHECK(out.find("H ") != std::string::npos);
+
+        const auto [okLc, outLc] = exec("ls c");
+        CHECK(okLc && outLc.find("|") != std::string::npos);
+        const auto [okLd, outLd] = exec("ls d");
+        CHECK(okLd && !outLd.empty());
+        const auto [okCat, outCat] = exec("cat bash");
+        CHECK(okCat && outCat.find("CARD bash") != std::string::npos);
+    }
+
+    // 4. Chained combat line + core parity check against direct RunState
+    {
+        RunState ref;
+        ref.startNewRun(20261224ULL, CharacterClass::Ironclad);
+        const EventDef* neow = ref.activeEvent();
+        CHECK(neow != nullptr && !neow->choices.empty());
+        EventModel::applyChoice(ref, neow->choices[0]);
+        ref.completeNeowAndOpenMap();
+        const auto refReach = ref.map().reachableNextNodes(ref.currentNodeId());
+        CHECK(!refReach.empty());
+        CHECK(ref.enterMapNode(refReach[0]));
+        ref.combat()->flushActions();
+
+        CHECK(app.run().combat()->hand().size() == ref.combat()->hand().size());
+        CHECK(app.run().combat()->monsters()[0].hp() == ref.combat()->monsters()[0].hp());
+
+        const auto c0 = ref.combat()->hand()[0];
+        const auto t0 = ref.combat()->effectiveCardTarget(c0);
+        const MonsterInstanceId m0 = (t0 == TargetType::SingleEnemy) ? ref.combat()->monsters()[0].uid : MonsterInstanceId::invalid();
+        CHECK(ref.combat()->playCard(c0.uid, m0));
+        ref.combat()->flushActions();
+        CHECK(ref.combat()->endPlayerTurn());
+        ref.combat()->flushActions();
+
+        const auto [ok, out] = exec("p 0 0; e");
+        CHECK(ok);
+        CHECK(out.find("EV ") != std::string::npos);
+        CHECK(app.run().combat()->turnNumber() == ref.combat()->turnNumber());
+        CHECK(app.run().player().hp() == ref.player().hp());
+        CHECK(app.run().player().energy == ref.player().energy);
+        CHECK(app.run().combat()->monsters()[0].hp() == ref.combat()->monsters()[0].hp());
+    }
+
+    // 5. WaitingForCardChoice via k 0
+    {
+        auto* ce = app.run().combat();
+        CHECK(ce != nullptr);
+        ce->addTempCard("survivor", PileDestination::Hand, false);
+        int survIdx = -1;
+        for (std::size_t i = 0; i < ce->hand().size(); ++i) {
+            if (ce->hand()[i].defId == "survivor") { survIdx = static_cast<int>(i); break; }
+        }
+        CHECK(survIdx >= 0);
+        const auto [okPlay, outPlay] = exec("p " + std::to_string(survIdx));
+        CHECK(okPlay);
+        CHECK(ce->hasPendingCardChoice());
+        CHECK(outPlay.find("PICK ") != std::string::npos);
+
+        const auto [okPick, outPick] = exec("k 0");
+        CHECK(okPick);
+        CHECK(!ce->hasPendingCardChoice());
+        CHECK(ce->phase() == CombatPhase::PlayerInput);
+        CHECK(outPick.find("st=PI") != std::string::npos);
+    }
+
+    // 6. Kill encounter -> PostCombatReward -> c * -> c 0 -> f -> MapScreen
+    {
+        auto* ce = app.run().combat();
+        for (std::size_t i = 0; i < ce->monsters().size(); ++i) {
+            if (i + 1 < ce->monsters().size()) {
+                ce->monsters()[i].initHp(0, ce->monsters()[i].maxHp());
+            } else {
+                ce->monsters()[i].initHp(1, ce->monsters()[i].maxHp());
+                ce->monsters()[i].clearBlock();
+            }
+        }
+        app.run().player().energy = 3;
+        ce->addTempCard("strike_r", PileDestination::Hand, false);
+        int killIdx = -1;
+        for (std::size_t i = 0; i < ce->hand().size(); ++i) {
+            if (ce->hand()[i].defId == "strike_r") { killIdx = static_cast<int>(i); break; }
+        }
+        const int lastMonIdx = static_cast<int>(ce->monsters().size()) - 1;
+        CHECK(killIdx >= 0);
+        const auto [okKill, outKill] = exec("p " + std::to_string(killIdx) + " " + std::to_string(lastMonIdx));
+        CHECK(okKill);
+        CHECK(app.run().phase() == RunPhase::PostCombatReward);
+        CHECK(outKill.find("RWD") != std::string::npos);
+
+        const auto [okAll, outAll] = exec("c *; c 0; f");
+        CHECK(okAll);
+        CHECK(app.run().phase() == RunPhase::MapScreen);
+        CHECK(outAll.find("MAP ") != std::string::npos);
+    }
+
+    // 7. Save & Load round-trip
+    {
+        const int savedGold = app.run().player().gold;
+        const std::size_t savedDeck = app.run().localDeck().size();
+        const auto [okW, outW] = exec("w");
+        CHECK(okW && outW.find("OK save") != std::string::npos);
+
+        CliApp loaded(opt);
+        std::ostringstream oss;
+        CHECK(loaded.executeLine("l", oss));
+        CHECK(loaded.run().phase() == RunPhase::MapScreen);
+        CHECK(loaded.run().player().gold == savedGold);
+        CHECK(loaded.run().localDeck().size() == savedDeck);
+    }
+    std::remove(tmpSave.c_str());
+
+    // 8. Shop, Rest, Treasure, Potion discard commands
+    {
+        // Rest heal
+        app.run().setPhase(RunPhase::RestSite);
+        app.run().setRestActionTaken(false);
+        app.run().player().initHp(40, 80);
+        const auto [okRest, outRest] = exec("c h; f");
+        CHECK(okRest && app.run().player().hp() > 40 && app.run().phase() == RunPhase::MapScreen);
+        (void)outRest;
+
+        // Shop buy_card
+        app.run().player().gold = 500;
+        app.run().activeShop() = ShopModel::generate(app.run(), app.run().rng().stream(RngChannel::Shop));
+        app.run().setPhase(RunPhase::ShopScreen);
+        const std::size_t deckBeforeShop = app.run().localDeck().size();
+        const auto [okShop, outShop] = exec("c c0; f");
+        CHECK(okShop && app.run().localDeck().size() == deckBeforeShop + 1 && app.run().phase() == RunPhase::MapScreen);
+        (void)outShop;
+
+        // Treasure open + claim + forward
+        app.run().setTreasureOpened(false);
+        app.run().pendingRewards() = RewardGenerator::generateTreasureRewards(app.run());
+        app.run().setPhase(RunPhase::TreasureRoom);
+        const auto [okTrs, outTrs] = exec("c o; c *; f");
+        CHECK(okTrs && app.run().phase() == RunPhase::MapScreen);
+        (void)outTrs;
+
+        // Potion discard
+        app.run().player().potions.clear();
+        CHECK(app.run().grantPotion("fire_potion"));
+        const auto [okPot, outPot] = exec("u -d 0");
+        CHECK(okPot && app.run().player().potions.empty());
+        (void)outPot;
+    }
+
+    // 9. Multiplayer co-op CLI commands over localhost TCP
+    {
+        auto waitUntil = [](const std::function<bool()>& pred, int timeoutMs = 4000) -> bool {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+            while (std::chrono::steady_clock::now() < deadline) {
+                if (pred()) return true;
+                std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            }
+            return pred();
+        };
+
+        CliOptions mopt;
+        mopt.showPrompt = false;
+        CliApp host(mopt), client(mopt);
+        std::ostringstream oh, oc;
+
+        CHECK(host.executeLine("mp host H1 28955 20261224", oh));
+        CHECK(client.executeLine("mp join 127.0.0.1:28955 C2", oc));
+        CHECK(waitUntil([&]() { return host.net() && host.net()->connectedCount() == 2; }));
+
+        CHECK(host.executeLine("mp char", oh));
+        CHECK(waitUntil([&]() { return client.net()->lobbyState().phase == LobbyPhase::CharacterSelect; }));
+        CHECK(host.executeLine("mp hero i; mp rdy 1", oh));
+        CHECK(client.executeLine("mp hero s; mp rdy 1", oc));
+        CHECK(waitUntil([&]() { return host.net()->canHostStartGame(); }));
+        CHECK(host.executeLine("mp start 20261224", oh));
+        CHECK(waitUntil([&]() {
+            host.pollMultiplayer(nullptr);
+            client.pollMultiplayer(nullptr);
+            return host.run().isMultiplayer() && client.run().isMultiplayer() &&
+                   client.run().stateVersion() == host.run().stateVersion();
+        }));
+        CHECK(CommandDispatcher::computeRunStateHash(host.run()) == CommandDispatcher::computeRunStateHash(client.run()));
+        CHECK(host.executeLine("mp dc", oh));
+        CHECK(client.executeLine("mp dc", oc));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -4195,6 +4421,7 @@ int main() {
     testMultiplayerFixesLanScanVotesTurnCancelAndSettlement();
     testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics();
     testHostAuthoritativeSnapshotSyncKillResyncAndRejection();
+    testCliTuiEndToEndAndCoreParity();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

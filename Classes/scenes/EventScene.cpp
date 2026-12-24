@@ -125,12 +125,15 @@ bool EventScene::init() {
         SceneNavigator::instance().setOnCoopStateUpdated(updateEventCoop);
         auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
         auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
+        auto exitTriggered = std::make_shared<bool>(false);
         auto* noticeLbl = UiTheme::makeLabel("", 14.0f, theme::kRedText, TextHAlignment::CENTER, 600.0f);
         noticeLbl->setPosition(Vec2(845.0f, 146.0f));
         addChild(noticeLbl, 5);
-        schedule([&run, updateEventCoop, noticeLbl, lastVer, lastNotice](float) {
-            if (!run.isMultiplayer()) return;
+        schedule([this, &run, updateEventCoop, noticeLbl, lastVer, lastNotice, exitTriggered](float) {
+            if (!run.isMultiplayer() || *exitTriggered || SceneNavigator::instance().isSceneTransitioning()) return;
             if (run.phase() != RunPhase::EventRoom) {
+                *exitTriggered = true;
+                unschedule("event_coop_dirty_sync");
                 SceneNavigator::instance().enterCurrentRoom();
                 return;
             }

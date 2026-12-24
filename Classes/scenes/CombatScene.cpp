@@ -1879,7 +1879,8 @@ void CombatScene::update(float dt) {
                 syncAllNodes();
                 ensureLocalCardChoiceOverlay();
             }
-        } else if (!nowBusy && run.phase() != RunPhase::InCombat && !combatEndHandled_) {
+        } else if (!nowBusy && run.phase() != RunPhase::InCombat && !combatEndHandled_ &&
+                   !SceneNavigator::instance().isSceneTransitioning()) {
             if (run.phase() == RunPhase::PostCombatReward) {
                 openCoopCombatRewards();
             } else {

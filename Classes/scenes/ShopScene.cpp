@@ -86,9 +86,12 @@ bool ShopScene::init() {
         });
         auto lastVer = std::make_shared<std::uint64_t>(run.stateVersion());
         auto lastNotice = std::make_shared<std::uint64_t>(SceneNavigator::instance().coopNoticeSeq());
-        schedule([this, &run, updateLeaveAndRoster, lastVer, lastNotice](float) {
-            if (!run.isMultiplayer()) return;
+        auto exitTriggered = std::make_shared<bool>(false);
+        schedule([this, &run, updateLeaveAndRoster, lastVer, lastNotice, exitTriggered](float) {
+            if (!run.isMultiplayer() || *exitTriggered || SceneNavigator::instance().isSceneTransitioning()) return;
             if (run.phase() != RunPhase::ShopScreen) {
+                *exitTriggered = true;
+                unschedule("shop_coop_dirty_sync");
                 SceneNavigator::instance().enterCurrentRoom();
                 return;
             }

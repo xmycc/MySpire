@@ -23,9 +23,9 @@ if (-not (Test-Path $WizardSrc)) {
 }
 
 if (-not $SkipBuild) {
-    Write-Host "[1/6] Building Win32 Release target SlayTheSpireCpp..."
+    Write-Host "[1/6] Building Win32 Release targets SlayTheSpireCpp and spire_cli..."
     $cmakeExe = "F:\VSRoot\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
-    & $cmakeExe --build $BuildDir --config Release --target SlayTheSpireCpp -- /m
+    & $cmakeExe --build $BuildDir --config Release --target SlayTheSpireCpp spire_cli -- /m
     if ($LASTEXITCODE -ne 0) {
         throw "CMake Release build failed with exit code $LASTEXITCODE"
     }
@@ -48,8 +48,13 @@ if (Test-Path $StageRoot) {
 New-Item -ItemType Directory -Path $StageAppDir -Force | Out-Null
 New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
 
-# Main executable and Cocos/third-party DLLs
+# Main executable, pure CLI frontend, and Cocos/third-party DLLs
 Copy-Item -Path (Join-Path $ReleaseBinDir "SlayTheSpireCpp.exe") -Destination $StageAppDir -Force
+$CliExePath = Join-Path $BuildDir "Release\spire_cli.exe"
+if (-not (Test-Path $CliExePath)) {
+    throw "Missing CLI Release binary: $CliExePath"
+}
+Copy-Item -Path $CliExePath -Destination $StageAppDir -Force
 Get-ChildItem -Path $ReleaseBinDir -Filter "*.dll" | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $StageAppDir -Force
 }
@@ -98,6 +103,8 @@ Copy-Item -Path (Join-Path $RootDir "tools\launch_dev_studio.bat") -Destination 
 Copy-Item -Path (Join-Path $RootDir "tools\dev_studio_ui\index.html") -Destination $StageUiDir -Force
 Copy-Item -Path (Join-Path $RootDir "docs\DEVELOPER_GUIDE.md") -Destination $StageDocsDir -Force
 Copy-Item -Path (Join-Path $RootDir "docs\TECHNICAL_DESIGN.md") -Destination $StageDocsDir -Force
+Copy-Item -Path (Join-Path $RootDir "docs\CLI_IO_SPEC.md") -Destination $StageDocsDir -Force
+Copy-Item -Path (Join-Path $RootDir "docs\MOBILE_BUILD.md") -Destination $StageDocsDir -Force
 
 # Release README
 $readmeText = @"
@@ -115,6 +122,11 @@ Slay the Spire C++ (杀戮尖塔 C++ 复刻版) - Release v$Version
    - 双击 tools\launch_dev_studio.bat（需本机已安装 Python 3）。
    - 修改卡牌、怪物、遗物或导出 Mod 到 Resources\mods\ 后，回到游戏按 F5 热重载即可生效。
    - 详情请查阅 docs\DEVELOPER_GUIDE.md；移动端构建与跨平台联机说明见 docs\MOBILE_BUILD.md。
+
+3. 纯命令行模式 (spire_cli.exe)
+   - 与图形版共用同一套 C++17 核心逻辑与联机协议 v2，无界面依赖，支持本机多进程经云端中继跨端混排。
+   - 运行 spire_cli.exe --help 查看参数；实时联机或管道驱动请添加 --auto-poll。
+   - 完整输入输出规范请查阅 docs\CLI_IO_SPEC.md。
 "@
 [System.IO.File]::WriteAllText((Join-Path $StageAppDir "README_RELEASE.txt"), $readmeText, (New-Object System.Text.UTF8Encoding($false)))
 

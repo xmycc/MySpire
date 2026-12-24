@@ -497,12 +497,20 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
 #endif
 }
 
+bool SceneNavigator::isSceneTransitioning() const {
+    return dynamic_cast<TransitionScene*>(Director::getInstance()->getRunningScene()) != nullptr;
+}
+
 void SceneNavigator::replaceWith(Scene* scene) {
     if (!scene) return;
     attachGlobalHotkeys(scene);
     auto* dir = Director::getInstance();
-    if (dir->getRunningScene()) {
-        dir->replaceScene(TransitionFade::create(0.25f, scene));
+    if (auto* running = dir->getRunningScene()) {
+        if (dynamic_cast<TransitionScene*>(running) != nullptr) {
+            dir->replaceScene(scene);
+        } else {
+            dir->replaceScene(TransitionFade::create(0.25f, scene));
+        }
     } else {
         dir->runWithScene(scene);
     }
