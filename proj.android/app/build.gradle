@@ -98,6 +98,7 @@ tasks.register('syncGameAssets', Sync) {
     exclude "**/__pycache__/**"
     exclude "save_*.json"
     exclude "settings.json"
+    exclude "achievements_state.json"
 }
 
 preBuild.dependsOn(syncGameAssets)

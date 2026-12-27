@@ -28,6 +28,8 @@ bool parseIntentTypeStr(const std::string& s, IntentType& out) {
     if (s == "Sleep")        { out = IntentType::Sleep; return true; }
     if (s == "Escape")       { out = IntentType::Escape; return true; }
     if (s == "Unknown")      { out = IntentType::Unknown; return true; }
+    if (s == "Summon")       { out = IntentType::Summon; return true; }
+    if (s == "Stun")         { out = IntentType::Stun; return true; }
     return false;
 }
 
@@ -37,6 +39,7 @@ bool parseCardType(const std::string& s, CardType& out) {
     if (s == "Power")  { out = CardType::Power; return true; }
     if (s == "Status") { out = CardType::Status; return true; }
     if (s == "Curse")  { out = CardType::Curse; return true; }
+    if (s == "Quest")  { out = CardType::Quest; return true; }
     return false;
 }
 
@@ -47,6 +50,11 @@ bool parseCardRarity(const std::string& s, CardRarity& out) {
     if (s == "Rare")     { out = CardRarity::Rare; return true; }
     if (s == "Special")  { out = CardRarity::Special; return true; }
     if (s == "Curse")    { out = CardRarity::Curse; return true; }
+    if (s == "Event")    { out = CardRarity::Event; return true; }
+    if (s == "Quest")    { out = CardRarity::Quest; return true; }
+    if (s == "Token")    { out = CardRarity::Token; return true; }
+    if (s == "Ancient")  { out = CardRarity::Ancient; return true; }
+    if (s == "Status")   { out = CardRarity::Special; return true; }
     return false;
 }
 
@@ -76,6 +84,8 @@ bool parseRelicTier(const std::string& s, RelicTier& out) {
     if (s == "Shop")     { out = RelicTier::Shop; return true; }
     if (s == "Boss")     { out = RelicTier::Boss; return true; }
     if (s == "Special")  { out = RelicTier::Special; return true; }
+    if (s == "Ancient")  { out = RelicTier::Ancient; return true; }
+    if (s == "Event")    { out = RelicTier::Event; return true; }
     return false;
 }
 
@@ -83,6 +93,7 @@ bool parsePotionRarity(const std::string& s, PotionRarity& out) {
     if (s == "Common")   { out = PotionRarity::Common; return true; }
     if (s == "Uncommon") { out = PotionRarity::Uncommon; return true; }
     if (s == "Rare")     { out = PotionRarity::Rare; return true; }
+    if (s == "Special")  { out = PotionRarity::Special; return true; }
     return false;
 }
 
@@ -195,6 +206,20 @@ struct JsonTraits<MonsterMoveSpec> {
         if (v.HasMember("buffAllMonsters") && v["buffAllMonsters"].IsBool()) out.buffAllMonsters = v["buffAllMonsters"].GetBool();
         if (v.HasMember("blockAllMonsters") && v["blockAllMonsters"].IsBool()) out.blockAllMonsters = v["blockAllMonsters"].GetBool();
         if (v.HasMember("healAllies") && v["healAllies"].IsInt()) out.healAllies = v["healAllies"].GetInt();
+        if (v.HasMember("summonId") && v["summonId"].IsString()) out.summonId = v["summonId"].GetString();
+        if (v.HasMember("summonCount") && v["summonCount"].IsInt()) out.summonCount = v["summonCount"].GetInt();
+        return true;
+    }
+};
+
+template <>
+struct JsonTraits<PotionEffectSpec> {
+    static bool read(const rapidjson::Value& v, PotionEffectSpec& out) {
+        if (!v.IsObject() || !v.HasMember("op") || !v["op"].IsString()) return false;
+        out = PotionEffectSpec{};
+        out.op = v["op"].GetString();
+        if (v.HasMember("value") && v["value"].IsInt()) out.value = v["value"].GetInt();
+        if (v.HasMember("param") && v["param"].IsString()) out.param = v["param"].GetString();
         return true;
     }
 };
@@ -244,10 +269,26 @@ ContentDatabase::ContentDatabase()
               makeField("exhaust", &CardDef::exhaust, false),
               makeField("upgradedExhaust", &CardDef::upgradedExhaust, false),
               makeField("ethereal", &CardDef::ethereal, false),
+              makeField("upgradedEthereal", &CardDef::upgradedEthereal, false),
               makeField("innate", &CardDef::innate, false),
+              makeField("upgradedInnate", &CardDef::upgradedInnate, false),
               makeField("retain", &CardDef::retain, false),
+              makeField("upgradedRetain", &CardDef::upgradedRetain, false),
               makeField("xCost", &CardDef::xCost, false),
+              makeField("xStarCost", &CardDef::xStarCost, false),
+              makeField("sly", &CardDef::sly, false),
+              makeField("eternal", &CardDef::eternal, false),
+              makeField("shoot", &CardDef::shoot, false),
+              makeField("dislodge", &CardDef::dislodge, false),
+              makeField("replay", &CardDef::replay, false),
+              makeField("upgradedReplay", &CardDef::upgradedReplay, false),
+              makeField("noUpgrade", &CardDef::noUpgrade, false),
               makeField("multiplayerOnly", &CardDef::multiplayerOnly, false),
+              makeField("hasBeta", &CardDef::hasBeta, false),
+              makeEnumField("element", &CardDef::element, parseElementType, false),
+              makeField("elementGauge", &CardDef::elementGauge, false),
+              makeField("heavyHit", &CardDef::heavyHit, false),
+              makeField("enchantmentDefault", &CardDef::enchantmentDefault, false),
               makeField("art", &CardDef::art, false),
               makeField("desc", &CardDef::desc, true),
               makeField("upgradedDesc", &CardDef::upgradedDesc, false),
@@ -261,9 +302,15 @@ ContentDatabase::ContentDatabase()
               makeEnumField("tier", &MonsterDef::tier, parseMonsterTier, true),
               makeField("minHp", &MonsterDef::minHp, true),
               makeField("maxHp", &MonsterDef::maxHp, true),
+              makeField("ascMinHp", &MonsterDef::ascMinHp, false),
+              makeField("ascMaxHp", &MonsterDef::ascMaxHp, false),
               makeField("sprite", &MonsterDef::sprite, true),
               makeField("scale", &MonsterDef::scale, false),
               makeField("act", &MonsterDef::act, false),
+              makeField("actIds", &MonsterDef::actIds, false),
+              makeField("summonId", &MonsterDef::summonId, false),
+              makeField("isMinion", &MonsterDef::isMinion, false),
+              makeField("isEventOnly", &MonsterDef::isEventOnly, false),
               makeField("tint", &MonsterDef::tint, false),
               makeField("aiMode", &MonsterDef::aiMode, false),
               makeField("startPowers", &MonsterDef::startPowers, false),
@@ -276,7 +323,10 @@ ContentDatabase::ContentDatabase()
               makeField("name", &RelicDef::name, true),
               makeEnumField("tier", &RelicDef::tier, parseRelicTier, true),
               makeField("relicClass", &RelicDef::relicClass, false),
+              makeField("ancientUpgrade", &RelicDef::ancientUpgrade, false),
+              makeField("upgradedFrom", &RelicDef::upgradedFrom, false),
               makeField("multiplayerOnly", &RelicDef::multiplayerOnly, false),
+              makeField("singlePlayerOnly", &RelicDef::singlePlayerOnly, false),
               makeField("icon", &RelicDef::icon, true),
               makeField("desc", &RelicDef::desc, true),
               makeField("triggers", &RelicDef::triggers, false)
@@ -287,10 +337,25 @@ ContentDatabase::ContentDatabase()
               makeField("id", &PotionDef::id, true),
               makeField("name", &PotionDef::name, true),
               makeEnumField("rarity", &PotionDef::rarity, parsePotionRarity, true),
+              makeField("potionClass", &PotionDef::potionClass, false),
               makeEnumField("target", &PotionDef::target, parseTargetType, true),
               makeField("icon", &PotionDef::icon, true),
               makeField("value", &PotionDef::value, false),
-              makeField("desc", &PotionDef::desc, true)
+              makeField("desc", &PotionDef::desc, true),
+              makeField("effects", &PotionDef::effects, false)
+          }),
+      powers_(
+          [](const PowerDef& p) { return p.id; },
+          {
+              makeField("id", &PowerDef::id, true),
+              makeField("enName", &PowerDef::enName, false),
+              makeField("name", &PowerDef::name, true),
+              makeField("category", &PowerDef::category, false),
+              makeField("isDebuff", &PowerDef::isDebuff, false),
+              makeField("stackType", &PowerDef::stackType, false),
+              makeField("hook", &PowerDef::hook, false),
+              makeField("icon", &PowerDef::icon, false),
+              makeField("desc", &PowerDef::desc, false)
           }) {}
 
 bool ContentDatabase::loadFromDirectory(const std::string& dataDir, std::string* outError) {
@@ -303,6 +368,34 @@ bool ContentDatabase::loadFromDirectory(const std::string& dataDir, std::string*
     if (!relics_.loadFromFile(joinPath(dataDir, "relics.json"), outError)) return false;
     if (!potions_.loadFromFile(joinPath(dataDir, "potions.json"), outError)) return false;
     if (!loadEventsFile(joinPath(dataDir, "events.json"), outError, false)) return false;
+
+    // Optional STS2 expansion tables (gracefully ignored if absent in minimal test dirs)
+    auto readOptFile = [&](const std::string& fileName) -> std::string {
+        std::ifstream ifs(joinPath(dataDir, fileName), std::ios::binary);
+        if (!ifs) return {};
+        std::ostringstream ss;
+        ss << ifs.rdbuf();
+        return ss.str();
+    };
+    if (std::string t = readOptFile("powers.json"); !t.empty()) {
+        std::string ignored;
+        powers_.loadFromJsonString(t, &ignored);
+    }
+    ancients_.clear();
+    if (std::string t = readOptFile("ancients.json"); !t.empty()) {
+        std::string ignored;
+        loadAncientsJsonString(t, &ignored);
+    }
+    encounters_.clear();
+    if (std::string t = readOptFile("encounters.json"); !t.empty()) {
+        std::string ignored;
+        loadEncountersJsonString(t, &ignored);
+    }
+    achievements_.clear();
+    if (std::string t = readOptFile("achievements.json"); !t.empty()) {
+        std::string ignored;
+        loadAchievementsJsonString(t, &ignored);
+    }
 
     const std::string modsDir = defaultModsDirFromDataDir(dataDir);
     if (!modsDir.empty()) {
@@ -344,6 +437,30 @@ bool ContentDatabase::loadFromReader(TextReaderFn reader,
         return false;
     }
     if (!loadEventsJsonString(eventsText, outError, false)) return false;
+
+    std::string optText;
+    if (reader("powers.json", optText) && !optText.empty()) {
+        std::string ignored;
+        powers_.loadFromJsonString(optText, &ignored);
+    }
+    ancients_.clear();
+    optText.clear();
+    if (reader("ancients.json", optText) && !optText.empty()) {
+        std::string ignored;
+        loadAncientsJsonString(optText, &ignored);
+    }
+    encounters_.clear();
+    optText.clear();
+    if (reader("encounters.json", optText) && !optText.empty()) {
+        std::string ignored;
+        loadEncountersJsonString(optText, &ignored);
+    }
+    achievements_.clear();
+    optText.clear();
+    if (reader("achievements.json", optText) && !optText.empty()) {
+        std::string ignored;
+        loadAchievementsJsonString(optText, &ignored);
+    }
 
     if (!externalModsDir.empty()) {
         std::string modErr;
@@ -502,6 +619,11 @@ bool ContentDatabase::loadEventsJsonString(const std::string& jsonText, std::str
         if (item.HasMember("body") && item["body"].IsString()) ev.body = item["body"].GetString();
         if (item.HasMember("image") && item["image"].IsString()) ev.image = item["image"].GetString();
         if (item.HasMember("act") && item["act"].IsInt()) ev.act = item["act"].GetInt();
+        if (item.HasMember("actIds") && item["actIds"].IsArray()) {
+            for (const auto& aid : item["actIds"].GetArray()) {
+                if (aid.IsString()) ev.actIds.emplace_back(aid.GetString());
+            }
+        }
         if (item.HasMember("choices") && item["choices"].IsArray()) {
             for (const auto& ch : item["choices"].GetArray()) {
                 EventChoiceDef c;
@@ -532,16 +654,164 @@ bool ContentDatabase::loadEventsFile(const std::string& path, std::string* outEr
     return loadEventsJsonString(ss.str(), outError, upsertMode);
 }
 
+bool ContentDatabase::loadAncientsJsonString(const std::string& jsonText, std::string* outError) {
+    rapidjson::Document doc;
+    doc.Parse(jsonText.c_str());
+    if (doc.HasParseError() || !doc.IsArray()) {
+        if (outError) *outError = "Invalid ancients.json array";
+        return false;
+    }
+    ancients_.clear();
+    for (const auto& item : doc.GetArray()) {
+        if (!item.IsObject()) continue;
+        AncientDef a;
+        if (item.HasMember("id") && item["id"].IsString()) a.id = item["id"].GetString();
+        if (item.HasMember("enName") && item["enName"].IsString()) a.enName = item["enName"].GetString();
+        if (item.HasMember("name") && item["name"].IsString()) a.name = item["name"].GetString();
+        if (item.HasMember("subtitle") && item["subtitle"].IsString()) a.subtitle = item["subtitle"].GetString();
+        if (item.HasMember("quote") && item["quote"].IsString()) a.quote = item["quote"].GetString();
+        if (item.HasMember("fallbackImage") && item["fallbackImage"].IsString()) a.fallbackImage = item["fallbackImage"].GetString();
+        if (item.HasMember("acts") && item["acts"].IsArray()) {
+            for (const auto& actV : item["acts"].GetArray()) {
+                if (actV.IsString()) a.acts.emplace_back(actV.GetString());
+            }
+        }
+        if (item.HasMember("boons") && item["boons"].IsArray()) {
+            for (const auto& bV : item["boons"].GetArray()) {
+                if (!bV.IsObject()) continue;
+                AncientBoonDef b;
+                if (bV.HasMember("id") && bV["id"].IsString()) b.id = bV["id"].GetString();
+                if (bV.HasMember("relicId") && bV["relicId"].IsString()) b.relicId = bV["relicId"].GetString();
+                if (bV.HasMember("label") && bV["label"].IsString()) b.label = bV["label"].GetString();
+                if (bV.HasMember("effect") && bV["effect"].IsString()) b.effect = bV["effect"].GetString();
+                if (bV.HasMember("cost") && bV["cost"].IsString()) b.cost = bV["cost"].GetString();
+                if (bV.HasMember("multiplayerOnly") && bV["multiplayerOnly"].IsBool()) b.multiplayerOnly = bV["multiplayerOnly"].GetBool();
+                if (bV.HasMember("singlePlayerOnly") && bV["singlePlayerOnly"].IsBool()) b.singlePlayerOnly = bV["singlePlayerOnly"].GetBool();
+                a.boons.push_back(std::move(b));
+            }
+        }
+        if (!a.id.empty()) ancients_.push_back(std::move(a));
+    }
+    return true;
+}
+
+bool ContentDatabase::loadEncountersJsonString(const std::string& jsonText, std::string* outError) {
+    rapidjson::Document doc;
+    doc.Parse(jsonText.c_str());
+    if (doc.HasParseError() || !doc.IsArray()) {
+        if (outError) *outError = "Invalid encounters.json array";
+        return false;
+    }
+    encounters_.clear();
+    for (const auto& item : doc.GetArray()) {
+        if (!item.IsObject()) continue;
+        EncounterDef e;
+        if (item.HasMember("id") && item["id"].IsString()) e.id = item["id"].GetString();
+        if (item.HasMember("actId") && item["actId"].IsString()) e.actId = item["actId"].GetString();
+        if (item.HasMember("pool") && item["pool"].IsString()) e.pool = item["pool"].GetString();
+        if (item.HasMember("weight") && item["weight"].IsInt()) e.weight = std::max(1, item["weight"].GetInt());
+        if (item.HasMember("monsters") && item["monsters"].IsArray()) {
+            for (const auto& mV : item["monsters"].GetArray()) {
+                if (mV.IsString()) e.monsters.emplace_back(mV.GetString());
+            }
+        }
+        if (!e.id.empty() && !e.monsters.empty()) encounters_.push_back(std::move(e));
+    }
+    return true;
+}
+
+bool ContentDatabase::loadAchievementsJsonString(const std::string& jsonText, std::string* outError) {
+    rapidjson::Document doc;
+    doc.Parse(jsonText.c_str());
+    if (doc.HasParseError() || !doc.IsArray()) {
+        if (outError) *outError = "Invalid achievements.json array";
+        return false;
+    }
+    achievements_.clear();
+    for (const auto& item : doc.GetArray()) {
+        if (!item.IsObject()) continue;
+        AchievementDef ac;
+        if (item.HasMember("id") && item["id"].IsString()) ac.id = item["id"].GetString();
+        if (item.HasMember("enName") && item["enName"].IsString()) ac.enName = item["enName"].GetString();
+        if (item.HasMember("title") && item["title"].IsString()) ac.title = item["title"].GetString();
+        if (item.HasMember("desc") && item["desc"].IsString()) ac.desc = item["desc"].GetString();
+        if (item.HasMember("category") && item["category"].IsString()) ac.category = item["category"].GetString();
+        if (item.HasMember("triggerKey") && item["triggerKey"].IsString()) ac.triggerKey = item["triggerKey"].GetString();
+        if (item.HasMember("targetValue") && item["targetValue"].IsInt()) ac.targetValue = std::max(1, item["targetValue"].GetInt());
+        if (item.HasMember("secret") && item["secret"].IsBool()) ac.secret = item["secret"].GetBool();
+        if (!ac.id.empty()) achievements_.push_back(std::move(ac));
+    }
+    return true;
+}
+
 const CardDef* ContentDatabase::findCard(const std::string& id) const { return cards_.find(id); }
 const MonsterDef* ContentDatabase::findMonster(const std::string& id) const { return monsters_.find(id); }
 const RelicDef* ContentDatabase::findRelic(const std::string& id) const { return relics_.find(id); }
 const PotionDef* ContentDatabase::findPotion(const std::string& id) const { return potions_.find(id); }
+const PowerDef* ContentDatabase::findPower(const std::string& id) const { return powers_.find(id); }
 
 const EventDef* ContentDatabase::findEvent(const std::string& id) const {
     for (const auto& ev : events_) {
         if (ev.id == id) return &ev;
     }
     return nullptr;
+}
+
+const AncientDef* ContentDatabase::findAncient(const std::string& id) const {
+    for (const auto& a : ancients_) {
+        if (a.id == id) return &a;
+    }
+    return nullptr;
+}
+
+const EncounterDef* ContentDatabase::findEncounter(const std::string& id) const {
+    for (const auto& e : encounters_) {
+        if (e.id == id) return &e;
+    }
+    return nullptr;
+}
+
+const AchievementDef* ContentDatabase::findAchievement(const std::string& id) const {
+    for (const auto& a : achievements_) {
+        if (a.id == id) return &a;
+    }
+    return nullptr;
+}
+
+std::vector<const EncounterDef*> ContentDatabase::encountersByActAndPool(ActId actId, const std::string& pool) const {
+    const std::string key = actIdKey(actId);
+    std::vector<const EncounterDef*> out;
+    for (const auto& e : encounters_) {
+        if (e.actId == key && e.pool == pool) out.push_back(&e);
+    }
+    return out;
+}
+
+std::vector<const AncientDef*> ContentDatabase::ancientsForAct(ActId actId) const {
+    const std::string key = actIdKey(actId);
+    std::vector<const AncientDef*> out;
+    for (const auto& a : ancients_) {
+        if (std::find(a.acts.begin(), a.acts.end(), key) != a.acts.end()) {
+            out.push_back(&a);
+        }
+    }
+    return out;
+}
+
+std::vector<const EventDef*> ContentDatabase::eventsForAct(ActId actId) const {
+    const std::string key = actIdKey(actId);
+    const int actNum = actNumberForActId(actId);
+    std::vector<const EventDef*> out;
+    for (const auto& ev : events_) {
+        if (!ev.actIds.empty()) {
+            if (std::find(ev.actIds.begin(), ev.actIds.end(), key) != ev.actIds.end()) {
+                out.push_back(&ev);
+            }
+        } else if (ev.act == 0 || ev.act == actNum) {
+            out.push_back(&ev);
+        }
+    }
+    return out;
 }
 
 std::vector<const CardDef*> ContentDatabase::cardsByRarity(CardRarity rarity,
@@ -626,7 +896,9 @@ std::string ContentDatabase::contentFingerprint() const {
         h = hashU64(h, static_cast<std::uint64_t>(c->upgradedBlock));
         h = hashU64(h, static_cast<std::uint64_t>(c->magic));
         h = hashU64(h, static_cast<std::uint64_t>(c->upgradedMagic));
-        h = hashU64(h, (c->xCost ? 1ULL : 0ULL) | (c->multiplayerOnly ? 2ULL : 0ULL) | (c->exhaust ? 4ULL : 0ULL));
+        h = hashU64(h, (c->xCost ? 1ULL : 0ULL) | (c->multiplayerOnly ? 2ULL : 0ULL) | (c->exhaust ? 4ULL : 0ULL) |
+                       (c->sly ? 8ULL : 0ULL) | (c->eternal ? 16ULL : 0ULL) | (c->shoot ? 32ULL : 0ULL) |
+                       (c->dislodge ? 64ULL : 0ULL));
     }
 
     std::vector<const MonsterDef*> sortedMonsters;
@@ -681,6 +953,11 @@ std::string ContentDatabase::contentFingerprint() const {
             h = hashU64(h, static_cast<std::uint64_t>(ch.minGold));
         }
     }
+
+    h = hashU64(h, powers_.all().size());
+    h = hashU64(h, ancients_.size());
+    h = hashU64(h, encounters_.size());
+    h = hashU64(h, achievements_.size());
 
     static const char kHex[] = "0123456789abcdef";
     std::string out(16, '0');

@@ -1,0 +1,342 @@
+[
+  {
+    "id": "the_necrobinder",
+    "enName": "The Necrobinder",
+    "title": "死灵契约者",
+    "desc": "使用亡灵缚师通关一次。",
+    "category": "Victory",
+    "triggerKey": "win_class_necrobinder",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_ironclad",
+    "enName": "The Ironclad",
+    "title": "铁甲战士",
+    "desc": "使用铁甲战士通关一次。",
+    "category": "Victory",
+    "triggerKey": "win_class_ironclad",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_silent",
+    "enName": "The Silent",
+    "title": "静默猎手",
+    "desc": "使用静默猎手通关一次。",
+    "category": "Victory",
+    "triggerKey": "win_class_silent",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_regent",
+    "enName": "The Regent",
+    "title": "储君",
+    "desc": "使用储君通关一次。",
+    "category": "Victory",
+    "triggerKey": "win_class_regent",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_defect",
+    "enName": "The Defect",
+    "title": "故障机器人",
+    "desc": "使用故障机器人通关一次。",
+    "category": "Victory",
+    "triggerKey": "win_class_defect",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "demon",
+    "enName": "Demon",
+    "title": "恶魔",
+    "desc": "使用铁甲战士通关进阶 10。",
+    "category": "Ascension",
+    "triggerKey": "win_asc10_ironclad",
+    "targetValue": 10,
+    "secret": false
+  },
+  {
+    "id": "wraith",
+    "enName": "Wraith",
+    "title": "怨灵",
+    "desc": "使用静默猎手通关进阶 10。",
+    "category": "Ascension",
+    "triggerKey": "win_asc10_silent",
+    "targetValue": 10,
+    "secret": false
+  },
+  {
+    "id": "monarch",
+    "enName": "Monarch",
+    "title": "君王",
+    "desc": "使用储君通关进阶 10。",
+    "category": "Ascension",
+    "triggerKey": "win_asc10_regent",
+    "targetValue": 10,
+    "secret": false
+  },
+  {
+    "id": "lich",
+    "enName": "Lich",
+    "title": "巫妖",
+    "desc": "使用亡灵缚师通关进阶 10。",
+    "category": "Ascension",
+    "triggerKey": "win_asc10_necrobinder",
+    "targetValue": 10,
+    "secret": false
+  },
+  {
+    "id": "echo",
+    "enName": "Echo",
+    "title": "回响",
+    "desc": "使用故障机器人通关进阶 10。",
+    "category": "Ascension",
+    "triggerKey": "win_asc10_defect",
+    "targetValue": 10,
+    "secret": false
+  },
+  {
+    "id": "first_of_many",
+    "enName": "First of Many",
+    "title": "初战告捷",
+    "desc": "击败任意 1 名首领。",
+    "category": "Progression",
+    "triggerKey": "bosses_defeated",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_overgrowth",
+    "enName": "The Overgrowth",
+    "title": "繁茂丛林",
+    "desc": "击败繁茂丛林中的所有敌人。",
+    "category": "Bestiary",
+    "triggerKey": "act_enemies_overgrowth",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_underdocks",
+    "enName": "The Underdocks",
+    "title": "暗港",
+    "desc": "击败暗港中的所有敌人。",
+    "category": "Bestiary",
+    "triggerKey": "act_enemies_underdocks",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_hive",
+    "enName": "The Hive",
+    "title": "蜂巢",
+    "desc": "击败蜂巢中的所有敌人。",
+    "category": "Bestiary",
+    "triggerKey": "act_enemies_hive",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "the_glory",
+    "enName": "The Glory",
+    "title": "荣耀之域",
+    "desc": "击败荣耀之域中的所有敌人。",
+    "category": "Bestiary",
+    "triggerKey": "act_enemies_glory",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "true_ending",
+    "enName": "True Ending",
+    "title": "真实结局",
+    "desc": "完成第四幕。",
+    "category": "Progression",
+    "triggerKey": "complete_act4",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "historian",
+    "enName": "Historian",
+    "title": "历史学家",
+    "desc": "完成全部时间线。",
+    "category": "Meta",
+    "triggerKey": "complete_timeline",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "collector",
+    "enName": "Collector",
+    "title": "收藏家",
+    "desc": "发现所有卡牌。",
+    "category": "Collection",
+    "triggerKey": "discover_all_cards",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "explorer",
+    "enName": "Explorer",
+    "title": "探索者",
+    "desc": "遭遇所有事件。",
+    "category": "Collection",
+    "triggerKey": "discover_all_events",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "archaeologist",
+    "enName": "Archaeologist",
+    "title": "考古学家",
+    "desc": "发现所有遗物。",
+    "category": "Collection",
+    "triggerKey": "discover_all_relics",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "eternal_one",
+    "enName": "Eternal One",
+    "title": "永恒者",
+    "desc": "完成所有其他成就。",
+    "category": "Meta",
+    "triggerKey": "complete_all_achievements",
+    "targetValue": 33,
+    "secret": false
+  },
+  {
+    "id": "the_perfect_deck",
+    "enName": "The Perfect Deck",
+    "title": "完美牌组",
+    "desc": "在牌组中所有卡牌均已升级的状态下通关。",
+    "category": "Challenge",
+    "triggerKey": "win_fully_upgraded_deck",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "pact_fulfilled",
+    "enName": "Pact Fulfilled",
+    "title": "契约已成",
+    "desc": "在单场战斗中消耗 20 张牌。",
+    "category": "Combat",
+    "triggerKey": "exhaust_cards_in_combat",
+    "targetValue": 20,
+    "secret": false
+  },
+  {
+    "id": "heaviest_blade",
+    "enName": "Heaviest Blade",
+    "title": "最重之刃",
+    "desc": "单次攻击造成 999 点伤害。",
+    "category": "Combat",
+    "triggerKey": "single_hit_damage",
+    "targetValue": 999,
+    "secret": false
+  },
+  {
+    "id": "already_dead",
+    "enName": "Already Dead",
+    "title": "已成定局",
+    "desc": "对单个敌人施加 999 层厄运。",
+    "category": "Combat",
+    "triggerKey": "single_enemy_doom",
+    "targetValue": 999,
+    "secret": false
+  },
+  {
+    "id": "milk",
+    "enName": "Milk",
+    "title": "牛奶",
+    "desc": "使奥斯蒂获得 50 点力量。",
+    "category": "Combat",
+    "triggerKey": "osty_strength",
+    "targetValue": 50,
+    "secret": false
+  },
+  {
+    "id": "blade_fit_for_a_monarch",
+    "enName": "Blade Fit for a Monarch",
+    "title": "王者之刃",
+    "desc": "锻造出一把至少造成 999 点伤害的君王之刃。",
+    "category": "Combat",
+    "triggerKey": "sovereign_blade_damage",
+    "targetValue": 999,
+    "secret": false
+  },
+  {
+    "id": "suns_in_the_sky",
+    "enName": "Suns in the Sky",
+    "title": "群星耀空",
+    "desc": "同时拥有 20 颗星辰。",
+    "category": "Combat",
+    "triggerKey": "max_stars_at_once",
+    "targetValue": 20,
+    "secret": false
+  },
+  {
+    "id": "sneaky_sly",
+    "enName": "Sneaky Sly",
+    "title": "狡黠连击",
+    "desc": "通过单张牌触发狡黠连续打出 5 张牌。",
+    "category": "Combat",
+    "triggerKey": "sly_chain_play",
+    "targetValue": 5,
+    "secret": false
+  },
+  {
+    "id": "a_few_drops",
+    "enName": "A Few Drops",
+    "title": "寥寥数滴",
+    "desc": "对单个敌人施加 99 层中毒。",
+    "category": "Combat",
+    "triggerKey": "single_enemy_poison",
+    "targetValue": 99,
+    "secret": false
+  },
+  {
+    "id": "locked",
+    "enName": "Locked",
+    "title": "隐藏成就",
+    "desc": "该成就的具体条件仍处于保密状态……",
+    "category": "Secret",
+    "triggerKey": "secret_locked",
+    "targetValue": 1,
+    "secret": true
+  },
+  {
+    "id": "unnecessary_clutter",
+    "enName": "Unnecessary Clutter",
+    "title": "身无长物",
+    "desc": "在不获取任何额外遗物的情况下通关。",
+    "category": "Challenge",
+    "triggerKey": "win_no_relics",
+    "targetValue": 1,
+    "secret": false
+  },
+  {
+    "id": "playing_cards_is_fun",
+    "enName": "Playing Cards Is Fun",
+    "title": "出牌真好玩",
+    "desc": "在单个回合内打出 20 张牌。",
+    "category": "Combat",
+    "triggerKey": "cards_played_in_turn",
+    "targetValue": 20,
+    "secret": false
+  },
+  {
+    "id": "a_lot_of_stairs",
+    "enName": "A Lot of Stairs",
+    "title": "漫漫长阶",
+    "desc": "累计攀登 10,000 层。",
+    "category": "Meta",
+    "triggerKey": "total_floors_climbed",
+    "targetValue": 10000,
+    "secret": false
+  }
+]

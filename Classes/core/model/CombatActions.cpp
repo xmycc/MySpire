@@ -89,6 +89,12 @@ void DamageAction::execute(CombatEngine& ctx) {
                         ctx.bus().publish(RelicTriggeredEvent{"beating_remnant", player.uid});
                     }
                 }
+                if (remaining > 0 && player.powers().has(PowerId::Buffer)) {
+                    player.powers().apply(PowerId::Buffer, -1, false);
+                    ctx.bus().publish(PowerChangedEvent{true, MonsterInstanceId::invalid(), PowerId::Buffer, player.powers().get(PowerId::Buffer), -1, player.uid});
+                    hit.blocked += remaining;
+                    remaining = 0;
+                }
                 hit.hpLost = player.takeUnblockedHpLoss(remaining);
             }
         }
@@ -124,6 +130,17 @@ void DamageAction::execute(CombatEngine& ctx) {
 
     if (type_ == DamageType::Normal) {
         m->attacksReceivedByPlayerThisTurn[actor.uid.value()] += 1;
+        if (m->impaledArrows > 0) {
+            m->impaleHitCounter += 1;
+            if (m->impaleHitCounter >= 3) {
+                m->impaleHitCounter = 0;
+                ctx.dislodgeOneArrowFromMonster(m->uid);
+            }
+        }
+        if (actor.powers().has(PowerId::Vigor)) {
+            actor.powers().remove(PowerId::Vigor);
+            ctx.bus().publish(PowerChangedEvent{true, MonsterInstanceId::invalid(), PowerId::Vigor, 0, -1, actor.uid});
+        }
     }
 
     const HitResolution hit = DamageCalculator::resolveIncomingHit(*m, dmg, type_, false, false);
@@ -435,6 +452,50 @@ void EnemyExecuteIntentAction::execute(CombatEngine& ctx) {
         }
     }
 
+    // 0b. Burning ticks at start of enemy's turn (Thorns damage, maintains >=1U Pyro, halves stacks)
+    if (m->powers().has(PowerId::ElemBurning)) {
+        const int burnDmg = m->powers().get(PowerId::ElemBurning);
+        const HitResolution bhit = DamageCalculator::resolveIncomingHit(*m, burnDmg, DamageType::Thorns, false, false);
+        ctx.recordPlayerDamageDealt(bhit.hpLost);
+        ctx.bus().publish(DamageDealtEvent{
+            false, m->uid, MonsterInstanceId::invalid(), bhit.hpLost, bhit.blocked, DamageType::Thorns, !m->isAlive()
+        });
+        if (!m->isAlive()) {
+            ctx.onMonsterDied(*m);
+            ctx.checkEndOfCombatConditions();
+            return;
+        }
+        if (!m->powers().has(PowerId::ElemPyro)) {
+            m->powers().set(PowerId::ElemPyro, 1);
+            ctx.bus().publish(PowerChangedEvent{false, m->uid, PowerId::ElemPyro, 1, 1});
+        }
+        const int nextBurn = burnDmg / 2;
+        if (nextBurn <= 0) {
+            m->powers().remove(PowerId::ElemBurning);
+            ctx.bus().publish(PowerChangedEvent{false, m->uid, PowerId::ElemBurning, 0, -burnDmg});
+        } else {
+            m->powers().set(PowerId::ElemBurning, nextBurn);
+            ctx.bus().publish(PowerChangedEvent{false, m->uid, PowerId::ElemBurning, nextBurn, nextBurn - burnDmg});
+        }
+        if ((m->defId == "slime_boss" || m->defId == "acid_slime_l" || m->defId == "spike_slime_l") &&
+            !m->splitTriggered && m->hp() * 2 <= m->maxHp()) {
+            m->splitTriggered = true;
+            ctx.spawnSplitSlimes(m->uid);
+            return;
+        }
+    }
+
+    // 0c. Frozen: Normal/Elite skip their entire turn intent; Boss executes at 50% damage suppression.
+    if (m->powers().has(PowerId::ElemFrozen) && m->tier != MonsterTier::Boss) {
+        m->moveHistory.push_back(m->intent.moveId);
+        m->turnCount += 1;
+        for (PowerId changed : m->powers().tickEndOfRound()) {
+            ctx.bus().publish(PowerChangedEvent{false, m->uid, changed, m->powers().get(changed), -1});
+        }
+        ctx.actions().emplaceTop<DoomCheckAction>(m->uid);
+        return;
+    }
+
     const MonsterIntent intent = m->intent;
     m->moveHistory.push_back(intent.moveId);
     m->turnCount += 1;
@@ -719,6 +780,94 @@ void TempStrengthDownAction::execute(CombatEngine& ctx) {
             ctx.actions().emplaceTop<DamageAction>(m->uid, sadDmg, DamageType::Thorns, true, false, MonsterInstanceId::invalid(), actor.uid);
         }
     }
+}
+
+void ChannelOrbAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.channelOrb(type_, actorId_);
+}
+
+void EvokeOrbAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    for (int i = 0; i < std::max(1, count_); ++i) {
+        ctx.evokeOrb(actorId_);
+    }
+}
+
+void AddOrbSlotAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.increaseOrbSlots(delta_, actorId_);
+}
+
+void ShootArrowAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.shootArrow(target_, baseDamage_, actorId_);
+}
+
+void DislodgeArrowsAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.dislodgeArrows(target_, actorId_);
+}
+
+void GainArrowAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.gainArrow(delta_, actorId_);
+}
+
+void ApplyCustomPowerAction::execute(CombatEngine& ctx) {
+    if (amount_ == 0 || powerKey_.empty() || ctx.isCombatOver()) return;
+    if (targetIsPlayer_) {
+        Player& p = resolvePlayer(ctx, playerId_);
+        if (!p.isAlive()) return;
+        p.powers().applyCustom(powerKey_, amount_, isDebuff_);
+    } else {
+        Monster* m = ctx.findMonster(targetMonster_);
+        if (!m || !m->isAlive()) return;
+        m->powers().applyCustom(powerKey_, amount_, isDebuff_);
+    }
+}
+
+void GainGoldAction::execute(CombatEngine& ctx) {
+    if (amount_ <= 0) return;
+    Player& p = resolvePlayer(ctx, actorId_);
+    p.gold += amount_;
+}
+
+void RandomizeHandCostAction::execute(CombatEngine& ctx) {
+    ctx.randomizeHandCosts(actorId_);
+}
+
+void ElementalAttackAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.executeElementalAttack(target_, baseDamage_, element_, gauge_, heavyHit_, actorId_, extraFlat_, ignoreBlock_, shatterMult_, nullptr);
+}
+
+void ElementalAttackAllAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    std::vector<MonsterInstanceId> targets;
+    for (const auto& m : ctx.monsters()) {
+        if (m.isAlive()) targets.push_back(m.uid);
+    }
+    for (MonsterInstanceId uid : targets) {
+        Monster* m = ctx.findMonster(uid);
+        if (!m || !m->isAlive()) continue;
+        ctx.executeElementalAttack(uid, baseDamage_, element_, gauge_, heavyHit_, actorId_, extraFlat_, false, shatterMult_, nullptr);
+    }
+}
+
+void ApplyElementAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.applyElementToMonster(target_, element_, gauge_, actorId_, heavyHit_, false, 0, 1, nullptr);
+}
+
+void GainDendroCoresAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.gainDendroCore(count_, actorId_);
+}
+
+void DetonateDendroCoresAction::execute(CombatEngine& ctx) {
+    if (ctx.isCombatOver()) return;
+    ctx.detonateDendroCores(maxCount_, catalyst_, preferredTarget_, actorId_);
 }
 
 } // namespace spire

@@ -1,241 +1,1802 @@
 [
   {
-    "id":"neow",
-    "title":"涅奥的赐福",
-    "image":"event_neow",
-    "body":"“醒来吧……爬塔者。在踏入高塔之前，选择一份来自深渊的低语赐福。”",
-    "choices":[
-      {"id":"neow_maxhp","label":"[生命滋养] 最大生命值 +8","effect":"gain_max_hp:8"},
-      {"id":"neow_gold","label":"[丰厚赏金] 获得 100 金币","effect":"gain_gold:100"},
-      {"id":"neow_relic","label":"[随机遗物] 获得 1 件普通遗物","effect":"gain_relic:Common"},
-      {"id":"neow_colorless","label":"[异界秘典] 获得 1 张稀有随机无色牌","effect":"gain_colorless_card:Rare"},
-      {"id":"neow_upgrade","label":"[铁匠之魂] 升级牌组中的 1 张牌","effect":"upgrade_card:1"}
+    "id": "brain_leech",
+    "title": "脑蛭",
+    "body": "一只渴望知识的脑髓水蛭“噗通”落在你的头顶，将念头刺入你的脑海：“共享知识？？？”",
+    "image": "event_brain_leech",
+    "act": 0,
+    "actIds": [
+      "overgrowth",
+      "underdocks",
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "bl_share",
+        "label": "[共享知识] 从 5 张随机牌中选择 1 张加入牌组（必选）",
+        "effect": "choose_card_from_n:5:1",
+        "minGold": 0
+      },
+      {
+        "id": "bl_rip",
+        "label": "[扯下水蛭] 失去 5 点生命，获得 1 次无色牌奖励",
+        "effect": "hp_loss_colorless_reward:5",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"big_fish",
-    "title":"大鱼",
-    "image":"event_big_fish",
-    "body":"昏暗的长廊天花板上悬垂着三件奇异的物品：一根诱人的香蕉、一个糖霜甜甜圈，以及一只密封的铁盒。",
-    "choices":[
-      {"id":"bf_banana","label":"[香蕉] 回复 33% 最大生命值","effect":"heal_percent:33"},
-      {"id":"bf_donut","label":"[甜甜圈] 最大生命值 +5","effect":"gain_max_hp:5"},
-      {"id":"bf_box","label":"[铁盒] 获得 1 件随机遗物，但加入 1 张诅咒“受伤”","effect":"relic_and_curse:injury"}
+    "id": "crystal_sphere",
+    "title": "水晶球",
+    "body": "你走进一间神秘小屋，算命师热情地迎了上来：“我早就预见到你会来了！签下免责声明，让我们用占卜揭晓你的命运吧。”",
+    "image": "event_shining_light",
+    "act": 0,
+    "actIds": [
+      "hive",
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "cs_pay",
+        "label": "[揭晓未来] 花费 51~99 金币，占卜 3 次（可揭露金币、药水、卡牌等）",
+        "effect": "pay_gold_divine:75:3",
+        "minGold": 100
+      },
+      {
+        "id": "cs_debt",
+        "label": "[分期付款] 获得诅咒“债务”，占卜 6 次（可完整揭露 4×4 遗物）",
+        "effect": "curse_and_divine:debt:6",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"the_cleric",
-    "title":"牧师",
-    "image":"event_the_cleric",
-    "body":"一位披着灰袍的古怪牧师正守护着一座微光祭坛：“需要净化，还是疗愈，旅人？”",
-    "choices":[
-      {"id":"cleric_heal","label":"[疗愈] 花费 35 金币：回复 25% 最大生命值","effect":"pay_gold_heal:35:25","minGold":35},
-      {"id":"cleric_purify","label":"[净化] 花费 50 金币：从牌组移除 1 张牌","effect":"pay_gold_remove:50","minGold":50},
-      {"id":"cleric_leave","label":"[离开] 礼貌地告别","effect":"leave"}
+    "id": "doll_room",
+    "title": "玩偶室",
+    "body": "你闯入一间摆满诡异人偶的密室，低语汇成喧嚣的合唱，它们齐声呼唤你选走其中一个。",
+    "image": "event_living_wall",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "dr_random",
+        "label": "[随手抓取] 随机获得 1 件人偶遗物（宾邦 / 风的女儿 / 抱抱先生）",
+        "effect": "grant_random_from_list:bing_bong,daughter_of_the_wind,mr_struggles",
+        "minGold": 0
+      },
+      {
+        "id": "dr_time",
+        "label": "[仔细端详] 失去 5 点生命，从 2 件人偶遗物中选择 1 件",
+        "effect": "hp_loss_choose_relic:5:2:bing_bong,daughter_of_the_wind,mr_struggles",
+        "minGold": 0
+      },
+      {
+        "id": "dr_examine",
+        "label": "[逐一甄别] 失去 15 点生命，从 3 件人偶遗物中选择 1 件",
+        "effect": "hp_loss_choose_relic:15:3:bing_bong,daughter_of_the_wind,mr_struggles",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"golden_idol",
-    "title":"黄金神像",
-    "image":"event_golden_idol",
-    "body":"石座上供奉着一尊闪烁金光的古代神像，四周的地板隐约透出机关缝隙……",
-    "choices":[
-      {"id":"gi_smash","label":"[强夺硬扛] 获得金神像遗物，但受到 25% 最大生命的陷阱伤害","effect":"golden_idol_damage:25"},
-      {"id":"gi_hide","label":"[谨慎撤离] 获得金神像遗物，永久减少 8% 最大生命","effect":"golden_idol_maxhp:8"},
-      {"id":"gi_leave","label":"[放弃] 不冒这个险","effect":"leave"}
+    "id": "fake_merchant",
+    "title": "商人？？？",
+    "body": "一位可疑的男子掀开地毯，以 43~57 金币兜售各种粗制滥造的“仿冒遗物”。如果你身怀污浊药水，或许能识破他的真面目……",
+    "image": "event_the_cleric",
+    "act": 0,
+    "actIds": [
+      "hive",
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "fm_buy",
+        "label": "[购买仿品] 花费约 50 金币，购入 1 件随机仿冒遗物（共售 6 件）",
+        "effect": "fake_merchant_buy:50",
+        "minGold": 50
+      },
+      {
+        "id": "fm_throw",
+        "label": "[投掷污浊药水] 触发与冒牌商人的战斗，胜利得 300 金币、全部在售仿品及商人的地毯？？？",
+        "effect": "fake_merchant_fight",
+        "minGold": 0
+      },
+      {
+        "id": "fm_leave",
+        "label": "[转身离开] 不买假货",
+        "effect": "leave",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"living_wall",
-    "title":"活体墙壁",
-    "image":"event_living_wall",
-    "body":"前方石墙突然浮现出三张低语的石面：‘遗忘过去，蜕变当下，或是成长未来？’",
-    "choices":[
-      {"id":"lw_forget","label":"[遗忘] 从牌组中移除 1 张牌","effect":"remove_card:1"},
-      {"id":"lw_change","label":"[蜕变] 将 1 张牌随机变换为另一张牌","effect":"transform_card:1"},
-      {"id":"lw_grow","label":"[成长] 升级牌组中的 1 张牌","effect":"upgrade_card:1"}
+    "id": "potion_courier",
+    "title": "药水快递员",
+    "body": "空气中弥漫着酸臭味，你发现一具倒地的药水快递员尸体，身旁留着一批污浊药水，纸条写着“收件人：商人”。",
+    "image": "event_scrap_ooze",
+    "act": 0,
+    "actIds": [
+      "hive",
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "pc_grab",
+        "label": "[拿走药水] 获得 3 瓶污浊药水",
+        "effect": "gain_specific_potion:foul_potion:3",
+        "minGold": 0
+      },
+      {
+        "id": "pc_ransack",
+        "label": "[翻找背包] 获得 1 瓶随机罕见药水",
+        "effect": "gain_random_potion:Uncommon:1",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"shining_light",
-    "title":"圣光",
-    "image":"event_shining_light",
-    "body":"一道刺目的金色光柱倾泻在洞窟中央，触碰它会灼烧肉体，却也能淬炼你的武器。",
-    "choices":[
-      {"id":"sl_enter","label":"[踏入圣光] 失去 20% 最大生命，随机升级 2 张牌","effect":"shining_light:20:2"},
-      {"id":"sl_leave","label":"[绕行] 安静离开","effect":"leave"}
+    "id": "ranwid_the_elder",
+    "title": "长者兰伟德",
+    "body": "你遇到了此生见过最年迈的老者：“我们又见面了……我是兰维德！”可你对他毫无印象。",
+    "image": "event_the_cleric",
+    "act": 0,
+    "actIds": [
+      "hive",
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "rw_potion",
+        "label": "[交出药水] 失去 1 瓶指定药水，获得 1 件随机遗物",
+        "effect": "trade_potion_for_relic:1",
+        "minGold": 0
+      },
+      {
+        "id": "rw_gold",
+        "label": "[支付金币] 花费 100 金币，获得 1 件随机遗物",
+        "effect": "pay_gold_relic:100:Random",
+        "minGold": 100
+      },
+      {
+        "id": "rw_relic",
+        "label": "[交换遗物] 失去 1 件指定遗物，获得 2 件随机遗物",
+        "effect": "trade_relic_for_relics:1:2",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"scrap_ooze",
-    "title":"废料软泥",
-    "image":"event_scrap_ooze",
-    "body":"一团酸液软泥正包裹着闪闪发光的宝物，你可以伸手去掏……如果足够幸运的话。",
-    "choices":[
-      {"id":"so_reach","label":"[伸手搜寻] 受到 5 点伤害，50% 概率获得随机遗物","effect":"scrap_ooze:5:50"},
-      {"id":"so_leave","label":"[离开] 保持双手完好","effect":"leave"}
+    "id": "relic_trader",
+    "title": "遗物交换商",
+    "body": "拐角处立着一道披风黑影，猛然敞开斗篷露出琳琅满目的可疑藏品：“欢迎！想换点什么？”",
+    "image": "event_golden_idol",
+    "act": 0,
+    "actIds": [
+      "hive",
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "rt_top",
+        "label": "[上方交易] 用 1 件指定遗物交换另 1 件遗物",
+        "effect": "trade_relic_for_relics:1:1",
+        "minGold": 0
+      },
+      {
+        "id": "rt_mid",
+        "label": "[中部交易] 用 1 件指定遗物交换另 1 件遗物",
+        "effect": "trade_relic_for_relics:1:1",
+        "minGold": 0
+      },
+      {
+        "id": "rt_bot",
+        "label": "[下方交易] 用 1 件指定遗物交换另 1 件遗物",
+        "effect": "trade_relic_for_relics:1:1",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"brain_leech",
-    "title":"脑髓水蛭",
-    "image":"event_brain_leech",
-    "body":"一只泛着幽蓝荧光的寄生水蛭蠕动在祭坛古卷旁，似乎渴望与你交换禁忌的战斗记忆。",
-    "choices":[
-      {"id":"bl_share","label":"[共享知识] 随机获得 1 张本职业普通牌","effect":"gain_random_card:Common"},
-      {"id":"bl_rip","label":"[强行扯下] 失去 5 点生命，随机获得 1 张已升级的稀有牌","effect":"hp_loss_random_rare:5"},
-      {"id":"bl_leave","label":"[避开] 静悄悄地通过","effect":"leave"}
+    "id": "room_full_of_cheese",
+    "title": "满屋芝士",
+    "body": "这间密室里全是芝士！蜡烛是芝士，家具是芝士，就连轰然关上的门也是芝士！",
+    "image": "event_room_full_of_cheese",
+    "act": 0,
+    "actIds": [
+      "overgrowth",
+      "underdocks",
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "rfc_gorge",
+        "label": "[狼吞虎咽] 从 8 张不重复的随机普通牌中选择 2 张加入牌组",
+        "effect": "choose_card_rarity_from_n:Common:8:2",
+        "minGold": 0
+      },
+      {
+        "id": "rfc_search",
+        "label": "[深入搜寻] 失去 14 点生命，获得特殊遗物“天选芝士”",
+        "effect": "hp_loss_specific_relic:14:chosen_cheese",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"tea_master",
-    "title":"茶艺大师",
-    "image":"event_tea_master",
-    "body":"弥漫着幽香的石亭中，一位长袍隐士正煮着沸腾的骨茶：“喝一杯暖心茶，还是带件小玩意上路？”",
-    "choices":[
-      {"id":"tm_bone","label":"[骨茶之礼] 花费 50 金币：获得 1 件随机普通遗物","effect":"pay_gold_relic:50:Common","minGold":50},
-      {"id":"tm_ember","label":"[烬火香茗] 花费 90 金币：回复 20 点生命并随机升级 1 张牌","effect":"pay_gold_heal_upgrade:90:20","minGold":90},
-      {"id":"tm_refuse","label":"[匆忙拒绝] 失礼离去时不慎受创，失去 4 点生命","effect":"hp_loss_leave:4"}
+    "id": "self_help_book",
+    "title": "自助指南",
+    "body": "地上躺着一本染血的古书《征服高塔的 3 个绝招》，书页渗出鲜血，让人怀疑要不要翻阅。",
+    "image": "event_tablet_of_truth",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "shb_back",
+        "label": "[翻看封底] 为 1 张攻击牌附魔【锐利 2】",
+        "effect": "enchant_card_type:Attack:sharp:2",
+        "minGold": 0
+      },
+      {
+        "id": "shb_rand",
+        "label": "[随机翻页] 为 1 张技能牌附魔【灵巧 2】",
+        "effect": "enchant_card_type:Skill:nimble:2",
+        "minGold": 0
+      },
+      {
+        "id": "shb_all",
+        "label": "[通读全书] 为 1 张能力牌附魔【迅捷 2】",
+        "effect": "enchant_card_type:Power:swift:2",
+        "minGold": 0
+      },
+      {
+        "id": "shb_leave",
+        "label": "[继续前行] 仅在无可用卡牌时出现",
+        "effect": "leave",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"room_full_of_cheese",
-    "title":"奶酪密室",
-    "image":"event_room_full_of_cheese",
-    "body":"推开厚重的地下铁门，整间石室竟然堆满了香气浓郁的黄金陈年奶酪与被老鼠啃过的古老宝箱。",
-    "choices":[
-      {"id":"rfc_eat","label":"[大快朵颐] 回复 16 点生命并获得 1 张随机普通牌","effect":"heal_and_card:16:Common"},
-      {"id":"rfc_deep","label":"[深入翻找] 承受 14 点伤害，获得特殊遗物“天选奶酪”","effect":"hp_loss_specific_relic:14:chosen_cheese"},
-      {"id":"rfc_leave","label":"[克制离开] 不贪口腹之欲","effect":"leave"}
+    "id": "slippery_bridge",
+    "title": "滑脚木桥",
+    "body": "踏上摇摇欲坠的木桥时骤降暴雨，狂风几乎要把你吹入深渊。",
+    "image": "event_living_wall",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "sb_overcome",
+        "label": "[克服难关] 从牌组中移除指定的 1 张牌",
+        "effect": "remove_specific_random_card:1",
+        "minGold": 0
+      },
+      {
+        "id": "sb_hold",
+        "label": "[死死抓住] 失去 3 点生命（每次递增 +1），重新随机上述要移除的牌",
+        "effect": "hp_loss_reroll_remove:3",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"byrdonis_nest",
-    "title":"羽龙之巢",
-    "image":"event_byrdonis_nest",
-    "body":"悬崖峭壁上的巨大藤巢中散落着闪耀的金属碎片与几枚尚有余温的羽龙巨蛋。",
-    "choices":[
-      {"id":"bn_scraps","label":"[拾取金屑] 获得 85 金币，回复 10 点生命","effect":"gold_and_heal:85:10"},
-      {"id":"bn_smash","label":"[摧毁巢穴] 最大生命值提高 7 点","effect":"gain_max_hp:7"},
-      {"id":"bn_steal","label":"[冒险深探] 失去 10 点生命，获得 1 件随机罕见遗物","effect":"hp_loss_relic_tier:10:Uncommon"}
+    "id": "stone_of_all_time",
+    "title": "永恒之石",
+    "body": "荒废的庭院中央矗立着一块铭刻着“永恒之石”的巨岩，仿佛整座庭院都是围绕它建造而成。",
+    "image": "event_tablet_of_truth",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "sat_lift",
+        "label": "[饮药举石] 失去 1 瓶随机药水，最大生命值提高 10",
+        "effect": "lose_random_potion_max_hp:10",
+        "minGold": 0
+      },
+      {
+        "id": "sat_push",
+        "label": "[全力推动] 失去 6 点生命，为 1 张攻击牌附魔【精力充沛 8】",
+        "effect": "hp_loss_enchant:6:Attack:vigorous:8",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"aroma_of_chaos",
-    "title":"混沌幽香",
-    "image":"event_aroma_of_chaos",
-    "body":"两尊奇异香炉正升腾起紫金交错的迷雾，深吸一口仿佛能改写记忆与兵器的本质。",
-    "choices":[
-      {"id":"aoc_transform","label":"[混沌重塑] 选择牌组中 1 张牌进行随机蜕变","effect":"transform_card:1"},
-      {"id":"aoc_upgrade","label":"[灵光淬炼] 选择牌组中 1 张牌进行升级","effect":"upgrade_card:1"},
-      {"id":"aoc_leave","label":"[屏息离开] 不受迷雾影响","effect":"leave"}
+    "id": "symbiote",
+    "title": "共生体",
+    "body": "一团古老而邪恶的漆黑共生息肉正缓慢蠕动，低声呼唤你靠近……",
+    "image": "event_brain_leech",
+    "act": 0,
+    "actIds": [
+      "hive",
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "sym_approach",
+        "label": "[靠近共生] 为 1 张攻击牌附魔【腐化】",
+        "effect": "enchant_card_type:Attack:corrupted:1",
+        "minGold": 0
+      },
+      {
+        "id": "sym_fire",
+        "label": "[烈焰焚毁] 选择牌组中的 1 张牌进行转化",
+        "effect": "transform_card:1",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"tablet_of_truth",
-    "title":"真理石碑",
-    "image":"event_tablet_of_truth",
-    "body":"碑面铭刻着高塔最古老的秘文，石碑下方竟生长着一株散发微光的巨型奇异蘑菇。",
-    "choices":[
-      {"id":"tt_decipher","label":"[破译铭文] 最大生命值减少 3 点，随机升级 2 张牌","effect":"maxhp_loss_upgrade_random:3:2"},
-      {"id":"tt_mushroom","label":"[采摘巨菇] 获得特殊遗物“巨型蘑菇”（+20 最大生命，首回合少抽 2 张）","effect":"grant_specific_relic:big_mushroom"},
-      {"id":"tt_rest","label":"[静坐歇息] 回复 20 点生命","effect":"heal_flat:20"}
+    "id": "tea_master",
+    "title": "茶艺大师",
+    "body": "你走进一间幽暗宁静的茶屋，衣着考究的茶师微笑着指向架上明码标价的名贵茶叶。",
+    "image": "event_tea_master",
+    "act": 0,
+    "actIds": [
+      "overgrowth",
+      "underdocks",
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "tm_bone",
+        "label": "[骨茶] 花费 50 金币：获得骨茶（下场战斗开始时升级初始手牌）",
+        "effect": "pay_gold_relic_specific:50:bone_tea",
+        "minGold": 50
+      },
+      {
+        "id": "tm_ember",
+        "label": "[余烬茶] 花费 150 金币：获得余烬茶（接下来 5 场战斗开始时获得 2 点力量）",
+        "effect": "pay_gold_relic_specific:150:ember_tea",
+        "minGold": 150
+      },
+      {
+        "id": "tm_discourtesy",
+        "label": "[无礼之茶] 拒绝购茶：获得无礼之茶（下场战斗开始时洗入 2 张晕眩）",
+        "effect": "grant_specific_relic:tea_of_discourtesy",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"vampire_altar",
-    "title":"猩红祭坛",
-    "image":"event_brain_leech",
-    "act":2,
-    "body":"城市的下水道深处隐藏着一座古老的猩红祭坛，祭坛边陈列着闪烁的圣杯与金币。",
-    "choices":[
-      {"id":"va_blood","label":"[献祭鲜血] 失去 14 点生命，获得 1 件稀有遗物","effect":"hp_loss_relic_tier:14:Rare"},
-      {"id":"va_heal","label":"[轻触圣水] 回复 18 点生命","effect":"heal_flat:18"},
-      {"id":"va_leave","label":"[离开] 保持警惕","effect":"leave"}
+    "id": "the_future_of_potions",
+    "title": "药水的未来？",
+    "body": "拐角处矗立着一台轰鸣旋转的巨型压缩机，似乎能将液态药水压缩成可直接吞服的卡牌精华片！",
+    "image": "event_scrap_ooze",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "fp_common",
+        "label": "[投入普通药水] 失去指定普通药水，获得 1 次已升级的普通牌奖励",
+        "effect": "trade_potion_for_upgraded_card:Common",
+        "minGold": 0
+      },
+      {
+        "id": "fp_uncommon",
+        "label": "[投入罕见药水] 失去指定罕见药水，获得 1 次已升级的罕见牌奖励",
+        "effect": "trade_potion_for_upgraded_card:Uncommon",
+        "minGold": 0
+      },
+      {
+        "id": "fp_rare",
+        "label": "[投入稀有/事件药水] 失去指定稀有或事件药水，获得 1 次已升级的稀有牌奖励",
+        "effect": "trade_potion_for_upgraded_card:Rare",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"colosseum_pit",
-    "title":"角斗场残骸",
-    "image":"event_golden_idol",
-    "act":2,
-    "body":"曾经人声鼎沸的地下竞技场如今化作废墟，砂土之下仍埋藏着战利品与淬炼锻台。",
-    "choices":[
-      {"id":"cp_gold","label":"[搜刮角斗场] 获得 120 金币","effect":"gain_gold:120"},
-      {"id":"cp_upg","label":"[战火重铸] 选择 1 张牌升级","effect":"upgrade_card:1"},
-      {"id":"cp_leave","label":"[离开] 不做停留","effect":"leave"}
+    "id": "the_legends_were_true",
+    "title": "传说是真的",
+    "body": "黑暗的密室被一束顶光照亮，身后大门紧闭。光柱下方的石台上静静摆着一张藏宝图。",
+    "image": "event_golden_idol",
+    "act": 1,
+    "actIds": [
+      "overgrowth",
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "lwt_map",
+        "label": "[夺走藏宝图] 将【藏宝图】加入牌组",
+        "effect": "add_card:spoils_map",
+        "minGold": 0
+      },
+      {
+        "id": "lwt_exit",
+        "label": "[寻找出口] 失去 8 点生命，获得 1 瓶随机药水",
+        "effect": "hp_loss_random_potion:8:1",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"know_all_library",
-    "title":"万象图书馆",
-    "image":"event_tablet_of_truth",
-    "act":2,
-    "body":"数万册悬浮的精装典籍在微光中缓慢翻页，似乎在等待一名合适的读者。",
-    "choices":[
-      {"id":"lib_read","label":"[研读秘典] 回复 33% 生命","effect":"heal_percent:33"},
-      {"id":"lib_rare","label":"[抄录孤本] 失去 12 点生命，获得 1 张已升级稀有牌","effect":"hp_loss_random_rare:12"},
-      {"id":"lib_colorless","label":"[翻阅无色卷轴] 获得 1 张无色稀有牌","effect":"gain_colorless_card:Rare"}
+    "id": "this_or_that",
+    "title": "这个还是那个？",
+    "body": "岔路前方摆着两个简单粗暴的选择：要这个，还是要那个？",
+    "image": "event_big_fish",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "tot_this",
+        "label": "[选这个] 失去 6 点生命，获得 41~68 金币",
+        "effect": "hp_loss_gold_range:6:41:68",
+        "minGold": 0
+      },
+      {
+        "id": "tot_that",
+        "label": "[选那个] 将诅咒【笨拙】加入牌组，获得 1 件随机遗物",
+        "effect": "relic_and_curse:clumsy",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"cursed_tome_city",
-    "title":"禁忌秘典",
-    "image":"event_living_wall",
-    "act":2,
-    "body":"一只被锁链封印的黑色典籍正在低语：只要你敢翻开最后一页，古老的遗物便归你所有。",
-    "choices":[
-      {"id":"ct_take","label":"[强行翻阅] 失去 15 点生命，获得 1 件稀有遗物","effect":"hp_loss_relic_tier:15:Rare"},
-      {"id":"ct_remove","label":"[焚毁邪念] 从牌组中移除 1 张牌","effect":"remove_card:1"},
-      {"id":"ct_leave","label":"[合上书籍] 安静离开","effect":"leave"}
+    "id": "war_historian_repy",
+    "title": "战史学家 付袭",
+    "body": "你遇到了战史学者瑞皮。他凝视着你手中的提灯钥匙，示意你可以在铁笼与宝箱之间择一开启。",
+    "image": "event_tablet_of_truth",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "whr_cage",
+        "label": "[解锁铁笼] 失去【提灯钥匙】，获得遗物【历史课】",
+        "effect": "lose_card_grant_relic:lantern_key:history_course",
+        "minGold": 0
+      },
+      {
+        "id": "whr_chest",
+        "label": "[解锁宝箱] 失去【提灯钥匙】，获得 2 瓶随机药水与 2 件随机遗物",
+        "effect": "lose_card_potions_relics:lantern_key:2:2",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"mind_bloom_beyond",
-    "title":"心智绽放",
-    "image":"event_shining_light",
-    "act":3,
-    "body":"终幕边界的纯白空间里，你的念头能直接具象化为无穷财富或极致的技艺。",
-    "choices":[
-      {"id":"mb_upg","label":"[极致觉醒] 最大生命减少 5 点，随机升级 3 张牌","effect":"maxhp_loss_upgrade_random:5:3"},
-      {"id":"mb_rich","label":"[物欲具现] 获得 1 件随机遗物与 1 张诅咒牌【受伤】","effect":"relic_and_curse:injury"},
-      {"id":"mb_heal","label":"[平心静气] 回复 25 点生命","effect":"heal_flat:25"}
+    "id": "welcome_to_wongos",
+    "title": "欢迎来到旺购百货",
+    "body": "霓虹灯牌嗡嗡作响，旺购大卖场的店员热情高喊：“欢迎光临旺购！每次消费都能累计旺购积分，满 2000 分即送感恩徽章！”",
+    "image": "event_golden_idol",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "ww_bargain",
+        "label": "[旺购特价区] 花费 100 金币，获得 1 件随机普通遗物（+32 积分）",
+        "effect": "pay_gold_relic:100:Common",
+        "minGold": 100
+      },
+      {
+        "id": "ww_featured",
+        "label": "[旺购精选] 花费 200 金币，获得 1 件展示中的稀有遗物（+16 积分）",
+        "effect": "pay_gold_relic:200:Rare",
+        "minGold": 200
+      },
+      {
+        "id": "ww_mystery",
+        "label": "[旺购神秘盒] 花费 300 金币，获得旺购神秘券（5 场战斗后获得 3 件遗物，+8 积分）",
+        "effect": "pay_gold_relic_specific:300:wongos_mystery_ticket",
+        "minGold": 300
+      },
+      {
+        "id": "ww_leave",
+        "label": "[直接离开] 降级牌组中的 1 张随机牌",
+        "effect": "downgrade_random_card:1",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"winding_halls_beyond",
-    "title":"无尽回廊",
-    "image":"event_aroma_of_chaos",
-    "act":3,
-    "body":"扭曲的紫水晶长廊不断改变几何形态，空间乱流正在拉扯你手中的兵器。",
-    "choices":[
-      {"id":"wh_trans","label":"[穿过裂缝] 选择 1 张牌进行随机蜕变","effect":"transform_card:1"},
-      {"id":"wh_rem","label":"[舍弃执念] 从牌组中移除 1 张牌","effect":"remove_card:1"},
-      {"id":"wh_leave","label":"[原路突围] 失去 8 点生命离开","effect":"hp_loss_leave:8"}
+    "id": "aroma_of_chaos",
+    "title": "混沌芳香",
+    "body": "穿过茂密灌木步入空地，一阵混合着花香与腐朽气息的奇异迷雾扑面而来，令世界在眼前扭曲蜕变。",
+    "image": "event_aroma_of_chaos",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "aoc_transform",
+        "label": "[放手沉浸] 选择牌组中的 1 张牌进行转化",
+        "effect": "transform_card:1",
+        "minGold": 0
+      },
+      {
+        "id": "aoc_upgrade",
+        "label": "[保持自制] 选择牌组中的 1 张牌进行升级",
+        "effect": "upgrade_card:1",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"sensory_stone_beyond",
-    "title":"记忆棱晶",
-    "image":"event_neow",
-    "act":3,
-    "body":"三枚漂浮的无色棱晶记录着历代攀塔者的无上战术与终极记忆。",
-    "choices":[
-      {"id":"ss_c1","label":"[触碰纯净棱晶] 获得 1 张无色稀有牌","effect":"gain_colorless_card:Rare"},
-      {"id":"ss_c2","label":"[深度共鸣] 失去 10 点生命，获得 1 张已升级稀有牌","effect":"hp_loss_random_rare:10"},
-      {"id":"ss_leave","label":"[无视] 继续前进","effect":"leave"}
+    "id": "byrdonis_nest",
+    "title": "多尼斯异鸟巢",
+    "body": "一只巨大的蹒跚巨兽赶跑了受伤的绿异鸟，岩壁巢穴中留下一枚无人看守的巨蛋。你的肚子咕咕叫了起来……",
+    "image": "event_byrdonis_nest",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "bn_eat",
+        "label": "[吃掉巨蛋] 最大生命值提高 7",
+        "effect": "gain_max_hp:7",
+        "minGold": 0
+      },
+      {
+        "id": "bn_take",
+        "label": "[带走巨蛋] 将【多尼斯异鸟蛋】加入牌组",
+        "effect": "add_card:byrdonis_egg",
+        "minGold": 0
+      }
     ]
   },
   {
-    "id":"moai_head_beyond",
-    "title":"远古巨石像",
-    "image":"event_byrdonis_nest",
-    "act":3,
-    "body":"一座高耸入云的巨型石像正在凝视你，石像张开巨口似乎愿意回应虔诚的献祭。",
-    "choices":[
-      {"id":"mh_heal","label":"[献祭最大生命] 最大生命减少 4 点，回复 50% 生命","effect":"maxhp_loss_heal_percent:4:50"},
-      {"id":"mh_gold","label":"[拾取神像馈赠] 获得 150 金币","effect":"gain_gold:150"},
-      {"id":"mh_leave","label":"[离开] 默然前行","effect":"leave"}
+    "id": "dense_vegetation",
+    "title": "茂密的植被",
+    "body": "前方藤蔓密布、寸步难行，但穿透枝叶可以隐约看见金币闪光，或是原地歇息一晚——不过周围沙沙作响。",
+    "image": "event_aroma_of_chaos",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "dv_trudge",
+        "label": "[硬闯密林] 失去 8 点生命，获得 61~99 金币",
+        "effect": "hp_loss_gold_range:8:61:99",
+        "minGold": 0
+      },
+      {
+        "id": "dv_rest",
+        "label": "[原地歇息] 按火堆比例回复生命，但与 4 只蠕虫进入战斗",
+        "effect": "rest_heal_and_fight:wriggler:4",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "jungle_maze_adventure",
+    "title": "丛林迷宫奇遇",
+    "body": "密林深处有一座盘根错节的天然迷宫，你可以孤身冒险追求横财，也可以结伴安全穿越。",
+    "image": "event_byrdonis_nest",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "jma_solo",
+        "label": "[单人探险] 失去 18 点生命，获得 135~165 金币",
+        "effect": "hp_loss_gold_range:18:135:165",
+        "minGold": 0
+      },
+      {
+        "id": "jma_join",
+        "label": "[携手同行] 获得 35~65 金币",
+        "effect": "gain_gold_range:35:65",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "luminous_choir",
+    "title": "冷光合唱团",
+    "body": "菌丝与血肉交织的穹顶散发着幽光，低沉的圣咏仿佛在索取供奉，又仿佛邀请你伸手探入其中。",
+    "image": "event_shining_light",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "lc_flesh",
+        "label": "[探入血肉] 移除 2 张牌，但将诅咒【孢子心智】加入牌组",
+        "effect": "remove_cards_and_curse:2:spore_mind",
+        "minGold": 0
+      },
+      {
+        "id": "lc_tribute",
+        "label": "[献上供奉] 花费 100~149 金币，获得 1 件随机遗物",
+        "effect": "pay_gold_relic:125:Random",
+        "minGold": 149
+      }
+    ]
+  },
+  {
+    "id": "morphic_grove",
+    "title": "变形灵林谷",
+    "body": "林地中的古树能随人群共鸣而改变形态，它们要求你舍弃全部身家作为蜕变的代价。",
+    "image": "event_aroma_of_chaos",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "mg_group",
+        "label": "[融入群落] 失去全部金币，转化 2 张牌",
+        "effect": "lose_all_gold_transform:2",
+        "minGold": 100
+      },
+      {
+        "id": "mg_loner",
+        "label": "[独行其道] 最大生命值提高 5",
+        "effect": "gain_max_hp:5",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "sapphire_seed",
+    "title": "蓝宝石种子",
+    "body": "一粒绽放蓝宝石光泽的奇异种子躺在你脚边，既可以直接吞食，也能用灵力催发滋养。",
+    "image": "event_big_fish",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "ss_consume",
+        "label": "[吞食种子] 回复 9 点生命，并升级 1 张牌",
+        "effect": "heal_and_upgrade:9:1",
+        "minGold": 0
+      },
+      {
+        "id": "ss_plant",
+        "label": "[播种滋养] 为 1 张牌附魔【已播种】",
+        "effect": "enchant_card_type:Any:sown:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "tablet_of_truth",
+    "title": "真理石板",
+    "body": "古老的真理石碑矗立在丛林空地，你可以直接砸碎它汲取生机，也可以逐层付出最大生命破译铭文。",
+    "image": "event_tablet_of_truth",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "tt_smash",
+        "label": "[砸碎石碑] 回复 20 点生命",
+        "effect": "heal_flat:20",
+        "minGold": 0
+      },
+      {
+        "id": "tt_decipher",
+        "label": "[破译铭文] 失去 3 点最大生命，随机升级 1 张牌（可继续破译：6/12/24/剩余全部，最终升级整副牌组）",
+        "effect": "maxhp_loss_upgrade_random:3:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "unrest_site",
+    "title": "无休之处",
+    "body": "看似适合扎营的空地却弥漫着令人毛骨悚然的恶意，四周枯树仿佛随时都会压垮你的梦境。",
+    "image": "event_living_wall",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "us_rest",
+        "label": "[强行安睡] 回复至满生命，获得诅咒【劣质睡眠】",
+        "effect": "heal_full_and_curse:poor_sleep",
+        "minGold": 0
+      },
+      {
+        "id": "us_kill",
+        "label": "[砍伐枯树] 失去 8 点最大生命，获得 1 件随机遗物",
+        "effect": "maxhp_loss_relic:8",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "wellspring",
+    "title": "泉水",
+    "body": "清澈的泉水从苔藓石缝中汩汩涌出，据说既能装瓶带走，也能洗净牌组中的冗余——只是需要付出一丝愧疚。",
+    "image": "event_big_fish",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "ws_bottle",
+        "label": "[装瓶取水] 获得 1 瓶随机药水",
+        "effect": "gain_random_potion:Random:1",
+        "minGold": 0
+      },
+      {
+        "id": "ws_bathe",
+        "label": "[泉中沐浴] 移除 1 张牌，将诅咒【内疚】加入牌组",
+        "effect": "remove_cards_and_curse:1:guilty",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "whispering_hollow",
+    "title": "低语空谷",
+    "body": "空心古树的树洞里传来轻柔的呢喃，仿佛愿意用瓶装珍品换取你的金币，或是给你一个温暖却刺痛的拥抱。",
+    "image": "event_aroma_of_chaos",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "wh_gold",
+        "label": "[交易金币] 花费 26~44 金币，获得 2 瓶随机药水",
+        "effect": "pay_gold_potions:35:2",
+        "minGold": 44
+      },
+      {
+        "id": "wh_hug",
+        "label": "[拥抱古树] 失去 9 点生命，选择 1 张牌进行转化",
+        "effect": "hp_loss_transform:9:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "wood_carvings",
+    "title": "木雕",
+    "body": "树桩上整齐摆放着三枚精细木雕：飞鸟、盘蛇与圆环。",
+    "image": "event_byrdonis_nest",
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "choices": [
+      {
+        "id": "wc_bird",
+        "label": "[飞鸟] 将 1 张初始牌转化为【啄击】",
+        "effect": "transform_starter_into:peck",
+        "minGold": 0
+      },
+      {
+        "id": "wc_snake",
+        "label": "[盘蛇] 为 1 张牌附魔【蜿蜒】",
+        "effect": "enchant_card_type:Any:slither:1",
+        "minGold": 0
+      },
+      {
+        "id": "wc_torus",
+        "label": "[圆环] 将 1 张初始牌转化为【圆环之韧】",
+        "effect": "transform_starter_into:toric_toughness",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "abyssal_baths",
+    "title": "深渊浴场",
+    "body": "幽暗的港底蒸腾着滚烫的黑色温泉，浸泡其中能淬炼体魄，却也会越来越烫……",
+    "image": "event_scrap_ooze",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "ab_immerse",
+        "label": "[浸入深泉] 最大生命值 +2，受到 3 点伤害（可继续停留，伤害逐次 +1：4/5/6……）",
+        "effect": "gain_max_hp_and_damage:2:3",
+        "minGold": 0
+      },
+      {
+        "id": "ab_abstain",
+        "label": "[克制远离] 回复 10 点生命",
+        "effect": "heal_flat:10",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "doors_of_light_and_dark",
+    "title": "光与暗的门扉",
+    "body": "潮湿的石道尽头并排立着两扇门：一扇流淌温暖金光，一扇吞噬一切暗影。",
+    "image": "event_shining_light",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "dld_light",
+        "label": "[光明之门] 升级 1 张牌",
+        "effect": "upgrade_card:1",
+        "minGold": 0
+      },
+      {
+        "id": "dld_dark",
+        "label": "[黑暗之门] 移除 1 张牌",
+        "effect": "remove_card:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "drowning_beacon",
+    "title": "淹水灯塔",
+    "body": "半淹没在海水中的灯塔仍闪烁着幽蓝微光，塔顶似乎架着一枚奇异的菲涅耳透镜。",
+    "image": "event_golden_idol",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "db_bottle",
+        "label": "[收集泉水] 获得 1 瓶【辉光药水】",
+        "effect": "gain_specific_potion:glowwater_potion:1",
+        "minGold": 0
+      },
+      {
+        "id": "db_climb",
+        "label": "[攀爬灯塔] 失去 13 点最大生命，获得遗物【菲涅耳透镜】",
+        "effect": "maxhp_loss_specific_relic:13:fresnel_lens",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "endless_conveyor",
+    "title": "无尽传送带",
+    "body": "一间永不停歇的回转寿司带在暗港大厅中缓缓转动，每份神秘菜品只需 40 金币，第 5 份必为海朋克沙拉！",
+    "image": "event_room_full_of_cheese",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "ec_grab",
+        "label": "[夹取菜品] 花费 40 金币，随机获得一份菜品增益（鱼子酱+4最大生命、蛤蜊卷+10生命、辣脆虾升级牌等）",
+        "effect": "pay_gold_conveyor_dish:40",
+        "minGold": 40
+      },
+      {
+        "id": "ec_observe",
+        "label": "[观摩厨师] 随机升级 1 张牌",
+        "effect": "upgrade_random_card:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "punch_off",
+    "title": "重拳出击",
+    "body": "两台略微受损的拳击构装体正在废弃码头互相挥拳，旁边的货架上赫然摆着一件遗物。",
+    "image": "event_scrap_ooze",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "po_nab",
+        "label": "[趁乱顺手牵羊] 获得诅咒【受伤】与 1 件随机遗物",
+        "effect": "relic_and_curse:injury",
+        "minGold": 0
+      },
+      {
+        "id": "po_fight",
+        "label": "[我全都要打] 迎战 2 台略微受损的拳击构装体，胜利获得 1 件遗物、1 瓶药水及标准战斗奖励",
+        "effect": "event_combat_relic_potion:punch_construct:2",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "spiraling_whirlpool",
+    "title": "螺旋漩涡",
+    "body": "暗港中央旋转着一道令人目眩的深邃漩涡，既能从中领悟旋转之力，也能啜饮其水疗伤。",
+    "image": "event_brain_leech",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "sw_observe",
+        "label": "[凝视漩涡] 为 1 张基础打击或防御牌附魔【螺旋】",
+        "effect": "enchant_card_type:Starter:spiral:1",
+        "minGold": 0
+      },
+      {
+        "id": "sw_drink",
+        "label": "[饮用漩涡之水] 回复最大生命值的 33%",
+        "effect": "heal_percent:33",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "the_sunken_statue",
+    "title": "沉没雕像",
+    "body": "幽暗水面下沉睡着一尊古老石像，手中紧握一柄石化巨剑，周围散落着金币。",
+    "image": "event_golden_idol",
+    "act": 1,
+    "actIds": [
+      "overgrowth",
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "tss_sword",
+        "label": "[拔出石剑] 获得遗物【石之剑】（击败 5 名精英后蜕变）",
+        "effect": "grant_specific_relic:sword_of_stone",
+        "minGold": 0
+      },
+      {
+        "id": "tss_dive",
+        "label": "[潜入水中] 失去 7 点生命，获得 101~121 金币",
+        "effect": "hp_loss_gold_range:7:101:121",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "sunken_treasury",
+    "title": "淹水金库",
+    "body": "沉船宝库内陈列着两只宝箱：一只半掩朴素，另一只则溢满耀眼金光与不祥贪欲。",
+    "image": "event_golden_idol",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "st_first",
+        "label": "[打开第一只宝箱] 获得 52~68 金币",
+        "effect": "gain_gold_range:52:68",
+        "minGold": 0
+      },
+      {
+        "id": "st_second",
+        "label": "[打开第二只宝箱] 获得 303~363 金币，但加入诅咒【贪婪】",
+        "effect": "gold_range_and_curse:303:363:greed",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "trash_heap",
+    "title": "垃圾堆",
+    "body": "堆积如山的垃圾堆里隐约闪烁着金属与旧卡片的光泽，翻找它恐怕会刮伤双手。",
+    "image": "event_scrap_ooze",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "th_dive",
+        "label": "[扎进垃圾堆] 失去 8 点生命，随机获得黑石护符/捕梦网/手钻/巨口储蓄罐/发条靴之一",
+        "effect": "hp_loss_choose_relic:8:1:darkstone_periapt,dream_catcher,hand_drill,maw_bank,the_boot",
+        "minGold": 0
+      },
+      {
+        "id": "th_junk",
+        "label": "[捡拾杂物] 获得 100 金币并从特定 10 张杂牌中随机获得 1 张",
+        "effect": "gain_gold_and_random_card:100",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "waterlogged_scriptorium",
+    "title": "水漫缮写室",
+    "body": "浸水的抄经室里陈列着浸血墨水、触手羽毛笔与带刺海绵，散发着咸湿的墨香。",
+    "image": "event_tablet_of_truth",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "wls_ink",
+        "label": "[血腥墨水] 最大生命值提高 6",
+        "effect": "gain_max_hp:6",
+        "minGold": 0
+      },
+      {
+        "id": "wls_quill",
+        "label": "[触手羽笔] 花费 55 金币，为 1 张牌附魔【稳定】",
+        "effect": "pay_gold_enchant:55:steady:1",
+        "minGold": 55
+      },
+      {
+        "id": "wls_sponge",
+        "label": "[带刺海绵] 花费 120 金币，为 2 张牌附魔【稳定】",
+        "effect": "pay_gold_enchant:120:steady:2",
+        "minGold": 120
+      }
+    ]
+  },
+  {
+    "id": "waterfall_of_obvious_secrets",
+    "title": "明显有秘密的瀑布",
+    "body": "一座“毫无隐蔽感”的瀑布后方竟然真的藏着一名怪人，你可以选择与他交好、动粗或谈判。",
+    "image": "event_big_fish",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "wos_nice",
+        "label": "[友善交流] 获得卡牌【脏污匕首】",
+        "effect": "add_card:dingy_dagger",
+        "minGold": 0
+      },
+      {
+        "id": "wos_beat",
+        "label": "[痛殴一顿] 获得 1 件随机遗物，但加入 2 张诅咒【内疚】",
+        "effect": "relic_and_curse:guilty:2",
+        "minGold": 0
+      },
+      {
+        "id": "wos_neg",
+        "label": "[友好谈判] 花费 70 金币，获得 1 张随机稀有牌",
+        "effect": "pay_gold_random_rare:70",
+        "minGold": 70
+      }
+    ]
+  },
+  {
+    "id": "wuppy_in_trouble",
+    "title": "落难瓦皮",
+    "body": "一只可怜的小伍比陷入了困境，你必须决定是立刻冒险相救、谨慎施援，还是冷漠离开。",
+    "image": "event_byrdonis_nest",
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "choices": [
+      {
+        "id": "wit_help",
+        "label": "[立即相救] 加入诅咒【受伤】，获得 60 生命的小伍比宠物",
+        "effect": "curse_and_pet:injury:wuppy:60",
+        "minGold": 0
+      },
+      {
+        "id": "wit_cautious",
+        "label": "[谨慎施救] 失去当前生命的 5%，获得 30 生命的小伍比宠物",
+        "effect": "hp_percent_and_pet:5:wuppy:30",
+        "minGold": 0
+      },
+      {
+        "id": "wit_ignore",
+        "label": "[置之不理] 获得 1 瓶随机药水",
+        "effect": "gain_random_potion:Random:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "amalgamator",
+    "title": "熔合者",
+    "body": "一台轰鸣的蜂巢融合装置可以将你两张基础招式锤炼合并为更强力的终极版本。",
+    "image": "event_living_wall",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "am_strikes",
+        "label": "[融合打击] 移除 2 张基础打击，将【终极打击】加入牌组",
+        "effect": "merge_basics:strike:2:ultimate_strike",
+        "minGold": 0
+      },
+      {
+        "id": "am_defends",
+        "label": "[融合防御] 移除 2 张基础防御，将【终极防御】加入牌组",
+        "effect": "merge_basics:defend:2:ultimate_defend",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "bugslayer",
+    "title": "害虫杀手",
+    "body": "一位满身甲虫粘液的猎虫专家热情地向你传授针对蜂巢虫群的独门秘技。",
+    "image": "event_scrap_ooze",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "bs_exterminate",
+        "label": "[学习歼灭技] 将【歼灭】加入牌组",
+        "effect": "add_card:exterminate",
+        "minGold": 0
+      },
+      {
+        "id": "bs_squash",
+        "label": "[学习碾压技] 将【碾扁】加入牌组",
+        "effect": "add_card:squash",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "colorful_philosophers",
+    "title": "色彩哲学家",
+    "body": "身着异色长袍的哲学家们围坐争辩，随机现身 3 位，各自愿意馈赠本职业普通/罕见/稀有各 1 张牌奖励。",
+    "image": "event_aroma_of_chaos",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "cp_red",
+        "label": "[红袍学者] 获得 3 次铁甲战士职业牌奖励（普/罕/稀各 1）",
+        "effect": "other_class_card_rewards:Ironclad:3",
+        "minGold": 0
+      },
+      {
+        "id": "cp_green",
+        "label": "[绿袍学者] 获得 3 次静默猎手职业牌奖励（普/罕/稀各 1）",
+        "effect": "other_class_card_rewards:Silent:3",
+        "minGold": 0
+      },
+      {
+        "id": "cp_orange",
+        "label": "[橙袍学者] 获得 3 次储君职业牌奖励（普/罕/稀各 1）",
+        "effect": "other_class_card_rewards:Regent:3",
+        "minGold": 0
+      },
+      {
+        "id": "cp_pink",
+        "label": "[粉袍学者] 获得 3 次亡灵缚师职业牌奖励（普/罕/稀各 1）",
+        "effect": "other_class_card_rewards:Necrobinder:3",
+        "minGold": 0
+      },
+      {
+        "id": "cp_blue",
+        "label": "[蓝袍学者] 获得 3 次故障机器人职业牌奖励（普/罕/稀各 1）",
+        "effect": "other_class_card_rewards:Defect:3",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "colossal_flower",
+    "title": "巨大花卉",
+    "body": "一朵如城堡般巨大的食人花绽放在蜂巢中央，越往花蕊深处探取，回报越丰厚，但花蜜的灼痛也越剧烈。",
+    "image": "event_big_fish",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "cf_lvl1",
+        "label": "[提取花蜜] 获得 35 金币",
+        "effect": "gain_gold:35",
+        "minGold": 0
+      },
+      {
+        "id": "cf_deep",
+        "label": "[深入花心] 失去 5 点生命继续深入（2 层 75 金币/-6 HP；3 层 135 金币或 -7 HP 得【花粉核心】）",
+        "effect": "colossal_flower_delve:5:6:7:pollinous_core",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "field_of_man_sized_holes",
+    "title": "人形洞穴之地",
+    "body": "荒野上密布着人形岩洞，其中一个的轮廓仿佛完全为你量身打造，散发着诡异的召唤力……",
+    "image": "event_living_wall",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "fmsh_enter",
+        "label": "[钻入你的岩洞] 为 1 张牌附魔【完美契合】",
+        "effect": "enchant_card_type:Any:perfect_fit:1",
+        "minGold": 0
+      },
+      {
+        "id": "fmsh_resist",
+        "label": "[抗拒诱惑] 移除 2 张牌，但加入诅咒【凡庸】",
+        "effect": "remove_cards_and_curse:2:normality",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "infested_automaton",
+    "title": "被寄生的自动机械",
+    "body": "一具爬满蜂巢寄生虫的破旧构装体倚靠在墙壁边，核心仍在断断续续地释放微光。",
+    "image": "event_scrap_ooze",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "ia_study",
+        "label": "[研究机体] 随机获得 1 张能力牌",
+        "effect": "gain_random_card_type:Power",
+        "minGold": 0
+      },
+      {
+        "id": "ia_core",
+        "label": "[触碰核心] 随机获得 1 张 0 费牌",
+        "effect": "gain_random_zero_cost_card",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "the_lost_wisp",
+    "title": "迷失鬼火",
+    "body": "一团迷失方向的幽蓝鬼火在廊道中轻轻跳动，四周散落着被遗忘的金币。",
+    "image": "event_shining_light",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "tlw_capture",
+        "label": "[捕获鬼火] 加入诅咒【腐朽】，获得遗物【迷失鬼火】",
+        "effect": "relic_and_curse_specific:lost_wisp:decay",
+        "minGold": 0
+      },
+      {
+        "id": "tlw_search",
+        "label": "[搜寻周边] 获得 45~75 金币",
+        "effect": "gain_gold_range:45:75",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "museum_of_torture",
+    "title": "酷刑博物馆",
+    "body": "阴森的刑具陈列馆里摆放着一件件散发不祥气息的古老器物，一旦继续深入，就必须付出代价才能脱身。",
+    "image": "event_living_wall",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "mot_take",
+        "label": "[取走展品] 随机获得黑曜石钳/指钳/酷刑项圈之一，并加入 1 张随机诅咒",
+        "effect": "grant_random_relic_and_random_curse",
+        "minGold": 0
+      },
+      {
+        "id": "mot_break",
+        "label": "[强行挣脱] 失去 10 点最大生命",
+        "effect": "maxhp_loss:10",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "spirit_grafter",
+    "title": "灵魂嫁接者",
+    "body": "一名擅长灵体嫁接的诡异医师提出要为你修补残躯——只是代价可能是一丝异化，或是一阵剧痛。",
+    "image": "event_brain_leech",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "sg_allow",
+        "label": "[接受嫁接] 回复 25 点生命，并将【蜕变】加入牌组",
+        "effect": "heal_and_add_card:25:metamorphosis",
+        "minGold": 0
+      },
+      {
+        "id": "sg_reject",
+        "label": "[坚决拒绝] 失去 10 点生命，升级 1 张牌",
+        "effect": "hp_loss_upgrade:10:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "the_lantern_key",
+    "title": "灯火钥匙",
+    "body": "你在虫巢深处拾获了一枚发光的神秘提灯钥匙，但黑暗中一名神秘骑士正盯着你。",
+    "image": "event_golden_idol",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "lk_return",
+        "label": "[归还钥匙] 获得 100 金币",
+        "effect": "gain_gold:100",
+        "minGold": 0
+      },
+      {
+        "id": "lk_keep",
+        "label": "[据为己有] 迎战【神秘骑士】，胜利获得【提灯钥匙】（解锁第三幕战史学者瑞皮）",
+        "effect": "event_combat_grant_card:mysterious_knight:lantern_key",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "zen_weaver",
+    "title": "修禅织网者",
+    "body": "一位优雅的多足禅师正在丝线间静坐冥想，愿意以金币为资粮指导你修剪心灵的冗余。",
+    "image": "event_tea_master",
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "choices": [
+      {
+        "id": "zw_breath",
+        "label": "[呼吸吐纳] 花费 25 金币，将【开悟】加入牌组",
+        "effect": "pay_gold_add_card:25:enlightenment",
+        "minGold": 25
+      },
+      {
+        "id": "zw_emo",
+        "label": "[情绪觉察] 花费 125 金币，移除 1 张牌",
+        "effect": "pay_gold_remove:125:1",
+        "minGold": 125
+      },
+      {
+        "id": "zw_needle",
+        "label": "[蛛丝针灸] 花费 250 金币，移除 2 张牌",
+        "effect": "pay_gold_remove:250:2",
+        "minGold": 250
+      }
+    ]
+  },
+  {
+    "id": "battleworn_dummy",
+    "title": "战痕累累的训练假人",
+    "body": "一座饱经战火的训练假人启动了挑战模式！你需要在 3 个回合内击倒它才能赢得对应奖励。",
+    "image": "event_scrap_ooze",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "bd_1",
+        "label": "[档位 1] 3 回合内击败 75 生命假人：获得 1 瓶随机药水",
+        "effect": "dummy_challenge:75:3:potion",
+        "minGold": 0
+      },
+      {
+        "id": "bd_2",
+        "label": "[档位 2] 3 回合内击败 150 生命假人：随机升级 2 张牌",
+        "effect": "dummy_challenge:150:3:upgrade_2",
+        "minGold": 0
+      },
+      {
+        "id": "bd_3",
+        "label": "[档位 3] 3 回合内击败 300 生命假人：获得 1 件随机遗物",
+        "effect": "dummy_challenge:300:3:relic",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "grave_of_the_forgotten",
+    "title": "遗忘之墓",
+    "body": "无名荒坟前飘荡着哀怨的亡魂低语，诉说着被世人遗忘的真相。",
+    "image": "event_living_wall",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "gf_accept",
+        "label": "[接纳遗忘之魂] 获得遗物【遗忘之魂】",
+        "effect": "grant_specific_relic:forgotten_soul",
+        "minGold": 0
+      },
+      {
+        "id": "gf_truth",
+        "label": "[直面真相] 加入诅咒【腐朽】，为 1 张带消耗的牌附魔【魂之力量】",
+        "effect": "curse_and_enchant_exhaust:decay:souls_power",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "hungry_for_mushrooms",
+    "title": "蘑菇饥渴",
+    "body": "两株奇异的巨大菌菇生长在祭坛两侧：一株厚重如山，一株芬芳醉人。",
+    "image": "event_big_fish",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "hm_big",
+        "label": "[大蘑菇] 获得特殊遗物【大蘑菇】（最大生命 +20，每场战斗首回合少抽 2 张牌）",
+        "effect": "grant_specific_relic:big_mushroom",
+        "minGold": 0
+      },
+      {
+        "id": "hm_fragrant",
+        "label": "[芳香蘑菇] 获得遗物【芳香蘑菇】（拾起时失去 15 点生命并随机升级 2~3 张牌）",
+        "effect": "grant_specific_relic:fragrant_mushroom",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "reflections",
+    "title": "镜中倒影  影倒中镜",
+    "body": "这是什么地方？一切仿佛都倒错颠倒……？倒颠错倒都仿佛切一？方地么什是这",
+    "image": "event_shining_light",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "ref_touch",
+        "label": "[触碰镜面] 随机降级 2 张牌，随机升级 4 张牌",
+        "effect": "downgrade_and_upgrade:2:4",
+        "minGold": 0
+      },
+      {
+        "id": "ref_shatter",
+        "label": "[击碎镜面] 复制你的整副牌组，但加入诅咒【厄运缠身】",
+        "effect": "duplicate_deck_and_curse:bad_luck",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "the_round_tea_party",
+    "title": "圆桌茶会",
+    "body": "华丽的圆桌茶会正在进行，宾客们举杯邀请你痛饮这杯散发奇香的“王室佳酿”。",
+    "image": "event_tea_master",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "rtp_enjoy",
+        "label": "[享受茶会] 回复至满生命，但获得遗物【王室猛毒】（每场战斗开始失去 4 生命）",
+        "effect": "heal_full_and_relic:royal_poison",
+        "minGold": 0
+      },
+      {
+        "id": "rtp_fight",
+        "label": "[挑起争端] 失去 11 点生命，获得 1 件随机遗物",
+        "effect": "hp_loss_relic_tier:11:Random",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "shrine_of_the_warlord",
+    "title": "战将神龛",
+    "body": "一座宏伟的战神神龛矗立眼前，供奉着武器、巨盾与一对羽翼——若你此幕未曾见过坦克斯，神龛将为你敞开。",
+    "image": "event_golden_idol",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "sow_weapon",
+        "label": "[拿取武器] 将【强力武器】加入牌组",
+        "effect": "add_card:mighty_weapon",
+        "minGold": 0
+      },
+      {
+        "id": "sow_shield",
+        "label": "[拿取巨盾] 将【强力护盾】加入牌组",
+        "effect": "add_card:mighty_shield",
+        "minGold": 0
+      },
+      {
+        "id": "sow_wings",
+        "label": "[拿取羽翼] 加入诅咒【笨拙】，获得遗物【强力羽翼】",
+        "effect": "relic_and_curse_specific:mighty_wings:clumsy",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "thermae_nonupeipe",
+    "title": "诺奴佩普的浴场",
+    "body": "宏伟的丝绸浴堂中，两名侍者齐声迎接：“疲惫的旅人，请来沐浴我们的温泉吧。”",
+    "image": "event_tea_master",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "tn_baths",
+        "label": "[温泉浴] 花费 88 金币，获得遗物【浴巾】（每场战斗开始回复 8 生命）",
+        "effect": "pay_gold_relic_specific:88:bath_towel",
+        "minGold": 88
+      },
+      {
+        "id": "tn_oasis",
+        "label": "[私密绿洲] 失去全部金币，获得遗物【浴袍】（下场首领战开始时回满生命）",
+        "effect": "lose_all_gold_relic_specific:bath_robes",
+        "minGold": 0
+      },
+      {
+        "id": "tn_drink",
+        "label": "[饮用浴水] 失去 31 点生命，加入 3 张【内疚】，获得 1 件随机诺奴佩普遗物（不含布质果实）",
+        "effect": "hp_loss_curses_ancient_relic:31:guilty:3:nonupeipe",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "tinker_time",
+    "title": "打造时间",
+    "body": "尸山血海中站着一名疯狂科学家：“嗨！你好！能当我的下一台骇人发明测试员吗？”",
+    "image": "event_scrap_ooze",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "tt_weapon",
+        "label": "[制造武器] 生成定制攻击牌【疯狂科学】（12 伤 + 随机附加削弱/连击/窒息词条）",
+        "effect": "craft_mad_science:Attack",
+        "minGold": 0
+      },
+      {
+        "id": "tt_protector",
+        "label": "[制造护具] 生成定制技能牌【疯狂科学】（8 格挡 + 随机附加充能/智慧/混沌词条）",
+        "effect": "craft_mad_science:Skill",
+        "minGold": 0
+      },
+      {
+        "id": "tt_gadget",
+        "label": "[制造装置] 生成定制能力牌【疯狂科学】（随机附加专精/好奇/精进词条）",
+        "effect": "craft_mad_science:Power",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "the_trial",
+    "title": "审判",
+    "body": "你被队列推入宏伟的法庭，礼炮炸响、彩带飘落：“入场者！你就是今日审判的裁决官！”",
+    "image": "event_the_cleric",
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "choices": [
+      {
+        "id": "trial_guilty",
+        "label": "[裁定有罪] 依据随机案件：商人案(+悔恨得 2 遗物) / 贵族案(回复 10 HP) / 无名案(+怀疑得 2 卡奖)",
+        "effect": "trial_verdict:guilty",
+        "minGold": 0
+      },
+      {
+        "id": "trial_innocent",
+        "label": "[裁定无罪] 依据随机案件：商人案(+羞愧升级 2 牌) / 贵族案(+悔恨得 300 金币) / 无名案(+怀疑转化 2 牌)",
+        "effect": "trial_verdict:innocent",
+        "minGold": 0
+      },
+      {
+        "id": "trial_reject",
+        "label": "[坚持拒审] 拒绝裁决将面临致命惩罚（单人模式下直接结束本局）",
+        "effect": "instant_defeat_singleplayer",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "neow",
+    "title": "涅奥的赐福",
+    "body": "“醒来吧……爬塔者。在踏入高塔之前，选择一份来自深渊的低语赐福。”",
+    "image": "event_neow",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "neow_maxhp",
+        "label": "[生命滋养] 最大生命值 +8",
+        "effect": "gain_max_hp:8",
+        "minGold": 0
+      },
+      {
+        "id": "neow_gold",
+        "label": "[丰厚赏金] 获得 100 金币",
+        "effect": "gain_gold:100",
+        "minGold": 0
+      },
+      {
+        "id": "neow_relic",
+        "label": "[随机遗物] 获得 1 件普通遗物",
+        "effect": "gain_relic:Common",
+        "minGold": 0
+      },
+      {
+        "id": "neow_colorless",
+        "label": "[异界秘典] 获得 1 张稀有随机无色牌",
+        "effect": "gain_colorless_card:Rare",
+        "minGold": 0
+      },
+      {
+        "id": "neow_upgrade",
+        "label": "[铁匠之魂] 升级牌组中的 1 张牌",
+        "effect": "upgrade_card:1",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "big_fish",
+    "title": "大鱼",
+    "body": "昏暗的长廊天花板上悬垂着三件奇异的物品：一根诱人的香蕉、一个糖霜甜甜圈，以及一只密封的铁盒。",
+    "image": "event_big_fish",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "bf_banana",
+        "label": "[香蕉] 回复 33% 最大生命值",
+        "effect": "heal_percent:33",
+        "minGold": 0
+      },
+      {
+        "id": "bf_donut",
+        "label": "[甜甜圈] 最大生命值 +5",
+        "effect": "gain_max_hp:5",
+        "minGold": 0
+      },
+      {
+        "id": "bf_box",
+        "label": "[铁盒] 获得 1 件随机遗物，但加入 1 张诅咒“受伤”",
+        "effect": "relic_and_curse:injury",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "golden_idol",
+    "title": "黄金神像",
+    "body": "石座上供奉着一尊闪烁金光的古代神像，四周的地板隐约透出机关缝隙……",
+    "image": "event_golden_idol",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "gi_smash",
+        "label": "[强夺硬扛] 获得金神像遗物，但受到 25% 最大生命的陷阱伤害",
+        "effect": "golden_idol_damage:25",
+        "minGold": 0
+      },
+      {
+        "id": "gi_hide",
+        "label": "[谨慎撤离] 获得金神像遗物，永久减少 8% 最大生命",
+        "effect": "golden_idol_maxhp:8",
+        "minGold": 0
+      },
+      {
+        "id": "gi_leave",
+        "label": "[放弃] 不冒这个险",
+        "effect": "leave",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "shining_light",
+    "title": "圣光",
+    "body": "一道刺目的金色光柱倾泻在洞窟中央，触碰它会灼烧肉体，却也能淬炼你的武器。",
+    "image": "event_shining_light",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "sl_enter",
+        "label": "[踏入圣光] 失去 20% 最大生命，随机升级 2 张牌",
+        "effect": "shining_light:20:2",
+        "minGold": 0
+      },
+      {
+        "id": "sl_leave",
+        "label": "[绕行] 安静离开",
+        "effect": "leave",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "scrap_ooze",
+    "title": "废料软泥",
+    "body": "一团酸液软泥正包裹着闪闪发光的宝物，你可以伸手去掏……如果足够幸运的话。",
+    "image": "event_scrap_ooze",
+    "act": 0,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "so_reach",
+        "label": "[伸手搜寻] 受到 5 点伤害，50% 概率获得随机遗物",
+        "effect": "scrap_ooze:5:50",
+        "minGold": 0
+      },
+      {
+        "id": "so_leave",
+        "label": "[离开] 保持双手完好",
+        "effect": "leave",
+        "minGold": 0
+      }
+    ]
+  },
+  {
+    "id": "moai_head_beyond",
+    "title": "远古巨石像",
+    "body": "一座高耸入云的巨型石像正在凝视你，石像张开巨口似乎愿意回应虔诚的献祭。",
+    "image": "event_byrdonis_nest",
+    "act": 3,
+    "actIds": [],
+    "choices": [
+      {
+        "id": "mh_heal",
+        "label": "[献祭最大生命] 最大生命减少 4 点，回复 50% 生命",
+        "effect": "maxhp_loss_heal_percent:4:50",
+        "minGold": 0
+      },
+      {
+        "id": "mh_gold",
+        "label": "[拾取神像馈赠] 获得 150 金币",
+        "effect": "gain_gold:150",
+        "minGold": 0
+      },
+      {
+        "id": "mh_leave",
+        "label": "[离开] 默然前行",
+        "effect": "leave",
+        "minGold": 0
+      }
     ]
   }
 ]

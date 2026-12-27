@@ -184,9 +184,79 @@ public:
     void upgradeCardsInHand(bool allCards, PlayerId actorId = PlayerId(1));
     void upgradeAllCombatCards(PlayerId actorId = PlayerId(1));
     void addDiscoveryCard(bool zeroCostThisTurn, PlayerId actorId = PlayerId(1));
+    void addRandomCardToHand(CardType filterType,
+                             bool anyType,
+                             bool colorlessOnly,
+                             bool zeroCostThisTurn,
+                             bool upgraded,
+                             PlayerId actorId = PlayerId(1));
+    void randomizeHandCosts(PlayerId actorId = PlayerId(1));
+    void playTopDrawPileCards(int count, PlayerId actorId = PlayerId(1));
+    void discardAllAndDraw(PlayerId actorId = PlayerId(1));
+    void shuffleAllToDrawPile(PlayerId actorId = PlayerId(1));
+    void makeRandomHandCardFree(PlayerId actorId = PlayerId(1));
+    void seekFromDrawToHand(int count, PlayerId actorId = PlayerId(1));
+    void retrieveFromDiscardToHand(int count, bool freeThisTurn, PlayerId actorId = PlayerId(1));
+    void exhaustEntireHand(PlayerId actorId = PlayerId(1));
+
+    // God mode / arena controls
+    MonsterInstanceId spawnMonster(Monster m, bool initAiAndIntent = true);
+    bool instakillMonster(MonsterInstanceId uid, bool bypassUnawakened = true);
+    bool setMonsterIntent(MonsterInstanceId uid, MonsterIntent intent, bool lockIntent = false);
     void beginCardChoice(CardChoicePurpose purpose, int count, const std::string& promptTitle, PlayerId actorId = PlayerId(1));
     void finishInFlightCardPlay(PlayerId actorId = PlayerId(1));
     void spawnSplitSlimes(MonsterInstanceId parentUid);
+
+    // Defect Orb mechanics
+    void channelOrb(OrbType type, PlayerId actorId = PlayerId(1));
+    void evokeOrb(PlayerId actorId = PlayerId(1));
+    void evokeAllOrbs(PlayerId actorId = PlayerId(1));
+    void increaseOrbSlots(int delta, PlayerId actorId = PlayerId(1));
+    void triggerStartOfTurnOrbs(Player& p);
+    void triggerEndOfTurnOrbs(Player& p);
+
+    // Fool Arrow / Aim / Impaled / Dislodge mechanics
+    void shootArrow(MonsterInstanceId target, int baseDamage, PlayerId actorId = PlayerId(1));
+    void dislodgeArrows(MonsterInstanceId target, PlayerId actorId = PlayerId(1));
+    void dislodgeOneArrowFromMonster(MonsterInstanceId target);
+    void returnArrowsFromMonster(Monster& m);
+    void gainArrow(int delta, PlayerId actorId = PlayerId(1));
+
+    // Lumine Elemental Aura & Reaction mechanics (Genshin-inspired)
+    ElementType effectiveCardElement(const Player& p, const CardDef& def) const;
+    void executeElementalAttack(MonsterInstanceId target,
+                                int baseDamage,
+                                ElementType elem,
+                                int gauge,
+                                bool heavyHit,
+                                PlayerId actorId = PlayerId(1),
+                                int extraFlat = 0,
+                                bool ignoreBlock = false,
+                                int shatterMult = 1,
+                                bool* outReacted = nullptr);
+    void applyElementToMonster(MonsterInstanceId target,
+                               ElementType elem,
+                               int gauge,
+                               PlayerId actorId = PlayerId(1),
+                               bool heavyHit = false,
+                               bool fromSwirl = false,
+                               int swirlDepth = 0,
+                               int shatterMult = 1,
+                               bool* outReacted = nullptr);
+    void gainDendroCore(int count, PlayerId actorId = PlayerId(1));
+    void detonateDendroCores(int maxCount,
+                             ElementType catalyst,
+                             MonsterInstanceId preferredTarget = MonsterInstanceId::invalid(),
+                             PlayerId actorId = PlayerId(1));
+    void onElementalReaction(Player& p,
+                             Monster& m,
+                             ElementalReactionType reaction,
+                             ElementType triggerElem,
+                             ElementType auraElem,
+                             int bonusVal = 0);
+    int countMonsterElementAuras(const Monster& m) const;
+    void doubleMonsterElementAuras(MonsterInstanceId target, PlayerId actorId = PlayerId(1));
+    void triggerMonsterElectroChargedTick(MonsterInstanceId target, PlayerId actorId = PlayerId(1));
 
     void onPlayerLostHp(int amount, PlayerId playerId = PlayerId(1));
     void recordPlayerDamageDealt(int dmg) noexcept { totalDamageDealt_ += dmg; }
@@ -203,6 +273,7 @@ private:
     void reshuffleDiscardIntoDraw(PlayerCombatSlot& slot);
     void publishPileCounts(const PlayerCombatSlot& slot);
     void applyChoiceToCards(PlayerCombatSlot& slot, CardChoicePurpose purpose, const std::vector<CardInstanceId>& chosenUids);
+    void triggerSlyOnDiscard(PlayerCombatSlot& slot, const CardInstance& discardedCard);
     bool dispatchCardEffects(PlayerCombatSlot& slot,
                              const CardInstance& card,
                              MonsterInstanceId target,
@@ -227,6 +298,7 @@ private:
     int totalDamageDealt_ = 0;
     int monstersKilled_ = 0;
     float visualWaitTimer_ = 0.0f;
+    int slyDepth_ = 0;
 };
 
 } // namespace spire

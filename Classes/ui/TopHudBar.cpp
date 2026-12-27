@@ -2,12 +2,28 @@
 #include "core/model/ContentDatabase.h"
 #include "core/model/Potion.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/AchievementsOverlay.h"
+#include "ui/AudioManager.h"
 #include "ui/UiTheme.h"
 #include <algorithm>
 
 USING_NS_CC;
 
 namespace spire {
+
+namespace {
+
+const char* actShortNameCn(ActId id) noexcept {
+    switch (id) {
+        case ActId::Overgrowth: return "密林";
+        case ActId::Underdocks: return "暗港";
+        case ActId::Hive:       return "巢穴";
+        case ActId::Glory:      return "荣耀";
+    }
+    return "密林";
+}
+
+} // namespace
 
 TopHudBar* TopHudBar::create(RunState& run) {
     auto* bar = new (std::nothrow) TopHudBar();
@@ -63,13 +79,21 @@ bool TopHudBar::init(RunState& run) {
     goldLabel_->setPosition(Vec2(246.0f, 28.0f));
     addChild(goldLabel_, 1);
 
-    floorLabel_ = UiTheme::makeLabel("第一幕 · 第0层", 16.5f, theme::kCreamText);
+    floorLabel_ = UiTheme::makeLabel("密林 · 0F", 15.5f, theme::kCreamText);
     floorLabel_->setAnchorPoint(Vec2(0.0f, 0.5f));
-    floorLabel_->setDimensions(132.0f, 28.0f);
+    floorLabel_->setDimensions(92.0f, 28.0f);
     floorLabel_->setVerticalAlignment(TextVAlignment::CENTER);
     floorLabel_->setOverflow(Label::Overflow::SHRINK);
-    floorLabel_->setPosition(Vec2(312.0f, 28.0f));
+    floorLabel_->setPosition(Vec2(309.0f, 28.0f));
     addChild(floorLabel_, 1);
+
+    ascBadgeBg_ = DrawNode::create();
+    ascBadgeBg_->setPosition(Vec2(424.0f, 28.0f));
+    addChild(ascBadgeBg_, 1);
+
+    ascBadgeLabel_ = UiTheme::makeLabel("A0", 13.0f, theme::kMutedText);
+    ascBadgeLabel_->setPosition(Vec2(424.0f, 28.0f));
+    addChild(ascBadgeLabel_, 2);
 
     potionRow_ = Node::create();
     potionRow_->setPosition(Vec2(476.0f, 28.0f));
@@ -79,72 +103,100 @@ bool TopHudBar::init(RunState& run) {
     relicRow_->setPosition(Vec2(0.0f, 28.0f));
     addChild(relicRow_, 2);
 
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
-    auto* mapBtn = UiTheme::makeButton("地图", Size(78.0f, 40.0f), [this]() {
+    auto openAchievements = [this]() {
         hidePotionPopup();
+        AudioManager::instance().playSfx("ui_click");
+        if (onAchievementsClicked_) {
+            onAchievementsClicked_();
+        } else if (Node* host = getParent() ? getParent() : static_cast<Node*>(Director::getInstance()->getRunningScene())) {
+            if (!host->getChildByName("modal_overlay")) {
+                auto* ov = AchievementsOverlay::create();
+                host->addChild(ov, 60);
+            }
+        }
+    };
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* mapBtn = UiTheme::makeButton("地图", Size(62.0f, 40.0f), [this]() {
+        hidePotionPopup();
+        AudioManager::instance().playSfx("ui_click");
         if (onMapClicked_) {
             onMapClicked_();
         } else {
-            showTooltip("完成当前房间后即可返回地图", 996.0f);
+            showTooltip("完成当前房间后即可返回地图", 978.0f);
         }
-    }, false, 16.0f);
-    mapBtn->setPosition(Vec2(996.0f, 28.0f));
+    }, false, 15.0f);
+    mapBtn->setPosition(Vec2(978.0f, 28.0f));
     addChild(mapBtn, 2);
 
-    auto* deckBtn = UiTheme::makeButton("牌组", Size(108.0f, 40.0f), [this]() {
+    auto* achBtn = UiTheme::makeButton("成就", Size(62.0f, 40.0f), openAchievements, false, 15.0f);
+    achBtn->setPosition(Vec2(1046.0f, 28.0f));
+    addChild(achBtn, 2);
+
+    auto* deckBtn = UiTheme::makeButton("牌组", Size(90.0f, 40.0f), [this]() {
         hidePotionPopup();
+        AudioManager::instance().playSfx("ui_click");
         if (onDeckClicked_) onDeckClicked_();
-    }, true, 16.0f);
-    deckBtn->setPosition(Vec2(1100.0f, 28.0f));
+    }, true, 15.0f);
+    deckBtn->setPosition(Vec2(1128.0f, 28.0f));
     addChild(deckBtn, 2);
     deckCountLabel_ = dynamic_cast<Label*>(deckBtn->getChildByName("btn_label"));
 
-    auto* pauseBtn = UiTheme::makeButton("暂停", Size(84.0f, 40.0f), [this]() {
+    auto* pauseBtn = UiTheme::makeButton("暂停", Size(82.0f, 40.0f), [this]() {
         hidePotionPopup();
+        AudioManager::instance().playSfx("ui_click");
         if (onPauseClicked_) {
             onPauseClicked_();
         } else {
             SceneNavigator::instance().togglePauseMenu(Director::getInstance()->getRunningScene());
         }
-    }, false, 16.0f);
-    pauseBtn->setPosition(Vec2(1214.0f, 28.0f));
+    }, false, 15.0f);
+    pauseBtn->setPosition(Vec2(1222.0f, 28.0f));
     addChild(pauseBtn, 2);
 #else
-    auto* mapBtn = UiTheme::makeButton("地图", Size(64.0f, 36.0f), [this]() {
+    auto* mapBtn = UiTheme::makeButton("地图", Size(54.0f, 36.0f), [this]() {
         hidePotionPopup();
+        AudioManager::instance().playSfx("ui_click");
         if (onMapClicked_) {
             onMapClicked_();
         } else {
-            showTooltip("完成当前房间后即可返回地图", 980.0f);
+            showTooltip("完成当前房间后即可返回地图", 972.0f);
         }
-    }, false, 15.5f);
-    mapBtn->setPosition(Vec2(980.0f, 28.0f));
+    }, false, 14.0f);
+    mapBtn->setPosition(Vec2(972.0f, 28.0f));
     addChild(mapBtn, 2);
 
-    auto* deckBtn = UiTheme::makeButton("牌组", Size(92.0f, 36.0f), [this]() {
+    auto* achBtn = UiTheme::makeButton("成就", Size(52.0f, 36.0f), openAchievements, false, 14.0f);
+    achBtn->setPosition(Vec2(1030.0f, 28.0f));
+    addChild(achBtn, 2);
+
+    auto* deckBtn = UiTheme::makeButton("牌组", Size(82.0f, 36.0f), [this]() {
         hidePotionPopup();
+        AudioManager::instance().playSfx("ui_click");
         if (onDeckClicked_) onDeckClicked_();
-    }, true, 15.5f);
-    deckBtn->setPosition(Vec2(1064.0f, 28.0f));
+    }, true, 14.0f);
+    deckBtn->setPosition(Vec2(1102.0f, 28.0f));
     addChild(deckBtn, 2);
     deckCountLabel_ = dynamic_cast<Label*>(deckBtn->getChildByName("btn_label"));
 
-    auto* fsBtn = UiTheme::makeButton(SceneNavigator::instance().isFullscreen() ? "窗口" : "全屏", Size(64.0f, 36.0f), [this]() {
+    auto* fsBtn = UiTheme::makeButton(SceneNavigator::instance().isFullscreen() ? "窗口" : "全屏", Size(52.0f, 36.0f), [this]() {
+        AudioManager::instance().playSfx("ui_click");
         SceneNavigator::instance().toggleFullscreen();
-    }, false, 15.5f);
-    fsBtn->setPosition(Vec2(1148.0f, 28.0f));
+    }, false, 14.0f);
+    fsBtn->setPosition(Vec2(1174.0f, 28.0f));
     addChild(fsBtn, 2);
     fullscreenLabel_ = dynamic_cast<Label*>(fsBtn->getChildByName("btn_label"));
 
-    auto* pauseBtn = UiTheme::makeButton("暂停", Size(72.0f, 36.0f), [this]() {
+    auto* pauseBtn = UiTheme::makeButton("暂停", Size(58.0f, 36.0f), [this]() {
         hidePotionPopup();
+        AudioManager::instance().playSfx("ui_click");
         if (onPauseClicked_) {
             onPauseClicked_();
         } else {
             SceneNavigator::instance().togglePauseMenu(Director::getInstance()->getRunningScene());
         }
-    }, false, 15.5f);
-    pauseBtn->setPosition(Vec2(1226.0f, 28.0f));
+    }, false, 14.0f);
+    pauseBtn->setPosition(Vec2(1234.0f, 28.0f));
     addChild(pauseBtn, 2);
 
     auto* resizeListener = EventListenerCustom::create(GLViewImpl::EVENT_WINDOW_RESIZED, [this](EventCustom*) {
@@ -337,12 +389,31 @@ void TopHudBar::showPotionPopup(int slot) {
     potionPopup_->setPosition(Vec2(slotX, -kBoxH * 0.5f - 8.0f));
 }
 
+void TopHudBar::showAchievementToast(const std::string& title, const std::string& desc) {
+    Node* host = getParent() ? getParent() : static_cast<Node*>(this);
+    AchievementsOverlay::showUnlockToast(host, title, desc);
+}
+
 void TopHudBar::refresh() {
     if (!run_) return;
     const auto& p = run_->localPlayer();
     hpLabel_->setString(std::to_string(p.hp()) + "/" + std::to_string(p.maxHp()));
     goldLabel_->setString(std::to_string(p.gold));
-    floorLabel_->setString(std::string(actNameCn(run_->currentAct())) + " · 第" + std::to_string(run_->currentFloor()) + "层");
+    floorLabel_->setString(std::string(actShortNameCn(run_->currentActId())) + " · " + std::to_string(run_->currentFloor()) + "F");
+    if (ascBadgeBg_ && ascBadgeLabel_) {
+        const int asc = run_->ascensionLevel();
+        ascBadgeBg_->clear();
+        const Color4F bgCol = asc >= 8 ? Color4F(0.32f, 0.08f, 0.10f, 0.94f)
+                            : asc > 0  ? Color4F(0.24f, 0.16f, 0.06f, 0.94f)
+                                       : Color4F(0.10f, 0.12f, 0.17f, 0.85f);
+        const Color4F bdCol = asc >= 8 ? Color4F(0.95f, 0.36f, 0.34f, 0.95f)
+                            : asc > 0  ? Color4F(0.92f, 0.72f, 0.28f, 0.95f)
+                                       : Color4F(0.42f, 0.46f, 0.54f, 0.70f);
+        ascBadgeBg_->drawSolidRect(Vec2(-18.0f, -11.0f), Vec2(18.0f, 11.0f), bgCol);
+        ascBadgeBg_->drawRect(Vec2(-18.0f, -11.0f), Vec2(18.0f, 11.0f), bdCol);
+        ascBadgeLabel_->setString("A" + std::to_string(asc));
+        ascBadgeLabel_->setColor(asc >= 8 ? theme::kRedText : (asc > 0 ? theme::kGoldText : theme::kMutedText));
+    }
     if (deckCountLabel_) {
         deckCountLabel_->setString("牌组(" + std::to_string(run_->localDeck().size()) + ")");
     }

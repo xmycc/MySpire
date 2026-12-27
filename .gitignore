@@ -38,6 +38,9 @@ __pycache__/
 # Local runtime saves, settings & temporary files
 save_*.json
 settings.json
+achievements_state.json
+Resources/images.zip
+reports/
 *.tmp
 
 # Release installer / distribution artifacts

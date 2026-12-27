@@ -63,3 +63,32 @@
 2. **卡牌抽牌、弃牌/消耗与重洗动画 ([GameEvents.h](file:///e:/testspire2/Classes/core/model/GameEvents.h), [CombatEngine.cpp](file:///e:/testspire2/Classes/core/model/CombatEngine.cpp), [HandView.cpp](file:///e:/testspire2/Classes/ui/HandView.cpp), [CombatScene.cpp](file:///e:/testspire2/Classes/scenes/CombatScene.cpp))**：
    - 新增 `CardDrawnEvent`、`CardDiscardedEvent`、`CardAddedToPileEvent`、`DeckShuffledEvent`、`CardUpgradedInCombatEvent`，完整覆盖逐张抽牌错峰飞入扇形手牌（动态贝塞尔追踪目标槽位）、出牌/弃牌/回合末/虚无消耗弧线飞往对应牌堆及堆叠冲击脉冲。
    - 抽牌堆见底重洗弃牌堆时播放 `playDeckShuffleEffect`（最多 10 张卡背微型牌弧线旋转飞回抽牌堆并带 `洗牌完毕` 提示，随后的新抽牌自动衔接延迟顺次抽出）；`headbutt`/`addTempCard` 等跨区移动通过 `playCardFlyBetweenZones` 完成牌堆间飞牌过渡。
+
+---
+
+## 六、v3.0.0 重大版本交付与下一轮更新修复清单
+
+> 发布日期：2026-12-28 ｜ 验证状态：`ALL 37 TEST SUITES PASSED!`，资源校验 `VALIDATION ok=True`，云端服务端测试 `2/2 OK`
+
+### 已落地交付（v3.0.0）
+1. **新角色：荧（Lumine / 原神联动旅行者）与完整七元素反应引擎**
+   - 74 HP，初始遗物「七天神像的共鸣」，共 79 张七元素专属卡牌、9 件专属遗物、3 瓶专属药水。
+   - 完整元素量 / 附着 / 反应系统：覆盖扩散、结晶、超载、超导、感电、蒸发、融化、冻结（每名怪物每 2 回合至多冻结 1 次）与碎冰、燃烧、绽放 / 超绽放 / 烈绽放、原激化 / 超激化 / 蔓激化、元素精通及与人工制品的交互。
+   - 美术资源：Banana 3 生成角色立绘、18 帧高清待机、6×3 动作序列帧、角色徽章、专属卡框、能量球、48 张卡面插画与 9 件遗物图标，另配 12 枚 4x 超采样元素状态图标；已注册 `hero_lumine` 动画。
+2. **《杀戮尖塔 2》全内容扩充 & 故障机器人 / 愚者登场**
+   - 新增故障机器人 `Defect`（充能球机制）与愚者 `Fool`（箭矢机制），可选角色扩充至 7 名。
+   - 4 大幕与 8 位古人（`ancients.json`），全库扩充至 **869 张卡牌、317 件遗物、67 瓶药水、313 项能力、163 种怪物、88 组遭遇、68 个事件、34 项成就**。
+3. **全套音频系统与成就系统**
+   - 新增 `AudioManager`（18 首 BGM + 55 组 DSP 合成 SFX，暂停菜单支持音量与静音调节）与 `AchievementManager` / `AchievementsOverlay`。
+4. **联机协议 v3、CLI 调试模式与全量效果验证框架**
+   - 联机协议升级至 `protocolVersion: 3`，支持 7 名角色选择（含云端服务端 `server/spire_cloud_server.py`）以及充能球 / 箭矢表现事件同步。
+   - 新增 `spire_cli --god` 调试指令与 `tools/verify_all_effects.py` 自动化全实例验证框架。
+
+### 下一轮更新待修复清单（Next Update Backlog）
+1. **遗物生效与描述不一致排查修复**
+   - 重点排查并修复 `large_capsule`（巨大扭蛋）未成功实现给予玩家遗物效果的问题；
+   - 结合自动化验证框架全量核对遗物实际结算逻辑与描述文案的一致性，补齐遗漏或异常实现。
+2. **卡牌附魔（Enchantment）UI 显示与本地化优化**
+   - 优化卡面附魔标识的显示位置与视觉醒目度；
+   - 修复附魔流程中未正确显示中文名称的问题；
+   - 在附魔过程、卡面及详情悬浮窗（Tooltip）中补充详细的附魔效果描述。

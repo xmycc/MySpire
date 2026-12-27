@@ -210,7 +210,7 @@ void readMembersArray(const rapidjson::Value& arr, std::vector<CoopMemberSlot>& 
         if (v.HasMember("id") && v["id"].IsUint()) m.playerId = PlayerId(v["id"].GetUint());
         if (v.HasMember("name") && v["name"].IsString()) m.displayName = v["name"].GetString();
         if (v.HasMember("hero") && v["hero"].IsInt()) {
-            const int h = std::clamp(v["hero"].GetInt(), 0, 3);
+            const int h = std::clamp(v["hero"].GetInt(), 0, static_cast<int>(CharacterClass::Lumine));
             m.heroClass = static_cast<CharacterClass>(h);
         }
         if (v.HasMember("connected") && v["connected"].IsBool()) m.connected = v["connected"].GetBool();
@@ -1409,7 +1409,7 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                             CoopMemberSlot slot;
                             slot.playerId = assignedId;
                             slot.displayName = reqName.empty() ? ("玩家" + std::to_string(assignedId.value())) : reqName;
-                            slot.heroClass = static_cast<CharacterClass>((assignedId.value() - 1) % 4);
+                            slot.heroClass = static_cast<CharacterClass>((assignedId.value() - 1) % 6);
                             slot.connected = true;
                             slot.ready = false;
                             impl_->lobby.members.push_back(slot);
@@ -1426,7 +1426,7 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                             if (impl_->lobby.phase == LobbyPhase::CharacterSelect && doc.HasMember("hero") && doc["hero"].IsInt()) {
                                 if (CoopMemberSlot* m = impl_->findMemberLocked(it->playerId)) {
                                     if (!m->ready) {
-                                        m->heroClass = static_cast<CharacterClass>(std::clamp(doc["hero"].GetInt(), 0, 3));
+                                        m->heroClass = static_cast<CharacterClass>(std::clamp(doc["hero"].GetInt(), 0, static_cast<int>(CharacterClass::Lumine)));
                                         lobbyDirty = true;
                                     }
                                 }

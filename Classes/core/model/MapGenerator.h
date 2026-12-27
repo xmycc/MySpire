@@ -26,6 +26,8 @@ struct SpireMap {
     std::vector<MapNode> nodes;
     std::string actBossId = "slime_boss";
     int actNumber = 1;
+    ActId actId = ActId::Overgrowth;
+    int normalFloors = kNormalFloors;
 
     const MapNode* findNode(MapNodeId id) const;
     MapNode* findNode(MapNodeId id);
@@ -34,10 +36,11 @@ struct SpireMap {
 };
 
 /**
- * @brief Authentic Slay the Spire 7x15 + Boss procedural Spire map generator.
+ * @brief Authentic Slay the Spire 2 procedural Spire map generator (Overgrowth / Underdocks / Hive / Glory).
  */
 class MapGenerator {
 public:
+    static SpireMap generateActById(ActId actId, RngStream& rng, int ascensionLevel = 0);
     static SpireMap generateAct(int actNumber, RngStream& rng);
     static SpireMap generateAct1(RngStream& rng);
 };

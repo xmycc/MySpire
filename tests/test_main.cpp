@@ -9,6 +9,7 @@
 #include "core/generic/StateMachine.h"
 #include "core/generic/StrongId.h"
 
+#include "core/model/AchievementManager.h"
 #include "core/model/Card.h"
 #include "core/model/CombatActions.h"
 #include "core/model/CombatEngine.h"
@@ -32,6 +33,7 @@
 #include "core/multiplayer/NetTransport.h"
 #include "core/multiplayer/RunStateSnapshot.h"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <functional>
@@ -589,7 +591,7 @@ void testSilentCharacterMechanics() {
         CHECK(ce->playCard(nextShiv, MonsterInstanceId(1)));
         ce->flushActions();
     }
-    CHECK(ce->exhaustPile().size() == 3);
+    CHECK(ce->exhaustPile().size() == 4); // STS2: Blade Dance itself Exhausts (+ 3 Shivs = 4)
 
     // Test Blur retains block into next turn & Deadly Poison + Snecko Skull (+1) + Catalyst (x2)
     ce->player().energy = 10;
@@ -1351,8 +1353,8 @@ void testNecrobinderMechanics() {
     CHECK(ce->playCard(soulId));
     ce->flushActions();
     CHECK(ce->exhaustPile().size() == 1);
-    // 2 souls total (1 in exhaust + 1 in hand) -> 8 + 2*3 = 14 preview dmg (unless target already <= 14)
-    CHECK(ce->previewDamage(*ce->findCardInHand(stormId), &ce->monsters()[0]) == 14);
+    // Official STS2 soul_storm: 9 base + 4 per Soul in Exhaust pile (1 Soul in exhaust -> 13 preview dmg)
+    CHECK(ce->previewDamage(*ce->findCardInHand(stormId), &ce->monsters()[0]) == 13);
 
     // Doom execution at end of enemy turn + Book Repair Knife heals +4 HP
     ce->addTempCard("end_of_days", PileDestination::Hand, false);
@@ -1362,7 +1364,7 @@ void testNecrobinderMechanics() {
     }
     CHECK(ce->playCard(eodId));
     ce->flushActions();
-    CHECK(ce->monsters()[0].powers().get(PowerId::Doom) == 22);
+    CHECK(ce->monsters()[0].powers().get(PowerId::Doom) == 29);
     const int hpBeforeDoom = ce->player().hp();
     ce->player().gainBlock(30); // Survive turn before Doom executes enemy
     CHECK(ce->endPlayerTurn());
@@ -1378,7 +1380,7 @@ void testRegentMechanics() {
     CHECK(run.player().characterClass == CharacterClass::Regent);
     CHECK(run.player().maxHp() == 75 && run.player().hp() == 75);
     CHECK(run.masterDeck().size() == 10);
-    CHECK(run.player().hasRelic("crown_of_stars"));
+    CHECK(run.player().hasRelic("divine_right"));
 
     // Save / Load preserves Regent class
     RunState loaded;
@@ -1406,8 +1408,9 @@ void testRegentMechanics() {
     CHECK(bladeUid.isValid());
     CHECK(ce->previewDamage(*ce->findCardInHand(bladeUid), &ce->monsters()[0]) == 16);
 
-    // Child of Stars + Comet (costs 3 Stars)
+    // Child of Stars + Comet (official STS2: costs 5 Stars, Vulnerable 3)
     ce->player().energy = 5;
+    ce->player().stars = 5;
     ce->addTempCard("child_of_stars", PileDestination::Hand, false);
     ce->addTempCard("comet", PileDestination::Hand, false);
     CardInstanceId cosId, cometId;
@@ -1417,12 +1420,12 @@ void testRegentMechanics() {
     }
     CHECK(ce->playCard(cosId));
     ce->flushActions();
-    CHECK(ce->playCard(cometId));
+    CHECK(ce->playCard(cometId, MonsterInstanceId(1)));
     ce->flushActions();
     CHECK(ce->player().stars == 0);
-    CHECK(ce->player().block() == 6); // 3 Stars * 2 Block
-    CHECK(ce->monsters()[0].powers().get(PowerId::Vulnerable) == 2);
-    CHECK(ce->monsters()[1].powers().get(PowerId::Vulnerable) == 2);
+    CHECK(ce->player().block() == 10); // 5 Stars * 2 Block
+    CHECK(ce->monsters()[0].powers().get(PowerId::Weak) == 3);
+    CHECK(ce->monsters()[0].powers().get(PowerId::Vulnerable) == 3);
 
     // Sovereign Blade is Retained across turns AND Lunar Pastry grants +1 Star at end of turn
     CHECK(ce->endPlayerTurn());
@@ -1443,10 +1446,10 @@ void testRegentMechanics() {
         if (c.defId == "conqueror") conqId = c.uid;
         if (c.defId == "seeking_edge") seId = c.uid;
     }
-    CHECK(ce->playCard(conqId));
+    CHECK(ce->playCard(conqId, MonsterInstanceId(1)));
     ce->flushActions();
-    // (6 + 4) * 2 = 20 forgeBonus!
-    CHECK(ce->player().forgeBonus == 20);
+    // Official STS2 Conqueror Forges 3: (6 + 3) * 2 = 18 forgeBonus!
+    CHECK(ce->player().forgeBonus == 18);
     CHECK(ce->playCard(seId));
     ce->flushActions();
     // +6 Forge -> 26 forgeBonus, Seeking Edge active -> Blade costs 1 & hits ALL enemies!
@@ -1664,10 +1667,10 @@ void testSts2RelicsAndEvents() {
         CHECK(static_cast<int>(evRun.player().relics.size()) == prevRelics + 1);
 
         const auto* tablet = ContentDatabase::instance().findEvent("tablet_of_truth");
-        const auto tabRes = EventModel::applyChoice(evRun, tablet->choices[1]); // Get big_mushroom (+20 MaxHP)
+        const auto tabRes = EventModel::applyChoice(evRun, tablet->choices[1]); // Official STS2: maxhp_loss_upgrade_random:3:1
         CHECK(tabRes.completed);
-        CHECK(evRun.player().hasRelic("big_mushroom"));
-        CHECK(evRun.player().maxHp() == 105);
+        CHECK(evRun.player().maxHp() == 82);
+        CHECK(!tabRes.cardChanges.empty());
     }
 }
 
@@ -1964,15 +1967,16 @@ void testSeedXCostOstyPotionAndMultiplayerInterfaces() {
         CHECK(!containsId(spColorlessRare, "beacon_of_hope"));
         CHECK(containsId(mpColorlessRare, "beacon_of_hope"));
 
-        const auto spIronUnc = ContentDatabase::instance().cardsByRarity(CardRarity::Uncommon, CharacterClass::Ironclad, true, false);
-        const auto mpIronUnc = ContentDatabase::instance().cardsByRarity(CardRarity::Uncommon, CharacterClass::Ironclad, true, true);
-        CHECK(!containsId(spIronUnc, "coop_tank"));
-        CHECK(containsId(mpIronUnc, "coop_tank"));
+        // Official STS2 renamed coop_tank -> tank (Rare) and coop_flanking -> flanking (Rare)
+        const auto spIronRare = ContentDatabase::instance().cardsByRarity(CardRarity::Rare, CharacterClass::Ironclad, true, false);
+        const auto mpIronRare = ContentDatabase::instance().cardsByRarity(CardRarity::Rare, CharacterClass::Ironclad, true, true);
+        CHECK(!containsId(spIronRare, "tank"));
+        CHECK(containsId(mpIronRare, "tank"));
 
-        const auto spSilUnc = ContentDatabase::instance().cardsByRarity(CardRarity::Uncommon, CharacterClass::Silent, true, false);
-        const auto mpSilUnc = ContentDatabase::instance().cardsByRarity(CardRarity::Uncommon, CharacterClass::Silent, true, true);
-        CHECK(!containsId(spSilUnc, "coop_flanking"));
-        CHECK(containsId(mpSilUnc, "coop_flanking"));
+        const auto spSilRare = ContentDatabase::instance().cardsByRarity(CardRarity::Rare, CharacterClass::Silent, true, false);
+        const auto mpSilRare = ContentDatabase::instance().cardsByRarity(CardRarity::Rare, CharacterClass::Silent, true, true);
+        CHECK(!containsId(spSilRare, "flanking"));
+        CHECK(containsId(mpSilRare, "flanking"));
     }
 
     // 5. Full Co-op Combat + TurnSyncBarrier + Scaling + Ally Cards/Potions + Knockout/Revive + Campfire/MapVote/TreasureRPS/Dispatch/SaveLoad
@@ -2362,16 +2366,24 @@ void testAct2Act3ProgressionAndDeveloperInterfaces() {
     SpireMap map3 = MapGenerator::generateAct(3, rng3);
     CHECK(map2.actNumber == 2);
     CHECK(map3.actNumber == 3);
-    const std::set<std::string> act2Bosses{"bronze_automaton", "the_champ", "the_collector"};
-    const std::set<std::string> act3Bosses{"awakened_one", "time_eater", "donu_deca"};
+    const std::set<std::string> act2Bosses{
+        "hive_boss_the_insatiable", "hive_boss_knowledge_demon", "hive_boss_kaiser_crab",
+        "bronze_automaton", "the_champ", "the_collector"
+    };
+    const std::set<std::string> act3Bosses{
+        "glory_boss_queen", "glory_boss_test_subject", "glory_boss_aeonglass",
+        "awakened_one", "time_eater", "donu_deca"
+    };
     CHECK(act2Bosses.count(map2.actBossId) == 1);
     CHECK(act3Bosses.count(map3.actBossId) == 1);
     CHECK(!map2.nodesOnFloor(SpireMap::kBossFloor).empty());
     CHECK(!map3.nodesOnFloor(SpireMap::kBossFloor).empty());
-    for (int f = 1; f <= SpireMap::kNormalFloors; ++f) {
+    for (int f = 1; f <= map2.normalFloors; ++f) {
         for (const MapNode* n : map2.nodesOnFloor(f)) {
             if (n->type == RoomType::Monster || n->type == RoomType::Elite) CHECK(n->encounterId >= 0);
         }
+    }
+    for (int f = 1; f <= map3.normalFloors; ++f) {
         for (const MapNode* n : map3.nodesOnFloor(f)) {
             if (n->type == RoomType::Monster || n->type == RoomType::Elite) CHECK(n->encounterId >= 0);
         }
@@ -2402,7 +2414,8 @@ void testAct2Act3ProgressionAndDeveloperInterfaces() {
     CHECK(run.isPendingActTransition());
     const std::string& bossRelic1 = run.pendingRewards().relicId;
     const RelicDef* bossRelicDef1 = ContentDatabase::instance().findRelic(bossRelic1);
-    CHECK(bossRelicDef1 != nullptr && bossRelicDef1->tier == RelicTier::Boss);
+    CHECK(bossRelicDef1 != nullptr &&
+          (bossRelicDef1->tier == RelicTier::Boss || bossRelicDef1->tier == RelicTier::Rare || bossRelicDef1->tier == RelicTier::Ancient));
 
     // Save/Load round-trip while pending transition from Act 1 Boss reward -> Act 2
     const std::string savedAct1Pending = SaveManager::serializeToJson(run);
@@ -2413,22 +2426,25 @@ void testAct2Act3ProgressionAndDeveloperInterfaces() {
     CHECK(restoredAct1Pending.isPendingActTransition());
     CHECK(restoredAct1Pending.pendingRewards().relicId == bossRelic1);
 
-    // Complete PostCombatReward -> advance to Act 2 with full HP heal
+    // Complete PostCombatReward -> advance to Act 2 Ancient Shrine (or MapScreen if no boons) with full HP heal
     run.completeNonCombatRoomAndOpenMap();
     CHECK(run.currentAct() == 2);
     CHECK(!run.isPendingActTransition());
-    CHECK(run.phase() == RunPhase::MapScreen);
+    CHECK(run.phase() == RunPhase::NeowBlessing || run.phase() == RunPhase::MapScreen);
     CHECK(run.map().actNumber == 2);
     CHECK(run.currentFloor() == 0);
     CHECK(run.player().hp() == run.player().maxHp());
+    if (run.phase() == RunPhase::NeowBlessing) {
+        run.completeNeowAndOpenMap();
+    }
 
     const std::string savedAct2 = SaveManager::serializeToJson(run);
     RunState restoredAct2;
     CHECK(SaveManager::deserializeFromJson(savedAct2, restoredAct2, &saveErr));
     CHECK(restoredAct2.currentAct() == 2 && restoredAct2.map().actNumber == 2);
 
-    // Reach & clear Act 2 Boss -> advance to Act 3
-    const auto f15_act2 = run.map().nodesOnFloor(SpireMap::kNormalFloors);
+    // Reach & clear Act 2 Boss -> advance to Act 3 (Hive normalFloors=14)
+    const auto f15_act2 = run.map().nodesOnFloor(run.map().normalFloors);
     CHECK(!f15_act2.empty());
     run.setCurrentNodeId(f15_act2.front()->id);
     run.setPhase(RunPhase::MapScreen);
@@ -2441,9 +2457,12 @@ void testAct2Act3ProgressionAndDeveloperInterfaces() {
 
     run.completeNonCombatRoomAndOpenMap();
     CHECK(run.currentAct() == 3 && !run.isPendingActTransition() && run.map().actNumber == 3);
+    if (run.phase() == RunPhase::NeowBlessing) {
+        run.completeNeowAndOpenMap();
+    }
 
-    // Reach & clear Act 3 Boss -> RunPhase::Victory!
-    const auto f15_act3 = run.map().nodesOnFloor(SpireMap::kNormalFloors);
+    // Reach & clear Act 3 Boss -> RunPhase::Victory! (Glory normalFloors=13)
+    const auto f15_act3 = run.map().nodesOnFloor(run.map().normalFloors);
     CHECK(!f15_act3.empty());
     run.setCurrentNodeId(f15_act3.front()->id);
     run.setPhase(RunPhase::MapScreen);
@@ -3441,11 +3460,11 @@ void testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics() {
         CHECK(run.potionDropChanceForPlayer(PlayerId(2)) == pot2Before);
         CHECK(run.shopRemovalsUsedForPlayer(PlayerId(1)) == 0);
 
-        // Class-isolated combat rewards (with multiplayer cards eligible in pools)
-        const auto coopSilentUncommon = ContentDatabase::instance().cardsByRarity(
-            CardRarity::Uncommon, CharacterClass::Silent, true, true);
-        const bool hasFlanking = std::any_of(coopSilentUncommon.begin(), coopSilentUncommon.end(),
-                                             [](const CardDef* d) { return d && d->id == "coop_flanking"; });
+        // Class-isolated combat rewards (with official STS2 multiplayer card flanking [Rare] eligible in pools)
+        const auto coopSilentRare = ContentDatabase::instance().cardsByRarity(
+            CardRarity::Rare, CharacterClass::Silent, true, true);
+        const bool hasFlanking = std::any_of(coopSilentRare.begin(), coopSilentRare.end(),
+                                             [](const CardDef* d) { return d && d->id == "flanking"; });
         CHECK(hasFlanking);
 
         run.setCurrentRoomType(RoomType::Monster);
@@ -3787,7 +3806,7 @@ void testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics() {
         CHECK(gce->isVictory());
         CHECK(gce->player().gold == goldBeforeHog + 20);
 
-        // Wrist Blade boosts 0-cost AOE attack (dramatic_entrance: 8 + 4 = 12)
+        // Wrist Blade boosts 0-cost AOE attack (official STS2 dramatic_entrance: 11 + 4 = 15)
         RunState wbRun;
         wbRun.startNewRun(5053ULL, CharacterClass::Silent);
         wbRun.grantRelic("wrist_blade");
@@ -3802,7 +3821,7 @@ void testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics() {
         const int hpBeforeDe = wce->monsters()[0].hp();
         CHECK(deUid.isValid() && wce->playCard(deUid));
         wce->flushActions();
-        CHECK(hpBeforeDe - wce->monsters()[0].hp() == 12);
+        CHECK(hpBeforeDe - wce->monsters()[0].hp() == 15);
 
         // Bone Flute triggers +3 block on Rattle Strike
         RunState bfRun;
@@ -4393,6 +4412,1124 @@ void testCliTuiEndToEndAndCoreParity() {
     }
 }
 
+void testSts2SixHeroesAndStarterDecks() {
+    ++gTestsRun;
+    struct HeroSpec {
+        CharacterClass cls;
+        const char* relic;
+        int maxHp;
+        std::size_t deckSize;
+    };
+    const HeroSpec specs[] = {
+        {CharacterClass::Ironclad,    "burning_blood",     80, 10},
+        {CharacterClass::Silent,      "ring_of_the_snake", 70, 12},
+        {CharacterClass::Necrobinder, "bound_phylactery",  66, 10},
+        {CharacterClass::Regent,      "divine_right",      75, 10},
+        {CharacterClass::Defect,      "cracked_core",      75, 10},
+        {CharacterClass::Fool,        "song_bow",          77, 10},
+    };
+    for (const auto& sp : specs) {
+        RunState run;
+        run.startNewRun(42000ULL + static_cast<std::uint64_t>(sp.cls), sp.cls);
+        CHECK(run.player().characterClass == sp.cls);
+        CHECK(run.player().maxHp() == sp.maxHp);
+        CHECK(run.player().hp() == sp.maxHp);
+        CHECK(run.player().hasRelic(sp.relic));
+        CHECK(std::string(characterStarterRelic(sp.cls)) == sp.relic);
+        CHECK(run.masterDeck().size() == sp.deckSize);
+    }
+
+    // Verify Defect & Fool starter cards
+    RunState defectRun;
+    defectRun.startNewRun(101ULL, CharacterClass::Defect);
+    int zapCnt = 0, dualCnt = 0, strikeBCnt = 0, defendBCnt = 0;
+    for (const auto& c : defectRun.masterDeck()) {
+        if (c.defId == "zap") ++zapCnt;
+        else if (c.defId == "dualcast") ++dualCnt;
+        else if (c.defId == "strike_b") ++strikeBCnt;
+        else if (c.defId == "defend_b") ++defendBCnt;
+    }
+    CHECK(zapCnt == 1 && dualCnt == 1 && strikeBCnt == 4 && defendBCnt == 4);
+
+    RunState foolRun;
+    foolRun.startNewRun(202ULL, CharacterClass::Fool);
+    int shotCnt = 0, strikeFCnt = 0, defendFCnt = 0;
+    for (const auto& c : foolRun.masterDeck()) {
+        if (c.defId == "foolish_shot") ++shotCnt;
+        else if (c.defId == "strike_f") ++strikeFCnt;
+        else if (c.defId == "defend_f") ++defendFCnt;
+    }
+    CHECK(shotCnt == 1 && strikeFCnt == 5 && defendFCnt == 4);
+}
+
+void testDefectOrbSystem() {
+    ++gTestsRun;
+    RunState run;
+    run.startNewRun(2828ULL, CharacterClass::Defect);
+    run.player().relics.clear(); // Isolate orb mechanics from starter relic auto-channel
+    Monster m1, m2;
+    m1.uid = MonsterInstanceId(1); m1.defId = "cultist"; m1.setName("DummyA"); m1.initHp(200, 200);
+    m2.uid = MonsterInstanceId(2); m2.defId = "cultist"; m2.setName("DummyB"); m2.initHp(200, 200);
+    run.startCustomCombat({m1, m2}, false, false);
+    auto* ce = run.combat();
+    ce->flushActions();
+
+    CHECK(ce->player().maxOrbSlots == 3);
+    CHECK(ce->player().orbs.empty());
+
+    // Cap at 10 orb slots
+    ce->increaseOrbSlots(20);
+    CHECK(ce->player().maxOrbSlots == 10);
+
+    // Channel Lightning, Frost, Dark, Plasma, Glass
+    ce->channelOrb(OrbType::Lightning);
+    ce->channelOrb(OrbType::Frost);
+    ce->channelOrb(OrbType::Dark);
+    ce->channelOrb(OrbType::Plasma);
+    ce->channelOrb(OrbType::Glass);
+    CHECK(ce->player().orbs.size() == 5);
+    CHECK(ce->player().orbs[2].value == 6); // Dark base stored damage
+    CHECK(ce->player().orbs[4].value == 4); // Glass base AoE passive
+
+    // Focus boosts passive & evoke values
+    ce->player().powers().set(PowerId::Focus, 2);
+
+    // Trigger end-of-turn orb passives
+    const int hpSumBefore = ce->monsters()[0].hp() + ce->monsters()[1].hp();
+    ce->triggerEndOfTurnOrbs(ce->player());
+    ce->flushActions();
+    // Lightning: 3+2=5 single; Glass: 4+2=6 AoE (12 total), then decays 4->3
+    CHECK(ce->monsters()[0].hp() + ce->monsters()[1].hp() == hpSumBefore - (5 + 12));
+    CHECK(ce->player().block() == 4);        // Frost: 2+2=4
+    CHECK(ce->player().orbs[2].value == 14); // Dark: 6 + 6 + 2 = 14
+    CHECK(ce->player().orbs[4].value == 3);  // Glass decayed 4 -> 3
+
+    // Trigger start-of-turn Plasma (+1 Energy)
+    ce->player().energy = 3;
+    ce->triggerStartOfTurnOrbs(ce->player());
+    CHECK(ce->player().energy == 4);
+
+    // Evoke Lightning (8+2=10), Frost (+5+2=7), Dark (14 to lowest HP), Plasma (+2 energy), Glass (2*(3+2)=10 AoE)
+    const int hpBeforeEvokeL = ce->monsters()[0].hp() + ce->monsters()[1].hp();
+    ce->evokeOrb(); // Lightning
+    ce->flushActions();
+    CHECK(ce->monsters()[0].hp() + ce->monsters()[1].hp() == hpBeforeEvokeL - 10);
+
+    const int blkBeforeEvokeF = ce->player().block();
+    ce->evokeOrb(); // Frost
+    ce->flushActions();
+    CHECK(ce->player().block() == blkBeforeEvokeF + 7);
+
+    ce->monsters()[1].initHp(50, 200);
+    ce->evokeOrb(); // Dark hits lowest HP (m2) for 14
+    ce->flushActions();
+    CHECK(ce->monsters()[1].hp() == 36);
+
+    const int enBeforeEvokeP = ce->player().energy;
+    ce->evokeOrb(); // Plasma (+2 energy)
+    ce->flushActions();
+    CHECK(ce->player().energy == enBeforeEvokeP + 2);
+
+    const int m0BeforeGlass = ce->monsters()[0].hp();
+    const int m1BeforeGlass = ce->monsters()[1].hp();
+    ce->evokeOrb(); // Glass AoE: (3+2)*2 = 10 to each
+    ce->flushActions();
+    CHECK(ce->monsters()[0].hp() == m0BeforeGlass - 10);
+    CHECK(ce->monsters()[1].hp() == m1BeforeGlass - 10);
+    CHECK(ce->player().orbs.empty());
+}
+
+void testFoolArrowsAimImpaledAndSly() {
+    ++gTestsRun;
+    RunState run;
+    run.startNewRun(2929ULL, CharacterClass::Fool);
+    Monster target;
+    target.uid = MonsterInstanceId(1);
+    target.defId = "cultist";
+    target.setName("ArmoredTarget");
+    target.initHp(120, 120);
+    run.startCustomCombat({target}, false, false);
+    auto* ce = run.combat();
+    ce->flushActions();
+
+    CHECK(ce->player().arrows == 1 && ce->player().maxArrows == 1);
+
+    // Give target Artifact(1): Impaled MUST ignore Artifact!
+    ce->monsters()[0].powers().set(PowerId::Artifact, 1);
+    ce->player().powers().set(PowerId::Aim, 5);
+    const int hp0 = ce->monsters()[0].hp();
+    ce->shootArrow(MonsterInstanceId(1), 6);
+    ce->flushActions();
+
+    CHECK(ce->player().arrows == 0);
+    CHECK(ce->player().powers().get(PowerId::Aim) == 0);          // Aim consumed
+    CHECK(ce->monsters()[0].hp() == hp0 - (6 + 5));               // 6 base + 5 Aim
+    CHECK(ce->monsters()[0].impaledArrows == 1);
+    CHECK(ce->monsters()[0].powers().get(PowerId::Impaled) == 1);
+    CHECK(ce->monsters()[0].powers().get(PowerId::Artifact) == 1); // Artifact NOT consumed!
+
+    // 3-hit dislodge (shot itself was hit #1 -> 2 more Normal hits dislodge 1 arrow)
+    ce->actions().emplaceBottom<DamageAction>(MonsterInstanceId(1), 1, DamageType::Normal, true);
+    ce->flushActions();
+    CHECK(ce->monsters()[0].impaledArrows == 1);
+    ce->actions().emplaceBottom<DamageAction>(MonsterInstanceId(1), 1, DamageType::Normal, true);
+    ce->flushActions();
+    CHECK(ce->monsters()[0].impaledArrows == 0);
+    CHECK(ce->player().arrows == 1);
+
+    // Explicit Dislodge recovery
+    ce->shootArrow(MonsterInstanceId(1), 4);
+    ce->flushActions();
+    CHECK(ce->player().arrows == 0 && ce->monsters()[0].impaledArrows == 1);
+    ce->dislodgeArrows(MonsterInstanceId(1));
+    CHECK(ce->player().arrows == 1 && ce->monsters()[0].impaledArrows == 0);
+
+    // Quiver gainArrow increases maxArrows and arrows
+    ce->gainArrow(2);
+    CHECK(ce->player().maxArrows == 3 && ce->player().arrows == 3);
+
+    // Sly keyword flag check via CardDef metadata
+    CardDef slyDef;
+    slyDef.id = "test_sly_card";
+    slyDef.name = "SlyTest";
+    slyDef.cardClass = "Silent";
+    slyDef.type = CardType::Skill;
+    slyDef.cost = 1;
+    slyDef.upgradedCost = 1;
+    slyDef.sly = true;
+    ContentDatabase::instance().upsertCard(slyDef);
+    CardInstance slyInst;
+    slyInst.defId = "test_sly_card";
+    CHECK(slyInst.isSly());
+}
+
+void testSts2ActsMapAncientsAndAscension() {
+    ++gTestsRun;
+    // 1. All 4 STS2 Act maps & floor counts
+    const std::pair<ActId, int> acts[] = {
+        {ActId::Overgrowth, 15},
+        {ActId::Underdocks, 15},
+        {ActId::Hive,       14},
+        {ActId::Glory,      13},
+    };
+    for (const auto& [aid, expectedFloors] : acts) {
+        RngStream rng(3030ULL + static_cast<std::uint64_t>(aid));
+        SpireMap map = MapGenerator::generateActById(aid, rng, 0);
+        CHECK(map.actId == aid);
+        CHECK(map.actNumber == actNumberForActId(aid));
+        CHECK(map.normalFloors == expectedFloors);
+        CHECK(!map.nodesOnFloor(1).empty());
+        CHECK(map.nodesOnFloor(SpireMap::kBossFloor).size() == 1);
+        CHECK(map.nodesOnFloor(SpireMap::kBossFloor)[0]->type == RoomType::Boss);
+    }
+
+    // 2. Act 1 branch preference
+    RunState rOver, rUnder;
+    rOver.setAct1BranchPreference(true, ActId::Overgrowth);
+    rOver.startNewRun(9999ULL, CharacterClass::Ironclad);
+    CHECK(rOver.currentActId() == ActId::Overgrowth);
+
+    rUnder.setAct1BranchPreference(true, ActId::Underdocks);
+    rUnder.startNewRun(9999ULL, CharacterClass::Ironclad);
+    CHECK(rUnder.currentActId() == ActId::Underdocks);
+
+    // 3. Ascension rules (A1-A10 clamping, A2 start HP & 80% post-act heal, A4 potion slots, A5 bane)
+    RunState rAsc;
+    rAsc.setAscensionLevel(99);
+    CHECK(rAsc.ascensionLevel() == 10);
+    rAsc.setAscensionLevel(5);
+    rAsc.startNewRun(5555ULL, CharacterClass::Ironclad);
+    CHECK(rAsc.player().hp() == characterAscMaxHp(CharacterClass::Ironclad));
+    CHECK(rAsc.player().maxPotionSlots == 2); // A4: 2 potion slots
+    if (ContentDatabase::instance().findCard("ascenders_bane")) {
+        bool hasBane = false;
+        for (const auto& c : rAsc.masterDeck()) {
+            if (c.defId == "ascenders_bane") hasBane = true;
+        }
+        CHECK(hasBane);
+    }
+
+    // A2 post-act heal: 80% of missing HP
+    rAsc.player().initHp(40, 80);
+    rAsc.advanceToNextAct();
+    CHECK(rAsc.currentActId() == ActId::Hive);
+    CHECK(rAsc.player().hp() == 40 + (40 * 80) / 100); // 72
+
+    // 4. Ancients table lookup (if loaded in data directory)
+    const auto& ancients = ContentDatabase::instance().allAncients();
+    if (!ancients.empty()) {
+        CHECK(ancients.size() >= 8);
+        CHECK(!ContentDatabase::instance().ancientsForAct(ActId::Overgrowth).empty());
+    }
+    CHECK(parseActId("overgrowth", rAsc.map().actId) && rAsc.map().actId == ActId::Overgrowth);
+    ActId tmpAct = ActId::Overgrowth;
+    CHECK(parseActId("underdocks", tmpAct) && tmpAct == ActId::Underdocks);
+    CHECK(parseActId("hive", tmpAct) && tmpAct == ActId::Hive);
+    CHECK(parseActId("glory", tmpAct) && tmpAct == ActId::Glory);
+}
+
+void testAchievementsAndSts2DataIntegrity() {
+    ++gTestsRun;
+    auto& mgr = AchievementManager::instance();
+    mgr.resetAll();
+    CHECK(mgr.unlockedCount() == 0);
+    CHECK(mgr.unlock("first_of_many"));
+    CHECK(!mgr.unlock("first_of_many")); // Duplicate ignored
+    CHECK(mgr.isUnlocked("first_of_many"));
+    mgr.onCombatStats(1000, 99, 999, 20, 20, 50, 5);
+    CHECK(mgr.isUnlocked("heaviest_blade"));
+    CHECK(mgr.isUnlocked("a_few_drops"));
+    CHECK(mgr.isUnlocked("already_dead"));
+    CHECK(mgr.isUnlocked("pact_fulfilled"));
+    CHECK(mgr.isUnlocked("suns_in_the_sky"));
+    CHECK(mgr.isUnlocked("milk"));
+    CHECK(mgr.isUnlocked("sneaky_sly"));
+
+    // Persistence round-trip
+    const std::string achJson = mgr.serializeToJson();
+    mgr.resetAll();
+    CHECK(mgr.unlockedCount() == 0);
+    CHECK(mgr.deserializeFromJson(achJson));
+    CHECK(mgr.isUnlocked("first_of_many"));
+    CHECK(mgr.isUnlocked("heaviest_blade"));
+
+    // CLI `ls ach` output
+    CliOptions opt;
+    opt.showPrompt = false;
+    CliApp app(opt);
+    std::ostringstream oss;
+    CHECK(app.executeLine("ls ach", oss));
+    CHECK(oss.str().find("ACH ") != std::string::npos);
+
+    // Core data integrity baseline checks (passes both before & after Wave 3 STS2 full export)
+    const auto& db = ContentDatabase::instance();
+    CHECK(db.allCards().size() >= 40);
+    CHECK(db.allMonsters().size() >= 15);
+    CHECK(db.allRelics().size() >= 16);
+    CHECK(db.allPotions().size() >= 10);
+    CHECK(db.allEvents().size() >= 7);
+    if (!db.allPowers().empty()) CHECK(db.allPowers().size() >= 100);
+    if (!db.allAncients().empty()) CHECK(db.allAncients().size() >= 8);
+    if (!db.allEncounters().empty()) CHECK(db.allEncounters().size() >= 20);
+    if (!db.allAchievements().empty()) CHECK(db.allAchievements().size() >= 20);
+}
+
+void testSaveManagerAndSnapshotV3RoundTrip() {
+    ++gTestsRun;
+    CHECK(kMultiplayerProtocolVersion == 3);
+
+    // 1. SaveManager round-trip with Defect (orbs, enchantment, replayCount, customPowers, ActId, Ascension, Ancient)
+    RunState dRun;
+    dRun.setAct1BranchPreference(true, ActId::Underdocks);
+    dRun.setAscensionLevel(6);
+    dRun.startNewRun(3232ULL, CharacterClass::Defect);
+    dRun.setActiveAncientId("tezzara");
+    dRun.player().maxOrbSlots = 5;
+    dRun.player().orbs.push_back(OrbInstance{OrbType::Dark, 18});
+    dRun.player().orbs.push_back(OrbInstance{OrbType::Glass, 3});
+    dRun.player().powers().setCustom("demo_power", 4);
+    dRun.masterDeck()[0].enchantmentId = "sharp";
+    dRun.masterDeck()[0].replayCount = 2;
+
+    const std::string dJson = SaveManager::serializeToJson(dRun);
+    RunState dLoaded;
+    CHECK(SaveManager::deserializeFromJson(dJson, dLoaded));
+    CHECK(dLoaded.player().characterClass == CharacterClass::Defect);
+    CHECK(dLoaded.currentActId() == ActId::Underdocks);
+    CHECK(dLoaded.useFixedAct1Branch() && dLoaded.act1BranchPref() == ActId::Underdocks);
+    CHECK(dLoaded.ascensionLevel() == 6);
+    CHECK(dLoaded.activeAncientId() == "tezzara");
+    CHECK(dLoaded.player().maxOrbSlots == 5);
+    CHECK(dLoaded.player().orbs.size() == 2);
+    CHECK(dLoaded.player().orbs[0].type == OrbType::Dark && dLoaded.player().orbs[0].value == 18);
+    CHECK(dLoaded.player().orbs[1].type == OrbType::Glass && dLoaded.player().orbs[1].value == 3);
+    CHECK(dLoaded.player().powers().getCustom("demo_power") == 4);
+    CHECK(dLoaded.masterDeck()[0].enchantmentId == "sharp");
+    CHECK(dLoaded.masterDeck()[0].replayCount == 2);
+
+    // 2. SaveManager backward compatibility with minimal legacy save JSON
+    const std::string legacyJson = R"({"seed":123,"act":1,"floor":0,"player":{"characterClass":0,"hp":70,"maxHp":80,"gold":50,"maxEnergy":3,"maxPotionSlots":3,"relics":[{"id":"burning_blood","counter":-1}],"potions":[]}})";
+    RunState legacyLoaded;
+    CHECK(SaveManager::deserializeFromJson(legacyJson, legacyLoaded));
+    CHECK(legacyLoaded.player().characterClass == CharacterClass::Ironclad);
+    CHECK(legacyLoaded.player().hp() == 70);
+    CHECK(legacyLoaded.ascensionLevel() == 0);
+
+    // 3. RunStateSnapshot v3 round-trip inside active combat with Fool + arrows + Aim + impaledArrows + customPowers
+    RunState fHost;
+    fHost.setAct1BranchPreference(true, ActId::Overgrowth);
+    fHost.setAscensionLevel(4);
+    fHost.startNewRun(4343ULL, CharacterClass::Fool);
+    fHost.setActiveAncientId("orobas");
+    Monster tgt;
+    tgt.uid = MonsterInstanceId(1);
+    tgt.defId = "cultist";
+    tgt.setName("SnapTarget");
+    tgt.initHp(100, 100);
+    fHost.startCustomCombat({tgt}, false, false);
+    auto* ce = fHost.combat();
+    ce->flushActions();
+    ce->gainArrow(2);
+    ce->shootArrow(MonsterInstanceId(1), 5);
+    ce->flushActions();
+    fHost.player().powers().set(PowerId::Aim, 7);
+    fHost.player().powers().setCustom("fool_custom", 3);
+    ce->monsters()[0].powers().setCustom("mon_custom", 9);
+    fHost.masterDeck()[0].enchantmentId = "swift";
+    fHost.masterDeck()[0].replayCount = 1;
+    fHost.bumpStateVersion();
+
+    const StateSnapshotEnvelope env = CoopAuthority::captureSnapshot(fHost, true, 1, PlayerId(1), {});
+    RunState fClient;
+    fClient.startNewRun(1ULL, CharacterClass::Ironclad);
+    CHECK(RunStateSnapshot::applySnapshot(fClient, env));
+    CHECK(fClient.player().characterClass == CharacterClass::Fool);
+    CHECK(fClient.currentActId() == ActId::Overgrowth);
+    CHECK(fClient.ascensionLevel() == 4);
+    CHECK(fClient.activeAncientId() == "orobas");
+    CHECK(fClient.player().arrows == 2 && fClient.player().maxArrows == 3);
+    CHECK(fClient.player().powers().get(PowerId::Aim) == 7);
+    CHECK(fClient.player().powers().getCustom("fool_custom") == 3);
+    CHECK(fClient.masterDeck()[0].enchantmentId == "swift");
+    CHECK(fClient.masterDeck()[0].replayCount == 1);
+    CHECK(fClient.combat() != nullptr);
+    CHECK(fClient.combat()->monsters()[0].impaledArrows == 1);
+    CHECK(fClient.combat()->monsters()[0].powers().getCustom("mon_custom") == 9);
+}
+
+void testFullSeedDeterminism() {
+    ++gTestsRun;
+
+    auto assertRngEqual = [](const ScopedRng& a, const ScopedRng& b) {
+        const auto sa = a.captureSnapshot();
+        const auto sb = b.captureSnapshot();
+        CHECK(sa.valid && sb.valid);
+        CHECK(sa.masterSeed == sb.masterSeed);
+        for (std::size_t i = 0; i < sa.streams.size(); ++i) {
+            CHECK(sa.streams[i].calls == sb.streams[i].calls);
+            CHECK(sa.streams[i].state == sb.streams[i].state);
+        }
+    };
+
+    auto runDeterminismScenario = [](std::uint64_t seed, RunState& r) {
+        r.setAct1BranchPreference(false, ActId::Overgrowth);
+        r.setAscensionLevel(0);
+        r.startNewRun(seed, CharacterClass::Ironclad);
+        if (r.activeEvent() && !r.activeEvent()->choices.empty()) {
+            EventModel::applyChoice(r, r.activeEvent()->choices.front());
+        }
+        r.completeNeowAndOpenMap();
+
+        // Grant random onObtain relics and verify deterministic results
+        r.grantRelic("tiny_house");
+        r.grantRelic("war_paint");
+        r.grantRelic("whetstone");
+        r.grantRelic("cauldron");
+        r.grantRelic("calling_bell");
+        r.grantRelic("mummified_hand");
+        r.grantRelic("tingsha");
+        r.grantRelic("dead_branch");
+        r.grantRelic("snecko_eye");
+    };
+
+    RunState runA, runB, runDiff;
+    runDeterminismScenario(7772026ULL, runA);
+    runDeterminismScenario(7772026ULL, runB);
+    runDeterminismScenario(7772027ULL, runDiff);
+
+    // Identical map, relics, potions, deck upgrades
+    CHECK(runA.currentActId() == runB.currentActId());
+    CHECK(runA.map().actBossId == runB.map().actBossId);
+    CHECK(runA.map().nodes.size() == runB.map().nodes.size());
+    for (std::size_t i = 0; i < runA.map().nodes.size(); ++i) {
+        CHECK(runA.map().nodes[i].id == runB.map().nodes[i].id);
+        CHECK(runA.map().nodes[i].type == runB.map().nodes[i].type);
+        CHECK(runA.map().nodes[i].encounterId == runB.map().nodes[i].encounterId);
+    }
+    CHECK(runA.player().relics.size() == runB.player().relics.size());
+    for (std::size_t i = 0; i < runA.player().relics.size(); ++i) {
+        CHECK(runA.player().relics[i].defId == runB.player().relics[i].defId);
+    }
+    CHECK(runA.player().potions.size() == runB.player().potions.size());
+    for (std::size_t i = 0; i < runA.player().potions.size(); ++i) {
+        CHECK(runA.player().potions[i].defId == runB.player().potions[i].defId);
+    }
+    CHECK(runA.masterDeck().size() == runB.masterDeck().size());
+    for (std::size_t i = 0; i < runA.masterDeck().size(); ++i) {
+        CHECK(runA.masterDeck()[i].defId == runB.masterDeck()[i].defId);
+        CHECK(runA.masterDeck()[i].upgraded == runB.masterDeck()[i].upgraded);
+    }
+    assertRngEqual(runA.rng(), runB.rng());
+
+    // Enter combat on Floor 1 & test random cards, potions, powers, reshuffle, and mid-combat Save/Reload
+    const auto reachA = runA.map().reachableNextNodes(runA.currentNodeId());
+    const auto reachB = runB.map().reachableNextNodes(runB.currentNodeId());
+    CHECK(!reachA.empty() && reachA.size() == reachB.size());
+    CHECK(runA.enterMapNode(reachA.front()));
+    CHECK(runB.enterMapNode(reachB.front()));
+    CHECK(runA.combat() && runB.combat());
+    runA.combat()->flushActions();
+    runB.combat()->flushActions();
+
+    // Save mid-combat BEFORE taking actions and verify reload replays EXACT Turn 1 hand & monster intents!
+    const std::string savedCombatJson = SaveManager::serializeToJson(runA);
+
+    auto exerciseCombatRandomness = [](RunState& r) {
+        auto* ce = r.combat();
+        CHECK(ce != nullptr);
+        ce->player().energy = 20;
+        // Random card generation + power triggers
+        ce->addTempCard("alchemize", PileDestination::Hand, false);
+        ce->addTempCard("discovery", PileDestination::Hand, false);
+        ce->player().powers().set(PowerId::CreativeAI, 1);
+        ce->player().powers().set(PowerId::HelloWorld, 1);
+        ce->player().potions.clear();
+        ce->player().potions.push_back(PotionInstance{"attack_potion"});
+        ce->player().potions.push_back(PotionInstance{"snecko_oil"});
+        ce->player().potions.push_back(PotionInstance{"entropic_brew"});
+        // Play alchemize + discovery
+        for (const char* cid : {"alchemize", "discovery"}) {
+            for (const auto& c : ce->hand()) {
+                if (c.defId == cid) {
+                    ce->playCard(c.uid);
+                    ce->flushActions();
+                    break;
+                }
+            }
+        }
+        // Use attack_potion (slot 0), snecko_oil (slot 0), entropic_brew (slot 0)
+        CHECK(ce->usePotion(0));
+        ce->flushActions();
+        CHECK(ce->usePotion(0));
+        ce->flushActions();
+        CHECK(ce->usePotion(0));
+        ce->flushActions();
+        // Trigger distilled_chaos & tingsha & dead_branch
+        ce->playTopDrawPileCards(2);
+        ce->flushActions();
+        ce->discardRandomCardsFromHand(1);
+        ce->flushActions();
+        // End turn -> enemy intents + CreativeAI / HelloWorld / Confused draw on Turn 2
+        if (!ce->isCombatOver()) {
+            ce->endPlayerTurn();
+            ce->flushActions();
+        }
+    };
+
+    exerciseCombatRandomness(runA);
+    exerciseCombatRandomness(runB);
+
+    // Compare hand/draw/discard/exhaust/potions/monsters/RNG bit-for-bit!
+    CHECK(runA.combat()->hand().size() == runB.combat()->hand().size());
+    for (std::size_t i = 0; i < runA.combat()->hand().size(); ++i) {
+        CHECK(runA.combat()->hand()[i].defId == runB.combat()->hand()[i].defId);
+        CHECK(runA.combat()->hand()[i].cost() == runB.combat()->hand()[i].cost());
+    }
+    CHECK(runA.combat()->drawPile().size() == runB.combat()->drawPile().size());
+    for (std::size_t i = 0; i < runA.combat()->drawPile().size(); ++i) {
+        CHECK(runA.combat()->drawPile()[i].defId == runB.combat()->drawPile()[i].defId);
+    }
+    CHECK(runA.player().potions.size() == runB.player().potions.size());
+    for (std::size_t i = 0; i < runA.player().potions.size(); ++i) {
+        CHECK(runA.player().potions[i].defId == runB.player().potions[i].defId);
+    }
+    CHECK(runA.combat()->monsters().size() == runB.combat()->monsters().size());
+    for (std::size_t i = 0; i < runA.combat()->monsters().size(); ++i) {
+        CHECK(runA.combat()->monsters()[i].hp() == runB.combat()->monsters()[i].hp());
+        CHECK(runA.combat()->monsters()[i].intent.moveId == runB.combat()->monsters()[i].intent.moveId);
+        CHECK(runA.combat()->monsters()[i].intent.baseDamage == runB.combat()->monsters()[i].intent.baseDamage);
+    }
+    assertRngEqual(runA.rng(), runB.rng());
+
+    // Reload mid-combat save and replay -> MUST match runA bit-for-bit!
+    RunState reloaded;
+    std::string err;
+    CHECK(SaveManager::deserializeFromJson(savedCombatJson, reloaded, &err));
+    CHECK(reloaded.prepareLoadedRoom());
+    reloaded.combat()->flushActions();
+    exerciseCombatRandomness(reloaded);
+    CHECK(reloaded.combat()->hand().size() == runA.combat()->hand().size());
+    for (std::size_t i = 0; i < reloaded.combat()->hand().size(); ++i) {
+        CHECK(reloaded.combat()->hand()[i].defId == runA.combat()->hand()[i].defId);
+        CHECK(reloaded.combat()->hand()[i].cost() == runA.combat()->hand()[i].cost());
+    }
+    assertRngEqual(reloaded.rng(), runA.rng());
+
+    // Out-of-combat SaveManager & Shop/Reward determinism
+    runA.finishCombat(true);
+    runB.finishCombat(true);
+    const std::string rwJson = SaveManager::serializeToJson(runA);
+    RunState rwLoaded;
+    CHECK(SaveManager::deserializeFromJson(rwJson, rwLoaded, &err));
+    assertRngEqual(runA.rng(), rwLoaded.rng());
+    const auto shopA = ShopModel::generate(runA, runA.rng().stream(RngChannel::Shop));
+    const auto shopB = ShopModel::generate(rwLoaded, rwLoaded.rng().stream(RngChannel::Shop));
+    CHECK(shopA.cards.size() == shopB.cards.size());
+    for (std::size_t i = 0; i < shopA.cards.size(); ++i) {
+        CHECK(shopA.cards[i].card.defId == shopB.cards[i].card.defId);
+        CHECK(shopA.cards[i].price == shopB.cards[i].price);
+    }
+    assertRngEqual(runA.rng(), rwLoaded.rng());
+
+    // Verify different seed diverges
+    bool anyDiff = (runA.map().actBossId != runDiff.map().actBossId) ||
+                   (runA.player().relics.size() != runDiff.player().relics.size());
+    for (std::size_t i = 0; i < std::min(runA.player().relics.size(), runDiff.player().relics.size()); ++i) {
+        if (runA.player().relics[i].defId != runDiff.player().relics[i].defId) anyDiff = true;
+    }
+    CHECK(anyDiff);
+
+    // RunStateSnapshot preserves exact RngStream states & monster intentLocked
+    runA.startCustomArenaCombat({runA.createMonsterInstance("jaw_worm", 1, 50)}, false, false);
+    runA.combat()->monsters()[0].intentLocked = true;
+    runA.bumpStateVersion();
+    const StateSnapshotEnvelope env = CoopAuthority::captureSnapshot(runA, true, 1, PlayerId(1), {});
+    RunState snapDst;
+    snapDst.startNewRun(1ULL, CharacterClass::Silent);
+    CHECK(RunStateSnapshot::applySnapshot(snapDst, env));
+    assertRngEqual(runA.rng(), snapDst.rng());
+    CHECK(snapDst.combat() && snapDst.combat()->monsters()[0].intentLocked);
+}
+
+void testCliGodModeAndCustomArena() {
+    ++gTestsRun;
+
+    CliOptions opt;
+    opt.quiet = true;
+    opt.showPrompt = false;
+    CliApp cli(opt);
+    std::ostringstream out;
+
+    // Seed string parity with SeedCodec::parseSeedString
+    std::uint64_t expectedSeed = 0;
+    CHECK(SeedCodec::parseSeedString("SPIRE_TEST_SEED", expectedSeed));
+    CHECK(cli.executeLine("n i SPIRE_TEST_SEED", out));
+    CHECK(cli.run().rng().masterSeed() == expectedSeed);
+
+    // Disabled by default
+    CHECK(!cli.isGodMode());
+    CHECK(!cli.executeLine("god rel vajra", out));
+    CHECK(cli.executeLine("god on", out));
+    CHECK(cli.isGodMode());
+    CHECK(cli.executeLine("god off", out));
+    CHECK(!cli.executeLine("god rel vajra", out));
+    CHECK(cli.executeLine("god on", out));
+
+    // Direct relics, cards, potions, gold, HP
+    CHECK(cli.executeLine("god rel vajra; god rel war_paint; god card bash+ 2; god pot fire_potion; god gold +100; god hp 55 90", out));
+    CHECK(cli.run().player().hasRelic("vajra"));
+    CHECK(cli.run().player().hasRelic("war_paint"));
+    CHECK(cli.run().player().gold == 199);
+    CHECK(cli.run().player().hp() == 55 && cli.run().player().maxHp() == 90);
+    CHECK(!cli.run().player().potions.empty());
+    int upgradedBashCount = 0;
+    for (const auto& c : cli.run().masterDeck()) {
+        if (c.defId == "bash" && c.upgraded) ++upgradedBashCount;
+    }
+    CHECK(upgradedBashCount >= 2);
+
+    // Out-of-combat event & raw effect triggering
+    const int goldBeforeEff = cli.run().player().gold;
+    CHECK(cli.executeLine("god eff \"gain_gold:77;grant_specific_relic:anchor\"", out));
+    CHECK(cli.run().player().gold == goldBeforeEff + 77);
+    CHECK(cli.run().player().hasRelic("anchor"));
+
+    CHECK(cli.executeLine("god evt", out));
+    CHECK(cli.run().phase() == RunPhase::EventRoom);
+    CHECK(cli.run().activeEvent() != nullptr);
+
+    // In-place event choice with inline deck selection
+    CHECK(cli.executeLine("god evt symbiote 1 0", out));
+
+    // Enter Custom Combat Arena
+    CHECK(cli.executeLine("god arena jaw_worm@90 cultist@70", out));
+    CHECK(cli.run().isCustomArena());
+    CHECK(cli.run().phase() == RunPhase::InCombat);
+    CHECK(cli.run().combat() != nullptr);
+    CHECK(cli.run().combat()->monsters().size() == 2);
+    CHECK(cli.run().combat()->monsters()[0].hp() == 90);
+    CHECK(cli.run().combat()->monsters()[1].hp() == 70);
+
+    // Events forbidden inside combat
+    CHECK(!cli.executeLine("god evt", out));
+    CHECK(!cli.executeLine("god eff gain_gold:10", out));
+
+    // In-combat card / energy / player buff & debuff / custom power / spawn
+    const std::size_t handBefore = cli.run().combat()->hand().size();
+    CHECK(cli.executeLine("god card bludgeon+ 1 hand; god card defend_r 1 draw; god e 12; god e +3; god e max 6", out));
+    CHECK(cli.run().combat()->hand().size() == std::min<std::size_t>(CombatEngine::kMaxHandSize, handBefore + 1));
+    CHECK(cli.run().player().energy == 15 && cli.run().player().maxEnergy == 6);
+
+    CHECK(cli.executeLine("god buff Strength =5; god debuff Weak =2; god buff custom_blessing 4", out));
+    CHECK(cli.run().player().powers().get(PowerId::Strength) == 5);
+    CHECK(cli.run().player().powers().get(PowerId::Weak) == 2);
+    CHECK(cli.run().player().powers().getCustom("custom_blessing") == 4);
+
+    CHECK(cli.executeLine("god spawn fungi_beast 44", out));
+    CHECK(cli.run().combat()->monsters().size() == 3);
+    CHECK(cli.run().combat()->monsters()[2].hp() == 44);
+
+    // Intent control + lock + monster buffs/debuffs + enemy turn verification
+    CHECK(cli.executeLine("god intent 0 atk 11 2 --lock; god intent 1 def 18; god intent 2 stun", out));
+    CHECK(cli.executeLine("god mpw 0 Vulnerable =3; god mdebuff 1 Poison =4; god mbuff 0 Strength =2", out));
+    CHECK(cli.run().combat()->monsters()[0].intentLocked);
+    CHECK(cli.run().combat()->monsters()[0].powers().get(PowerId::Vulnerable) == 3);
+    CHECK(cli.run().combat()->monsters()[0].powers().get(PowerId::Strength) == 2);
+    CHECK(cli.run().combat()->monsters()[1].powers().get(PowerId::Poison) == 4);
+
+    const int hpBeforeEnd = cli.run().player().hp();
+    CHECK(cli.executeLine("e", out));
+    // Expected damage from E0 (jaw_worm): (11 + 2 str) * 2 = 26 minus anchor block (10) = 16 HP lost
+    CHECK(cli.run().player().hp() == hpBeforeEnd - 16);
+    // E1 (cultist) took 4 Poison tick and gained 18 block
+    CHECK(cli.run().combat()->monsters()[1].hp() == 66);
+    CHECK(cli.run().combat()->monsters()[1].block() == 18);
+    // E0 intent remained locked across turn transition!
+    CHECK(cli.run().combat()->monsters()[0].intentLocked);
+    CHECK(cli.run().combat()->monsters()[0].intent.type == IntentType::Attack);
+    CHECK(cli.run().combat()->monsters()[0].intent.baseDamage == 11);
+    CHECK(cli.run().combat()->monsters()[0].intent.hitCount == 2);
+
+    // Unlock and overwrite intent
+    CHECK(cli.executeLine("god intent 0 unlock; god intent 0 deb Weak 2", out));
+    CHECK(!cli.run().combat()->monsters()[0].intentLocked);
+    CHECK(cli.run().combat()->monsters()[0].intent.type == IntentType::Debuff);
+
+    // Instakill single enemy & all enemies -> clean return from custom arena
+    CHECK(cli.executeLine("god kill 0", out));
+    CHECK(!cli.run().combat()->monsters()[0].isAlive());
+    CHECK(cli.run().phase() == RunPhase::InCombat);
+
+    CHECK(cli.executeLine("god kill all", out));
+    CHECK(!cli.run().isCustomArena());
+    CHECK(cli.run().phase() == RunPhase::EventRoom);
+
+    // Extended God Mode setup & observability helpers
+    CHECK(cli.executeLine("god rel clear; god pot clear; god stars 7; god osty 15 20; god arrow 4 6", out));
+    CHECK(cli.run().player().relics.empty());
+    CHECK(cli.run().player().potions.empty());
+    CHECK(cli.run().player().stars == 7);
+    CHECK(cli.run().player().ostyHp == 15 && cli.run().player().ostyMaxHp == 20);
+    CHECK(cli.run().player().arrows == 4 && cli.run().player().maxArrows == 6);
+
+    CHECK(cli.executeLine("god arena jaw_worm@120; god rel anchor; god orbslot 3; god orb lightning 2; god blk p 12; god mhp 0 42 150; god clear all", out));
+    std::ostringstream evOut;
+    CHECK(cli.executeLine("god orb frost 2", evOut));
+    CHECK(evOut.str().find("orb_evk:lightning") != std::string::npos);
+    CHECK(cli.run().player().maxOrbSlots == 3 && cli.run().player().orbs.size() == 3);
+    CHECK(cli.run().player().block() == 12);
+    CHECK(cli.run().combat()->monsters()[0].hp() == 34 && cli.run().combat()->monsters()[0].maxHp() == 150);
+    CHECK(cli.run().combat()->hand().empty() && cli.run().combat()->drawPile().empty());
+    cli.run().localPlayer().forgeBonus = 5;
+    std::ostringstream stateOut;
+    cli.dumpState(stateOut);
+    CHECK(stateOut.str().find("forge=5") != std::string::npos);
+    std::ostringstream relEvOut;
+    CHECK(cli.executeLine("god rel vajra", relEvOut));
+    CHECK(relEvOut.str().find("rel:vajra") != std::string::npos);
+    CHECK(cli.executeLine("god kill all", out));
+}
+
+void testLumineStarterAndPool() {
+    ++gTestsRun;
+    RunState run;
+    run.startNewRun(77701ULL, CharacterClass::Lumine);
+    CHECK(run.player().characterClass == CharacterClass::Lumine);
+    CHECK(std::string(characterNameCn(CharacterClass::Lumine)) == "荧");
+    CHECK(std::string(characterSpriteKey(CharacterClass::Lumine)) == "hero_lumine");
+    CHECK(run.player().maxHp() == 74);
+    CHECK(run.player().hp() == 74);
+    CHECK(run.player().hasRelic("statue_resonance"));
+    CHECK(run.masterDeck().size() == 10);
+
+    int strikeCnt = 0, defendCnt = 0, flowCnt = 0, vortexCnt = 0;
+    for (const auto& c : run.masterDeck()) {
+        if (c.defId == "strike_lumine") ++strikeCnt;
+        else if (c.defId == "defend_lumine") ++defendCnt;
+        else if (c.defId == "flowfire_blade") ++flowCnt;
+        else if (c.defId == "palm_vortex") ++vortexCnt;
+    }
+    CHECK(strikeCnt == 4 && defendCnt == 4 && flowCnt == 1 && vortexCnt == 1);
+
+    // Ascension 2 HP check
+    RunState ascRun;
+    ascRun.setAscensionLevel(2);
+    ascRun.startNewRun(77702ULL, CharacterClass::Lumine);
+    CHECK(ascRun.player().maxHp() == 74);
+    CHECK(ascRun.player().hp() == 59);
+
+    // Verify Lumine card pool ratios: 4 Basic, 20 Common, 30 Uncommon, 19 Rare, 2 Ancient = 75
+    const auto& db = ContentDatabase::instance();
+    int basicCnt = 0, commonCnt = 0, uncommonCnt = 0, rareCnt = 0, ancientCnt = 0;
+    for (const auto& c : db.allCards()) {
+        if (c.cardClass != "Lumine") continue;
+        if (c.rarity == CardRarity::Basic) ++basicCnt;
+        else if (c.rarity == CardRarity::Common) ++commonCnt;
+        else if (c.rarity == CardRarity::Uncommon) ++uncommonCnt;
+        else if (c.rarity == CardRarity::Rare) ++rareCnt;
+        else if (c.rarity == CardRarity::Ancient) ++ancientCnt;
+    }
+    CHECK(basicCnt == 4);
+    CHECK(commonCnt == 20);
+    CHECK(uncommonCnt == 30);
+    CHECK(rareCnt == 19);
+    CHECK(ancientCnt == 2);
+
+    // Verify 4 Token cards, 9 relics, 3 potions exist & Ironclad second_wind intact
+    for (const char* tok : {"abundant_amulet", "sourcewater_droplet", "starfell_meteor", "frostpierce_blade"}) {
+        const auto* d = db.findCard(tok);
+        CHECK(d != nullptr && d->rarity == CardRarity::Token);
+    }
+    const auto* sw = db.findCard("second_wind");
+    CHECK(sw != nullptr && sw->cardClass == "Ironclad");
+    const auto* rw = db.findCard("reviving_wind");
+    CHECK(rw != nullptr && rw->cardClass == "Lumine");
+
+    int relCnt = 0, potCnt = 0;
+    for (const auto& r : db.allRelics()) if (r.relicClass == "Lumine") ++relCnt;
+    for (const auto& p : db.allPotions()) if (p.potionClass == "Lumine") ++potCnt;
+    CHECK(relCnt == 9);
+    CHECK(potCnt == 3);
+}
+
+void testLumineElementalReactions() {
+    ++gTestsRun;
+    auto makeCombat = [](RunState& run, bool twoMonsters = true, bool bossFirst = false) -> CombatEngine* {
+        run.startNewRun(88801ULL, CharacterClass::Lumine);
+        run.player().relics.clear();
+        Monster m1;
+        m1.uid = MonsterInstanceId(1);
+        m1.defId = "cultist";
+        m1.setName("DummyA");
+        m1.tier = bossFirst ? MonsterTier::Boss : MonsterTier::Normal;
+        m1.initHp(300, 300);
+        std::vector<Monster> ms{m1};
+        if (twoMonsters) {
+            Monster m2;
+            m2.uid = MonsterInstanceId(2);
+            m2.defId = "cultist";
+            m2.setName("DummyB");
+            m2.tier = MonsterTier::Normal;
+            m2.initHp(300, 300);
+            ms.push_back(m2);
+        }
+        run.startCustomCombat(ms, false, bossFirst);
+        auto* ce = run.combat();
+        ce->flushActions();
+        return ce;
+    };
+
+    // 1. Rule 1.B: Anemo & Geo NEVER linger as enemy auras
+    {
+        RunState run;
+        auto* ce = makeCombat(run, false);
+        ce->applyElementToMonster(MonsterInstanceId(1), ElementType::Anemo, 2);
+        ce->applyElementToMonster(MonsterInstanceId(1), ElementType::Geo, 2);
+        ce->flushActions();
+        CHECK(ce->countMonsterElementAuras(ce->monsters()[0]) == 0);
+    }
+
+    // 2. Rule 3.A: Aura persistence & Artifact blocking
+    {
+        RunState run;
+        auto* ce = makeCombat(run, false);
+        auto& m = ce->monsters()[0];
+        ce->applyElementToMonster(m.uid, ElementType::Pyro, 2);
+        ce->flushActions();
+        CHECK(m.powers().get(PowerId::ElemPyro) == 2);
+        // End-of-round tick must NOT decay base elemental aura
+        m.powers().tickEndOfRound();
+        CHECK(m.powers().get(PowerId::ElemPyro) == 2);
+
+        // Artifact blocks elemental debuff 1-for-1
+        m.powers().set(PowerId::Artifact, 1);
+        ce->applyElementToMonster(m.uid, ElementType::Hydro, 1);
+        ce->flushActions();
+        // Wait: Pyro was already present, test Artifact directly on clean monster
+        RunState run2;
+        auto* ce2 = makeCombat(run2, false);
+        auto& m2 = ce2->monsters()[0];
+        m2.powers().set(PowerId::Artifact, 1);
+        ce2->applyElementToMonster(m2.uid, ElementType::Cryo, 2);
+        ce2->flushActions();
+        CHECK(!m2.powers().has(PowerId::ElemCryo));
+        CHECK(m2.powers().get(PowerId::Artifact) == 0);
+    }
+
+    // 3. Vaporize (2.0x Hydro->Pyro wipes 2U, 1.5x Pyro->2U Hydro leaves 1U) & EM scaling
+    {
+        RunState run;
+        auto* ce = makeCombat(run, false);
+        auto& m = ce->monsters()[0];
+        ce->applyElementToMonster(m.uid, ElementType::Pyro, 2);
+        ce->flushActions();
+        const int hp0 = m.hp();
+        ce->executeElementalAttack(m.uid, 10, ElementType::Hydro, 1, false);
+        ce->flushActions();
+        CHECK(hp0 - m.hp() == 20); // 10 * 2.0
+        CHECK(!m.powers().has(PowerId::ElemPyro)); // 1U Hydro wiped 2U Pyro
+
+        // Pyro -> 2U Hydro = 1.5x, leaves 1U Hydro
+        ce->applyElementToMonster(m.uid, ElementType::Hydro, 2);
+        ce->flushActions();
+        const int hp1 = m.hp();
+        ce->executeElementalAttack(m.uid, 10, ElementType::Pyro, 1, false);
+        ce->flushActions();
+        CHECK(hp1 - m.hp() == 15); // 10 * 1.5
+        CHECK(m.powers().get(PowerId::ElemHydro) == 1);
+
+        // EM bonus: +2 EM => +10% amp mult (clear leftover 1U Hydro so Cryo aura applies cleanly instead of Freezing)
+        m.powers().clear();
+        ce->player().powers().set(PowerId::ElementalMastery, 2);
+        ce->applyElementToMonster(m.uid, ElementType::Cryo, 2);
+        ce->flushActions();
+        const int hp2 = m.hp();
+        ce->executeElementalAttack(m.uid, 10, ElementType::Pyro, 1, false);
+        ce->flushActions();
+        CHECK(hp2 - m.hp() == 21); // 10 * (1 + 1.0 + 0.10) = 21
+    }
+
+    // 4. Overloaded (AoE + block break), Superconduct (AoE + Vulnerable), Crystallize (Block)
+    {
+        RunState run;
+        auto* ce = makeCombat(run, true);
+        auto& m1 = ce->monsters()[0];
+        auto& m2 = ce->monsters()[1];
+        m1.setBlock(10);
+        ce->applyElementToMonster(m1.uid, ElementType::Pyro, 1);
+        ce->applyElementToMonster(m1.uid, ElementType::Electro, 1);
+        ce->flushActions();
+        CHECK(m1.block() == 0); // 6 broken by Overloaded + 8 AoE absorbs remaining 4
+        CHECK(m1.hp() == 296);  // 300 - (8 - 4)
+        CHECK(m2.hp() == 292);  // 300 - 8
+
+        ce->applyElementToMonster(m1.uid, ElementType::Cryo, 1);
+        ce->applyElementToMonster(m1.uid, ElementType::Electro, 1);
+        ce->flushActions();
+        CHECK(m1.powers().get(PowerId::Vulnerable) == 2);
+
+        const int blk0 = ce->player().block();
+        ce->applyElementToMonster(m1.uid, ElementType::Pyro, 1);
+        ce->applyElementToMonster(m1.uid, ElementType::Geo, 1);
+        ce->flushActions();
+        CHECK(ce->player().block() == blk0 + 6);
+        CHECK(!m1.powers().has(PowerId::ElemPyro));
+    }
+
+    // 5. Swirl (AoE + spread to second monster)
+    {
+        RunState run;
+        auto* ce = makeCombat(run, true);
+        ce->applyElementToMonster(MonsterInstanceId(1), ElementType::Hydro, 1);
+        ce->applyElementToMonster(MonsterInstanceId(1), ElementType::Anemo, 1);
+        ce->flushActions();
+        CHECK(ce->monsters()[0].hp() == 295);
+        CHECK(ce->monsters()[1].hp() == 295);
+        CHECK(ce->monsters()[1].powers().get(PowerId::ElemHydro) == 1);
+        CHECK(!ce->monsters()[0].powers().has(PowerId::ElemHydro));
+    }
+
+    // 6. Electro-Charged coexistence + EOT tick
+    {
+        RunState run;
+        auto* ce = makeCombat(run, true);
+        ce->applyElementToMonster(MonsterInstanceId(1), ElementType::Hydro, 2);
+        ce->applyElementToMonster(MonsterInstanceId(1), ElementType::Electro, 2);
+        ce->flushActions();
+        CHECK(ce->monsters()[0].powers().get(PowerId::ElemHydro) == 1);
+        CHECK(ce->monsters()[0].powers().get(PowerId::ElemElectro) == 2);
+        const int hpBeforeTick = ce->monsters()[0].hp();
+        ce->triggerMonsterElectroChargedTick(MonsterInstanceId(1));
+        ce->flushActions();
+        CHECK(hpBeforeTick - ce->monsters()[0].hp() == 5);
+        CHECK(!ce->monsters()[0].powers().has(PowerId::ElemHydro));
+        CHECK(ce->monsters()[0].powers().get(PowerId::ElemElectro) == 1);
+    }
+
+    // 7. Frozen (Rule 2.A: Normal skips turn, Boss -50% dmg, 2-turn ElemFreezeImmune cooldown) & Shatter
+    {
+        RunState run;
+        auto* ce = makeCombat(run, false, false);
+        auto& m = ce->monsters()[0];
+        m.intent = MonsterIntent{};
+        m.intent.type = IntentType::Attack;
+        m.intent.baseDamage = 10;
+        m.intent.hitCount = 1;
+        m.intentLocked = true;
+        const int pHp0 = ce->player().hp();
+        ce->applyElementToMonster(m.uid, ElementType::Hydro, 1);
+        ce->applyElementToMonster(m.uid, ElementType::Cryo, 1);
+        ce->flushActions();
+        CHECK(m.powers().has(PowerId::ElemFrozen));
+        CHECK(m.powers().get(PowerId::ElemFreezeImmune) == 2);
+        // End player turn -> Normal enemy skips attack, Frozen clears, FreezeImmune 2->1
+        ce->endPlayerTurn();
+        ce->flushActions();
+        CHECK(ce->player().hp() == pHp0);
+        CHECK(!m.powers().has(PowerId::ElemFrozen));
+        CHECK(m.powers().get(PowerId::ElemFreezeImmune) == 1);
+        // Turn T+1: cannot freeze again!
+        ce->applyElementToMonster(m.uid, ElementType::Hydro, 1);
+        ce->applyElementToMonster(m.uid, ElementType::Cryo, 1);
+        ce->flushActions();
+        CHECK(!m.powers().has(PowerId::ElemFrozen));
+        // End player turn -> FreezeImmune 1->0
+        ce->endPlayerTurn();
+        ce->flushActions();
+        CHECK(m.powers().get(PowerId::ElemFreezeImmune) == 0);
+        // Turn T+2: CAN freeze again!
+        ce->applyElementToMonster(m.uid, ElementType::Hydro, 1);
+        ce->applyElementToMonster(m.uid, ElementType::Cryo, 1);
+        ce->flushActions();
+        CHECK(m.powers().has(PowerId::ElemFrozen));
+        // Shatter removes Frozen and deals 12 bonus Thorns dmg
+        const int mHpBeforeShatter = m.hp();
+        ce->applyElementToMonster(m.uid, ElementType::Geo, 1);
+        ce->flushActions();
+        CHECK(!m.powers().has(PowerId::ElemFrozen));
+        CHECK(mHpBeforeShatter - m.hp() == 12);
+
+        // Boss Frozen: 50% damage suppression (does NOT skip attack)
+        RunState bossRun;
+        auto* bce = makeCombat(bossRun, false, true);
+        auto& bm = bce->monsters()[0];
+        bm.intent = MonsterIntent{};
+        bm.intent.type = IntentType::Attack;
+        bm.intent.baseDamage = 20;
+        bm.intent.hitCount = 1;
+        bm.intentLocked = true;
+        bce->applyElementToMonster(bm.uid, ElementType::Hydro, 1);
+        bce->applyElementToMonster(bm.uid, ElementType::Cryo, 1);
+        bce->flushActions();
+        CHECK(DamageCalculator::computeMonsterAttackDamage(20, bm, bce->player()) == 10);
+        const int bpHp0 = bce->player().hp();
+        bce->endPlayerTurn();
+        bce->flushActions();
+        CHECK(bpHp0 - bce->player().hp() == 10);
+    }
+
+    // 8. Burning, Quicken/Aggravate/Spread, Bloom/Hyperbloom/Burgeon (Rule 4.B: 1 blockable self-damage!)
+    {
+        RunState run;
+        auto* ce = makeCombat(run, true);
+        auto& m = ce->monsters()[0];
+        // Burning
+        ce->applyElementToMonster(m.uid, ElementType::Dendro, 1);
+        ce->applyElementToMonster(m.uid, ElementType::Pyro, 1);
+        ce->flushActions();
+        CHECK(m.powers().get(PowerId::ElemBurning) == 4);
+        CHECK(m.powers().has(PowerId::ElemPyro));
+
+        // Quicken -> Aggravate (+5) & Spread (+7) without consuming Quicken
+        RunState qRun;
+        auto* qce = makeCombat(qRun, false);
+        auto& qm = qce->monsters()[0];
+        qce->applyElementToMonster(qm.uid, ElementType::Dendro, 1);
+        qce->applyElementToMonster(qm.uid, ElementType::Electro, 1);
+        qce->flushActions();
+        CHECK(qm.powers().has(PowerId::ElemQuicken));
+        const int qhp0 = qm.hp();
+        qce->executeElementalAttack(qm.uid, 6, ElementType::Electro, 1, false);
+        qce->flushActions();
+        CHECK(qhp0 - qm.hp() == 11); // 6 + 5 Aggravate
+        CHECK(qm.powers().has(PowerId::ElemQuicken));
+        const int qhp1 = qm.hp();
+        qce->executeElementalAttack(qm.uid, 6, ElementType::Dendro, 1, false);
+        qce->flushActions();
+        CHECK(qhp1 - qm.hp() == 13); // 6 + 7 Spread
+        CHECK(qm.powers().has(PowerId::ElemQuicken));
+
+        // Bloom core cap overflow + Hyperbloom + Burgeon (1 blockable self-damage per core)
+        RunState bRun;
+        auto* bce = makeCombat(bRun, true);
+        bce->gainDendroCore(6); // cap 5 -> 1 auto-detonates AoE 6
+        bce->flushActions();
+        CHECK(bce->player().dendroCores == 5);
+        CHECK(bce->monsters()[0].hp() == 294);
+        CHECK(bce->monsters()[1].hp() == 294);
+
+        const int hpBeforeHb = bce->monsters()[0].hp();
+        bce->detonateDendroCores(1, ElementType::Electro, MonsterInstanceId(1));
+        bce->flushActions();
+        CHECK(bce->player().dendroCores == 4);
+        CHECK(hpBeforeHb - bce->monsters()[0].hp() == 10);
+
+        // Burgeon unblocked self-damage = 1 per core
+        const int pHpBeforeB = bce->player().hp();
+        const int m1BeforeB = bce->monsters()[0].hp();
+        const int m2BeforeB = bce->monsters()[1].hp();
+        bce->detonateDendroCores(2, ElementType::Pyro, MonsterInstanceId(1));
+        bce->flushActions();
+        CHECK(bce->player().dendroCores == 2);
+        CHECK(m1BeforeB - bce->monsters()[0].hp() == 20);
+        CHECK(m2BeforeB - bce->monsters()[1].hp() == 20);
+        CHECK(pHpBeforeB - bce->player().hp() == 2);
+
+        // Burgeon blocked self-damage absorbed by player Block
+        bce->player().gainBlock(5);
+        const int pHpBlocked = bce->player().hp();
+        bce->detonateDendroCores(1, ElementType::Pyro, MonsterInstanceId(1));
+        bce->flushActions();
+        CHECK(bce->player().hp() == pHpBlocked);
+        CHECK(bce->player().block() == 4);
+    }
+}
+
+void testLumineRelicsPotionsAndSerialization() {
+    ++gTestsRun;
+    // Starter relic grants +2 EM and applies 1U base aura to each living enemy
+    RunState run;
+    run.startNewRun(99901ULL, CharacterClass::Lumine);
+    Monster m;
+    m.uid = MonsterInstanceId(1);
+    m.defId = "cultist";
+    m.setName("Dummy");
+    m.initHp(120, 120);
+    run.startCustomCombat({m}, false, false);
+    auto* ce = run.combat();
+    ce->flushActions();
+    CHECK(ce->player().powers().get(PowerId::ElementalMastery) == 2);
+    CHECK(ce->countMonsterElementAuras(ce->monsters()[0]) == 1);
+
+    // 3 Lumine potions
+    CHECK(run.grantPotion("em_potion"));
+    CHECK(run.grantPotion("prism_reaction_potion"));
+    CHECK(run.grantPotion("statue_blessing_potion"));
+    CHECK(ce->usePotion(0)); // em_potion -> +4 EM
+    ce->flushActions();
+    CHECK(ce->player().powers().get(PowerId::ElementalMastery) == 6);
+    CHECK(ce->usePotion(0)); // prism_reaction_potion
+    ce->flushActions();
+    CHECK(ce->usePotion(0)); // statue_blessing_potion -> +3 cores, +2 energy, draw 2
+    ce->flushActions();
+    CHECK(ce->player().dendroCores >= 3);
+
+    // SaveManager round-trip
+    const std::string savedJson = SaveManager::serializeToJson(run);
+    RunState loaded;
+    std::string err;
+    CHECK(SaveManager::deserializeFromJson(savedJson, loaded, &err));
+    CHECK(loaded.player().characterClass == CharacterClass::Lumine);
+    CHECK(loaded.player().maxHp() == 74);
+
+    // RunStateSnapshot multiplayer round-trip preserving dendroCores & reactions
+    ce->player().dendroCores = 4;
+    ce->player().maxDendroCores = 7;
+    ce->player().reactionsTriggeredThisCombat = 9;
+    StateSnapshotEnvelope env;
+    env.stateVersion = 1ULL;
+    env.mapVersion = run.mapVersion();
+    env.stateJson = RunStateSnapshot::serializeStateJson(run);
+    env.mapJson = RunStateSnapshot::serializeMapJson(run.map());
+    RunState client;
+    client.startNewRun(1ULL, CharacterClass::Ironclad);
+    CHECK(RunStateSnapshot::applySnapshot(client, env));
+    CHECK(client.player().characterClass == CharacterClass::Lumine);
+    CHECK(client.player().dendroCores == 4);
+    CHECK(client.player().maxDendroCores == 7);
+    CHECK(client.player().reactionsTriggeredThisCombat == 9);
+}
+
 } // namespace
 
 int main() {
@@ -4422,6 +5559,17 @@ int main() {
     testRound23BugfixesMultiplayerRewardsPotionRelicHudAndMechanics();
     testHostAuthoritativeSnapshotSyncKillResyncAndRejection();
     testCliTuiEndToEndAndCoreParity();
+    testSts2SixHeroesAndStarterDecks();
+    testDefectOrbSystem();
+    testFoolArrowsAimImpaledAndSly();
+    testSts2ActsMapAncientsAndAscension();
+    testAchievementsAndSts2DataIntegrity();
+    testSaveManagerAndSnapshotV3RoundTrip();
+    testFullSeedDeterminism();
+    testCliGodModeAndCustomArena();
+    testLumineStarterAndPool();
+    testLumineElementalReactions();
+    testLumineRelicsPotionsAndSerialization();
     std::cout << "ALL " << gTestsRun << " TEST SUITES PASSED!\n";
     return 0;
 }

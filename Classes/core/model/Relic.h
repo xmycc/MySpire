@@ -14,7 +14,9 @@ class RunState;
 class RelicHooks {
 public:
     static void onRelicObtainedForPlayer(Player& player, const std::string& relicId);
+    static void onRelicObtainedForPlayerInRun(RunState& run, PlayerId pid, const std::string& relicId);
     static void onRelicObtained(RunState& run, const std::string& relicId);
+    static void onSingleRelicCombatStart(CombatEngine& engine, Player& player, RelicInstance& relic);
     static void onCombatStart(CombatEngine& engine);
     static void onPlayerTurnStart(CombatEngine& engine, int turnNumber);
     static void onPlayerTurnEnd(CombatEngine& engine);

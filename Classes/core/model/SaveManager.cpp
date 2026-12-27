@@ -2,6 +2,7 @@
 #include "json/document.h"
 #include "json/prettywriter.h"
 #include "json/stringbuffer.h"
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -27,6 +28,46 @@ const char* runPhaseNameCn(RunPhase phase) noexcept {
     return "冒险中";
 }
 
+void writeRngSnapshot(rapidjson::PrettyWriter<rapidjson::StringBuffer>& w, const ScopedRngSnapshot& snap) {
+    w.Key("rngStreams");
+    w.StartArray();
+    for (std::size_t i = 0; i < snap.streams.size(); ++i) {
+        w.StartObject();
+        w.Key("s");
+        w.StartArray();
+        for (int k = 0; k < 4; ++k) {
+            w.Uint64(snap.streams[i].state[k]);
+        }
+        w.EndArray();
+        w.Key("c");
+        w.Uint64(snap.streams[i].calls);
+        w.EndObject();
+    }
+    w.EndArray();
+}
+
+bool readRngSnapshot(const rapidjson::Value& obj, std::uint64_t masterSeed, ScopedRngSnapshot& outSnap) {
+    if (!obj.HasMember("rngStreams") || !obj["rngStreams"].IsArray()) return false;
+    const auto arr = obj["rngStreams"].GetArray();
+    if (arr.Size() != static_cast<rapidjson::SizeType>(RngChannel::Count)) return false;
+    ScopedRngSnapshot snap;
+    snap.masterSeed = masterSeed;
+    for (rapidjson::SizeType i = 0; i < arr.Size(); ++i) {
+        const auto& el = arr[i];
+        if (!el.IsObject() || !el.HasMember("s") || !el["s"].IsArray()) return false;
+        const auto st = el["s"].GetArray();
+        if (st.Size() != 4) return false;
+        for (rapidjson::SizeType k = 0; k < 4; ++k) {
+            if (!st[k].IsUint64()) return false;
+            snap.streams[i].state[k] = st[k].GetUint64();
+        }
+        snap.streams[i].calls = (el.HasMember("c") && el["c"].IsUint64()) ? el["c"].GetUint64() : 0ULL;
+    }
+    snap.valid = true;
+    outSnap = snap;
+    return true;
+}
+
 } // namespace
 
 std::string SaveManager::serializeToJson(const RunState& run) {
@@ -35,7 +76,13 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.StartObject();
 
     w.Key("seed"); w.Uint64(run.rng().masterSeed());
+    writeRngSnapshot(w, run.rng().captureSnapshot());
     w.Key("act"); w.Int(run.currentAct());
+    w.Key("actId"); w.String(actIdKey(run.currentActId()));
+    w.Key("useFixedAct1Branch"); w.Bool(run.useFixedAct1Branch());
+    w.Key("act1BranchPref"); w.String(actIdKey(run.act1BranchPref()));
+    w.Key("ascensionLevel"); w.Int(run.ascensionLevel());
+    w.Key("activeAncientId"); w.String(run.activeAncientId().c_str());
     w.Key("pendingActTransition"); w.Bool(run.isPendingActTransition());
     w.Key("phase"); w.Int(static_cast<int>(run.phase()));
     w.Key("floor"); w.Int(run.currentFloor());
@@ -60,6 +107,61 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.Key("eventSummary"); w.String(run.eventSummary().c_str());
     w.Key("activeEventId"); w.String(run.activeEventId().c_str());
 
+    auto writePlayerSts2 = [&](const Player& pl) {
+        w.Key("stars"); w.Int(pl.stars);
+        w.Key("forgeBonus"); w.Int(pl.forgeBonus);
+        w.Key("ostyHp"); w.Int(pl.ostyHp);
+        w.Key("ostyMaxHp"); w.Int(pl.ostyMaxHp);
+        w.Key("maxOrbSlots"); w.Int(pl.maxOrbSlots);
+        w.Key("orbs");
+        w.StartArray();
+        for (const auto& orb : pl.orbs) {
+            w.StartObject();
+            w.Key("type"); w.Int(static_cast<int>(orb.type));
+            w.Key("value"); w.Int(orb.value);
+            w.EndObject();
+        }
+        w.EndArray();
+        w.Key("arrows"); w.Int(pl.arrows);
+        w.Key("maxArrows"); w.Int(pl.maxArrows);
+        w.Key("aimBonus"); w.Int(pl.powers().get(PowerId::Aim));
+        w.Key("cardsExhaustedThisCombat"); w.Int(pl.cardsExhaustedThisCombat);
+        w.Key("slyPlayedThisTurn"); w.Int(pl.slyPlayedThisTurn);
+        if (!pl.powers().entries().empty()) {
+            w.Key("powers");
+            w.StartObject();
+            for (const auto& kv : pl.powers().entries()) {
+                if (kv.second.amount != 0) {
+                    w.Key(std::to_string(static_cast<int>(kv.first)).c_str());
+                    w.Int(kv.second.amount);
+                }
+            }
+            w.EndObject();
+        }
+        if (!pl.powers().customEntries().empty()) {
+            w.Key("customPowers");
+            w.StartObject();
+            for (const auto& kv : pl.powers().customEntries()) {
+                if (kv.second != 0) {
+                    w.Key(kv.first.c_str());
+                    w.Int(kv.second);
+                }
+            }
+            w.EndObject();
+        }
+    };
+
+    auto writeCardFields = [&](const CardInstance& c) {
+        w.Key("uid"); w.Uint(c.uid.value());
+        w.Key("id"); w.String(c.defId.c_str());
+        w.Key("upgraded"); w.Bool(c.upgraded);
+        if (!c.enchantmentId.empty()) { w.Key("enchantmentId"); w.String(c.enchantmentId.c_str()); }
+        if (c.replayCount != 0) { w.Key("replayCount"); w.Int(c.replayCount); }
+        if (c.isSly()) { w.Key("isSly"); w.Bool(true); }
+        if (c.isEternal()) { w.Key("isEternal"); w.Bool(true); }
+        if (c.isShoot()) { w.Key("isShot"); w.Bool(true); }
+    };
+
     w.Key("player");
     w.StartObject();
     w.Key("characterClass"); w.Int(static_cast<int>(run.player().characterClass));
@@ -68,6 +170,7 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.Key("gold"); w.Int(run.player().gold);
     w.Key("maxEnergy"); w.Int(run.player().maxEnergy);
     w.Key("maxPotionSlots"); w.Int(run.player().maxPotionSlots);
+    writePlayerSts2(run.player());
 
     w.Key("relics");
     w.StartArray();
@@ -91,9 +194,7 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.StartArray();
     for (const auto& c : run.masterDeck()) {
         w.StartObject();
-        w.Key("uid"); w.Uint(c.uid.value());
-        w.Key("id"); w.String(c.defId.c_str());
-        w.Key("upgraded"); w.Bool(c.upgraded);
+        writeCardFields(c);
         w.EndObject();
     }
     w.EndArray();
@@ -101,6 +202,8 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.Key("map");
     w.StartObject();
     w.Key("act"); w.Int(run.map().actNumber);
+    w.Key("actId"); w.String(actIdKey(run.map().actId));
+    w.Key("normalFloors"); w.Int(run.map().normalFloors);
     w.Key("boss"); w.String(run.map().actBossId.c_str());
     w.Key("nodes");
     w.StartArray();
@@ -159,6 +262,9 @@ std::string SaveManager::serializeToJson(const RunState& run) {
         w.EndObject();
     }
     w.EndArray();
+    if (cs.rngSnapshot.valid) {
+        writeRngSnapshot(w, cs.rngSnapshot);
+    }
     w.EndObject();
 
     // Active Shop inventory
@@ -170,9 +276,7 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.StartArray();
     for (const auto& sc : shop.cards) {
         w.StartObject();
-        w.Key("uid"); w.Uint(sc.card.uid.value());
-        w.Key("id"); w.String(sc.card.defId.c_str());
-        w.Key("upgraded"); w.Bool(sc.card.upgraded);
+        writeCardFields(sc.card);
         w.Key("price"); w.Int(sc.price);
         w.Key("onSale"); w.Bool(sc.onSale);
         w.Key("sold"); w.Bool(sc.sold);
@@ -218,9 +322,7 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     w.StartArray();
     for (const auto& c : rw.cardChoices) {
         w.StartObject();
-        w.Key("uid"); w.Uint(c.uid.value());
-        w.Key("id"); w.String(c.defId.c_str());
-        w.Key("upgraded"); w.Bool(c.upgraded);
+        writeCardFields(c);
         w.EndObject();
     }
     w.EndArray();
@@ -249,6 +351,8 @@ std::string SaveManager::serializeToJson(const RunState& run) {
             w.Key("maxHp"); w.Int(a.maxHp());
             w.Key("gold"); w.Int(a.gold);
             w.Key("maxEnergy"); w.Int(a.maxEnergy);
+            w.Key("maxPotionSlots"); w.Int(a.maxPotionSlots);
+            writePlayerSts2(a);
             w.Key("relics");
             w.StartArray();
             for (const auto& r : a.relics) {
@@ -267,9 +371,7 @@ std::string SaveManager::serializeToJson(const RunState& run) {
             if (i < allyDecks.size()) {
                 for (const auto& c : allyDecks[i]) {
                     w.StartObject();
-                    w.Key("uid"); w.Uint(c.uid.value());
-                    w.Key("id"); w.String(c.defId.c_str());
-                    w.Key("upgraded"); w.Bool(c.upgraded);
+                    writeCardFields(c);
                     w.EndObject();
                 }
             }
@@ -297,14 +399,36 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         const auto& pl = doc["player"];
         if (pl.HasMember("characterClass") && pl["characterClass"].IsInt()) {
             const int rawCls = pl["characterClass"].GetInt();
-            if (rawCls >= 0 && rawCls <= static_cast<int>(CharacterClass::Regent)) {
+            if (rawCls >= 0 && rawCls <= static_cast<int>(CharacterClass::Lumine)) {
                 heroClass = static_cast<CharacterClass>(rawCls);
             }
         }
     }
+    // Apply ascensionLevel & Act1 branch prefs before startNewRun so starter HP/potion slots/bane match
+    if (doc.HasMember("ascensionLevel") && doc["ascensionLevel"].IsInt()) {
+        outRun.setAscensionLevel(doc["ascensionLevel"].GetInt());
+    } else {
+        outRun.setAscensionLevel(0);
+    }
+    if (doc.HasMember("useFixedAct1Branch") && doc["useFixedAct1Branch"].IsBool()) {
+        ActId pref = ActId::Overgrowth;
+        if (doc.HasMember("act1BranchPref") && doc["act1BranchPref"].IsString()) {
+            parseActId(doc["act1BranchPref"].GetString(), pref);
+        }
+        outRun.setAct1BranchPreference(doc["useFixedAct1Branch"].GetBool(), pref);
+    }
     outRun.startNewRun(seed, heroClass);
     if (doc.HasMember("act") && doc["act"].IsInt()) {
         outRun.setCurrentAct(doc["act"].GetInt());
+    }
+    if (doc.HasMember("actId") && doc["actId"].IsString()) {
+        ActId aid = ActId::Overgrowth;
+        if (parseActId(doc["actId"].GetString(), aid)) {
+            outRun.setCurrentActId(aid);
+        }
+    }
+    if (doc.HasMember("activeAncientId") && doc["activeAncientId"].IsString()) {
+        outRun.setActiveAncientId(doc["activeAncientId"].GetString());
     }
     if (doc.HasMember("pendingActTransition") && doc["pendingActTransition"].IsBool()) {
         outRun.setPendingActTransition(doc["pendingActTransition"].GetBool());
@@ -344,6 +468,68 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         outRun.setActiveEventId("");
     }
 
+    auto readPlayerSts2 = [](const rapidjson::Value& pl, Player& target) {
+        if (pl.HasMember("stars") && pl["stars"].IsInt()) target.stars = pl["stars"].GetInt();
+        if (pl.HasMember("forgeBonus") && pl["forgeBonus"].IsInt()) target.forgeBonus = pl["forgeBonus"].GetInt();
+        if (pl.HasMember("ostyHp") && pl["ostyHp"].IsInt()) target.ostyHp = pl["ostyHp"].GetInt();
+        if (pl.HasMember("ostyMaxHp") && pl["ostyMaxHp"].IsInt()) target.ostyMaxHp = pl["ostyMaxHp"].GetInt();
+        if (pl.HasMember("maxOrbSlots") && pl["maxOrbSlots"].IsInt()) target.maxOrbSlots = std::clamp(pl["maxOrbSlots"].GetInt(), 0, 10);
+        target.orbs.clear();
+        if (pl.HasMember("orbs") && pl["orbs"].IsArray()) {
+            for (const auto& ov : pl["orbs"].GetArray()) {
+                if (!ov.IsObject()) continue;
+                OrbInstance orb;
+                if (ov.HasMember("type") && ov["type"].IsInt()) {
+                    const int rt = ov["type"].GetInt();
+                    if (rt >= 0 && rt <= static_cast<int>(OrbType::Glass)) orb.type = static_cast<OrbType>(rt);
+                } else if (ov.HasMember("type") && ov["type"].IsString()) {
+                    parseOrbType(ov["type"].GetString(), orb.type);
+                }
+                if (ov.HasMember("value") && ov["value"].IsInt()) orb.value = ov["value"].GetInt();
+                target.orbs.push_back(orb);
+            }
+        }
+        if (pl.HasMember("arrows") && pl["arrows"].IsInt()) target.arrows = std::max(0, pl["arrows"].GetInt());
+        if (pl.HasMember("maxArrows") && pl["maxArrows"].IsInt()) target.maxArrows = std::max(0, pl["maxArrows"].GetInt());
+        if (pl.HasMember("cardsExhaustedThisCombat") && pl["cardsExhaustedThisCombat"].IsInt()) {
+            target.cardsExhaustedThisCombat = std::max(0, pl["cardsExhaustedThisCombat"].GetInt());
+        }
+        if (pl.HasMember("slyPlayedThisTurn") && pl["slyPlayedThisTurn"].IsInt()) {
+            target.slyPlayedThisTurn = std::max(0, pl["slyPlayedThisTurn"].GetInt());
+        }
+        target.powers().clear();
+        if (pl.HasMember("powers") && pl["powers"].IsObject()) {
+            for (auto it = pl["powers"].MemberBegin(); it != pl["powers"].MemberEnd(); ++it) {
+                if (!it->value.IsInt()) continue;
+                try {
+                    const int rawId = std::stoi(it->name.GetString());
+                    if (rawId >= 0 && rawId < static_cast<int>(PowerId::Count)) {
+                        target.powers().set(static_cast<PowerId>(rawId), it->value.GetInt());
+                    }
+                } catch (...) {}
+            }
+        }
+        if (pl.HasMember("aimBonus") && pl["aimBonus"].IsInt()) {
+            const int aim = pl["aimBonus"].GetInt();
+            if (aim > 0) target.powers().set(PowerId::Aim, aim);
+        }
+        if (pl.HasMember("customPowers") && pl["customPowers"].IsObject()) {
+            for (auto it = pl["customPowers"].MemberBegin(); it != pl["customPowers"].MemberEnd(); ++it) {
+                if (it->value.IsInt()) {
+                    target.powers().setCustom(it->name.GetString(), it->value.GetInt());
+                }
+            }
+        }
+    };
+
+    auto readCardFields = [](const rapidjson::Value& c, CardInstance& ci) {
+        if (c.HasMember("uid") && c["uid"].IsUint()) ci.uid = CardInstanceId(c["uid"].GetUint());
+        if (c.HasMember("id") && c["id"].IsString()) ci.defId = c["id"].GetString();
+        if (c.HasMember("upgraded") && c["upgraded"].IsBool()) ci.upgraded = c["upgraded"].GetBool();
+        if (c.HasMember("enchantmentId") && c["enchantmentId"].IsString()) ci.enchantmentId = c["enchantmentId"].GetString();
+        if (c.HasMember("replayCount") && c["replayCount"].IsInt()) ci.replayCount = c["replayCount"].GetInt();
+    };
+
     if (doc.HasMember("player") && doc["player"].IsObject()) {
         const auto& pl = doc["player"];
         const int hp = pl.HasMember("hp") && pl["hp"].IsInt() ? pl["hp"].GetInt() : 80;
@@ -352,6 +538,7 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         outRun.player().gold = pl.HasMember("gold") && pl["gold"].IsInt() ? pl["gold"].GetInt() : 99;
         outRun.player().maxEnergy = pl.HasMember("maxEnergy") && pl["maxEnergy"].IsInt() ? pl["maxEnergy"].GetInt() : 3;
         outRun.player().maxPotionSlots = pl.HasMember("maxPotionSlots") && pl["maxPotionSlots"].IsInt() ? pl["maxPotionSlots"].GetInt() : 3;
+        readPlayerSts2(pl, outRun.player());
 
         outRun.player().relics.clear();
         if (pl.HasMember("relics") && pl["relics"].IsArray()) {
@@ -376,9 +563,7 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         std::uint32_t maxUid = 1;
         for (const auto& c : doc["deck"].GetArray()) {
             CardInstance ci;
-            if (c.HasMember("uid") && c["uid"].IsUint()) ci.uid = CardInstanceId(c["uid"].GetUint());
-            if (c.HasMember("id") && c["id"].IsString()) ci.defId = c["id"].GetString();
-            if (c.HasMember("upgraded") && c["upgraded"].IsBool()) ci.upgraded = c["upgraded"].GetBool();
+            readCardFields(c, ci);
             if (ci.uid.value() >= maxUid) maxUid = ci.uid.value() + 1;
             outRun.masterDeck().push_back(std::move(ci));
         }
@@ -389,6 +574,17 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         const auto& m = doc["map"];
         if (m.HasMember("act") && m["act"].IsInt()) outRun.map().actNumber = m["act"].GetInt();
         else outRun.map().actNumber = outRun.currentAct();
+        if (m.HasMember("actId") && m["actId"].IsString()) {
+            ActId aid = outRun.currentActId();
+            if (parseActId(m["actId"].GetString(), aid)) outRun.map().actId = aid;
+        } else {
+            outRun.map().actId = outRun.currentActId();
+        }
+        if (m.HasMember("normalFloors") && m["normalFloors"].IsInt()) {
+            outRun.map().normalFloors = m["normalFloors"].GetInt();
+        } else {
+            outRun.map().normalFloors = actNormalFloors(outRun.map().actId);
+        }
         if (m.HasMember("boss") && m["boss"].IsString()) outRun.map().actBossId = m["boss"].GetString();
         if (m.HasMember("nodes") && m["nodes"].IsArray()) {
             outRun.map().nodes.clear();
@@ -443,6 +639,7 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
                 cs.monsters.push_back(std::move(spec));
             }
         }
+        readRngSnapshot(csObj, seed, cs.rngSnapshot);
     }
 
     if (doc.HasMember("activeShop") && doc["activeShop"].IsObject()) {
@@ -455,9 +652,7 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         if (sObj.HasMember("cards") && sObj["cards"].IsArray()) {
             for (const auto& scObj : sObj["cards"].GetArray()) {
                 ShopCardEntry sc;
-                if (scObj.HasMember("uid") && scObj["uid"].IsUint()) sc.card.uid = CardInstanceId(scObj["uid"].GetUint());
-                if (scObj.HasMember("id") && scObj["id"].IsString()) sc.card.defId = scObj["id"].GetString();
-                if (scObj.HasMember("upgraded") && scObj["upgraded"].IsBool()) sc.card.upgraded = scObj["upgraded"].GetBool();
+                readCardFields(scObj, sc.card);
                 if (scObj.HasMember("price") && scObj["price"].IsInt()) sc.price = scObj["price"].GetInt();
                 if (scObj.HasMember("onSale") && scObj["onSale"].IsBool()) sc.onSale = scObj["onSale"].GetBool();
                 if (scObj.HasMember("sold") && scObj["sold"].IsBool()) sc.sold = scObj["sold"].GetBool();
@@ -500,9 +695,7 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
         if (rObj.HasMember("cardChoices") && rObj["cardChoices"].IsArray()) {
             for (const auto& cObj : rObj["cardChoices"].GetArray()) {
                 CardInstance ci;
-                if (cObj.HasMember("uid") && cObj["uid"].IsUint()) ci.uid = CardInstanceId(cObj["uid"].GetUint());
-                if (cObj.HasMember("id") && cObj["id"].IsString()) ci.defId = cObj["id"].GetString();
-                if (cObj.HasMember("upgraded") && cObj["upgraded"].IsBool()) ci.upgraded = cObj["upgraded"].GetBool();
+                readCardFields(cObj, ci);
                 rw.cardChoices.push_back(std::move(ci));
             }
         }
@@ -531,13 +724,18 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
             if (aObj.HasMember("uid") && aObj["uid"].IsUint()) ally.uid = PlayerId(aObj["uid"].GetUint());
             if (aObj.HasMember("name") && aObj["name"].IsString()) ally.setName(aObj["name"].GetString());
             if (aObj.HasMember("characterClass") && aObj["characterClass"].IsInt()) {
-                ally.characterClass = static_cast<CharacterClass>(aObj["characterClass"].GetInt());
+                const int rawCls = aObj["characterClass"].GetInt();
+                if (rawCls >= 0 && rawCls <= static_cast<int>(CharacterClass::Lumine)) {
+                    ally.characterClass = static_cast<CharacterClass>(rawCls);
+                }
             }
             const int hp = aObj.HasMember("hp") && aObj["hp"].IsInt() ? aObj["hp"].GetInt() : characterMaxHp(ally.characterClass);
             const int mhp = aObj.HasMember("maxHp") && aObj["maxHp"].IsInt() ? aObj["maxHp"].GetInt() : characterMaxHp(ally.characterClass);
             ally.initHp(hp, mhp);
             if (aObj.HasMember("gold") && aObj["gold"].IsInt()) ally.gold = aObj["gold"].GetInt();
             if (aObj.HasMember("maxEnergy") && aObj["maxEnergy"].IsInt()) ally.maxEnergy = aObj["maxEnergy"].GetInt();
+            if (aObj.HasMember("maxPotionSlots") && aObj["maxPotionSlots"].IsInt()) ally.maxPotionSlots = aObj["maxPotionSlots"].GetInt();
+            readPlayerSts2(aObj, ally);
             if (aObj.HasMember("relics") && aObj["relics"].IsArray()) {
                 for (const auto& r : aObj["relics"].GetArray()) {
                     RelicInstance ri;
@@ -555,9 +753,7 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
             if (aObj.HasMember("deck") && aObj["deck"].IsArray()) {
                 for (const auto& c : aObj["deck"].GetArray()) {
                     CardInstance ci;
-                    if (c.HasMember("uid") && c["uid"].IsUint()) ci.uid = CardInstanceId(c["uid"].GetUint());
-                    if (c.HasMember("id") && c["id"].IsString()) ci.defId = c["id"].GetString();
-                    if (c.HasMember("upgraded") && c["upgraded"].IsBool()) ci.upgraded = c["upgraded"].GetBool();
+                    readCardFields(c, ci);
                     if (ci.uid.value() >= maxCardUid) maxCardUid = ci.uid.value() + 1;
                     deck.push_back(std::move(ci));
                 }
@@ -566,6 +762,11 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
             outRun.allyDecks().push_back(std::move(deck));
         }
         outRun.deckIdGen().reset(maxCardUid);
+    }
+
+    ScopedRngSnapshot savedRng;
+    if (readRngSnapshot(doc, seed, savedRng)) {
+        outRun.rng().restoreSnapshot(savedRng);
     }
 
     const RunPhase savedPhase = (doc.HasMember("phase") && doc["phase"].IsInt())
@@ -614,15 +815,27 @@ std::string SaveManager::peekSavedRunSummary(const std::string& filePath) {
     CharacterClass cls = CharacterClass::Ironclad;
     if (doc.HasMember("player") && doc["player"].IsObject() &&
         doc["player"].HasMember("characterClass") && doc["player"]["characterClass"].IsInt()) {
-        cls = static_cast<CharacterClass>(doc["player"]["characterClass"].GetInt());
+        const int rawCls = doc["player"]["characterClass"].GetInt();
+        if (rawCls >= 0 && rawCls <= static_cast<int>(CharacterClass::Lumine)) {
+            cls = static_cast<CharacterClass>(rawCls);
+        }
     }
     const int act = doc.HasMember("act") && doc["act"].IsInt() ? doc["act"].GetInt() : 1;
+    const int asc = doc.HasMember("ascensionLevel") && doc["ascensionLevel"].IsInt() ? doc["ascensionLevel"].GetInt() : 0;
     const int floor = doc.HasMember("floor") && doc["floor"].IsInt() ? doc["floor"].GetInt() : 0;
     const RunPhase phase = (doc.HasMember("phase") && doc["phase"].IsInt())
                                ? static_cast<RunPhase>(doc["phase"].GetInt())
                                : (floor == 0 ? RunPhase::NeowBlessing : RunPhase::MapScreen);
 
-    return std::string(characterNameCn(cls)) + " · " + actNameCn(act) + " · 第 " + std::to_string(floor) + " 层 · " + runPhaseNameCn(phase);
+    std::string actLabel = actNameCn(act);
+    if (doc.HasMember("actId") && doc["actId"].IsString()) {
+        ActId aid = ActId::Overgrowth;
+        if (parseActId(doc["actId"].GetString(), aid)) actLabel = actIdNameCn(aid);
+    }
+    std::string out = std::string(characterNameCn(cls)) + " · " + actLabel;
+    if (asc > 0) out += " · A" + std::to_string(asc);
+    out += " · 第 " + std::to_string(floor) + " 层 · " + runPhaseNameCn(phase);
+    return out;
 }
 
 } // namespace spire

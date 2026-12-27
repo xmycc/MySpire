@@ -16,6 +16,7 @@ struct CliOptions {
     bool quiet = false;
     bool showPrompt = true;
     bool autoPoll = false;
+    bool godMode = false;
 };
 
 /**
@@ -33,6 +34,7 @@ public:
     RunState& run() noexcept { return run_; }
     const RunState& run() const noexcept { return run_; }
     std::shared_ptr<NetMultiplayerTransport> net() const { return net_; }
+    bool isGodMode() const noexcept { return godMode_; }
     bool quitRequested() const noexcept { return quitRequested_; }
 
     // Executes one input line (supports ';' chaining and '#' comments outside #<uid> refs).
@@ -57,6 +59,7 @@ private:
         bool isNeow = false;
         bool isRest = false;
         bool isShop = false;
+        bool isGodEvent = false;
         std::string choiceId;
         std::string op; // upg | rm | tr
     };
@@ -80,6 +83,7 @@ private:
     bool handleChoice(const std::vector<std::string>& args, std::ostream& out);
     bool handleForward(const std::vector<std::string>& args, std::ostream& out);
     bool handleMp(const std::vector<std::string>& args, std::ostream& out);
+    bool handleGod(const std::vector<std::string>& args, std::ostream& out);
 
     int monsterIndexByUid(MonsterInstanceId uid) const;
     MonsterInstanceId resolveMonsterTarget(const std::string& tok, bool* outOk = nullptr) const;
@@ -93,6 +97,7 @@ private:
     std::vector<TypedEventBus::ScopedSubscription> eventSubs_;
     std::vector<std::string> evLog_;
     bool capturingEvents_ = false;
+    bool godMode_ = false;
     bool quitRequested_ = false;
     std::uint64_t nextClientReqId_ = 0;
 };

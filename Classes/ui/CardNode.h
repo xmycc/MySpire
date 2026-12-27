@@ -61,6 +61,8 @@ private:
     cocos2d::Label* titleLabel_ = nullptr;
     cocos2d::Label* typeLabel_ = nullptr;
     cocos2d::Label* descLabel_ = nullptr;
+    cocos2d::Node* badgeRow_ = nullptr;
+    cocos2d::Node* enchantBadge_ = nullptr;
 };
 
 } // namespace spire

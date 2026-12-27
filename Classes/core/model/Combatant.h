@@ -3,7 +3,7 @@
 #include "core/model/Power.h"
 #include "core/model/Types.h"
 #include <string>
-#include <unordered_map>
+#include <map>
 #include <vector>
 
 namespace spire {
@@ -41,6 +41,11 @@ protected:
     PowerCollection powers_;
 };
 
+struct OrbInstance {
+    OrbType type = OrbType::Lightning;
+    int value = 0; // Dark stored damage (base 6), Glass current AoE passive (base 4), etc.
+};
+
 struct RelicInstance {
     std::string defId;
     int counter = -1;
@@ -71,6 +76,29 @@ public:
     int ostyMaxHp = 0;
     int hpLostThisTurn = 0;
     int attacksPlayedThisTurn = 0;
+    // Defect Orb system
+    int maxOrbSlots = 0;
+    std::vector<OrbInstance> orbs;
+    // Fool Arrow system
+    int arrows = 0;
+    int maxArrows = 0;
+    // Per-combat counters
+    int cardsExhaustedThisCombat = 0;
+    int slyPlayedThisTurn = 0;
+    // Lumine Elemental / Dendro Core system
+    int dendroCores = 0;
+    int maxDendroCores = 5;
+    int reactionsTriggeredThisTurn = 0;
+    int reactionsTriggeredThisCombat = 0;
+    std::uint32_t distinctReactionsMaskThisTurn = 0;
+    int starResonanceDrawsThisTurn = 0;
+    int pyroRefundUsedThisTurn = 0;
+    bool wandererEnergyUsedThisTurn = false;
+    bool primPrismUsedThisTurn = false;
+    bool dullBladeUsedThisTurn = false;
+    bool firstReactionThisTurn = false;
+    bool firstReactionThisCombat = false;
+    bool lotusEnhancedThisTurn = false;
 
     std::vector<RelicInstance> relics;
     std::vector<PotionInstance> potions; // Empty slots omitted or represented cleanly
@@ -110,6 +138,7 @@ public:
     MonsterTier tier = MonsterTier::Normal;
 
     MonsterIntent intent;
+    bool intentLocked = false;
     std::vector<int> moveHistory;
     int turnCount = 0;
     int aiPhase = 0;
@@ -119,7 +148,10 @@ public:
     int modeShiftRemaining = 0;
     bool defensiveMode = false;
     int slotIndex = 0; // Useful for Sentry staggered patterns
-    std::unordered_map<std::uint32_t, int> attacksReceivedByPlayerThisTurn;
+    int impaledArrows = 0;       // Fool arrows currently impaled in this monster
+    int impaleHitCounter = 0;    // Attack hits accumulated toward dislodging (3 per arrow)
+    std::map<std::uint32_t, int> impaledByPlayer;
+    std::map<std::uint32_t, int> attacksReceivedByPlayerThisTurn;
     PlayerId flankingSource;
 
     bool lastMoves(int moveId, int consecutiveCount) const;

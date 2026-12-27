@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Automated self-test for spire_cloud_server.py (Protocol v2 Host-Authoritative relay).
+Automated self-test for spire_cloud_server.py (Protocol v3 Host-Authoritative relay).
 """
 
 from __future__ import annotations
@@ -64,40 +64,40 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
     async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         return await asyncio.open_connection("127.0.0.1", self.tcp_port)
 
-    async def test_health_and_v2_host_authoritative_flow(self) -> None:
-        # 1. Health check exposes protocolVersion == 2
+    async def test_health_and_v3_host_authoritative_flow(self) -> None:
+        # 1. Health check exposes protocolVersion == 3
         code, body = await http_get(self.health_port, "/health")
         self.assertEqual(code, 200)
         self.assertEqual(body["status"], "ok")
-        self.assertEqual(body["protocolVersion"], 2)
+        self.assertEqual(body["protocolVersion"], 3)
         self.assertEqual(body["activeRooms"], 0)
         self.assertEqual(body["connectedPlayers"], 0)
 
-        # 2. Protocol mismatch rejected cleanly
+        # 2. Protocol mismatch (v2) rejected cleanly
         rb, wb = await self._connect()
-        await send_frame(wb, {"type": "create_room", "name": "Old", "protocolVersion": 1})
+        await send_frame(wb, {"type": "create_room", "name": "Old", "protocolVersion": 2})
         resp = await recv_frame(rb)
         self.assertEqual(resp["type"], "welcome")
         self.assertFalse(resp["ok"])
         wb.close()
         await wb.wait_closed()
 
-        # 3. Host creates room with v2 + contentHash
+        # 3. Host creates room with v3 + contentHash
         r1, w1 = await self._connect()
         await send_frame(w1, {
             "type": "create_room",
             "name": "HostAlice",
-            "roomName": "CloudV2",
+            "roomName": "CloudV3",
             "seed": 12345,
             "isPublic": True,
-            "protocolVersion": 2,
+            "protocolVersion": 3,
             "contentHash": "0123456789abcdef",
         })
         w_resp = await recv_frame(r1)
         self.assertTrue(w_resp["ok"])
         self.assertTrue(w_resp["isHost"])
         self.assertEqual(w_resp["playerId"], 1)
-        self.assertEqual(w_resp["protocolVersion"], 2)
+        self.assertEqual(w_resp["protocolVersion"], 3)
         room_code = w_resp["roomCode"]
         lv1 = w_resp["lobby"]["lobbyVersion"]
         self.assertGreaterEqual(lv1, 1)
@@ -108,7 +108,7 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
             "type": "join_room",
             "roomCode": room_code,
             "name": "Modded",
-            "protocolVersion": 2,
+            "protocolVersion": 3,
             "contentHash": "deadbeef00000000",
         })
         mm_resp = await recv_frame(rm)
@@ -122,7 +122,7 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
             "type": "join_room",
             "roomCode": room_code.lower(),
             "name": "Bob",
-            "protocolVersion": 2,
+            "protocolVersion": 3,
             "contentHash": "0123456789abcdef",
         })
         j_resp = await recv_frame(r2)
@@ -133,9 +133,16 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
         lv2 = h_lobby["lobby"]["lobbyVersion"]
         self.assertGreater(lv2, lv1)
 
-        # 6. Enter char select -> ready -> start game
+        # 6. Enter char select -> select STS2 heroes (Defect=4, Fool=5) -> ready -> start game
         await send_frame(w1, {"type": "host_enter_char_select"})
         await recv_frame(r1); await recv_frame(r2)
+        await send_frame(w1, {"type": "select_hero", "hero": 4})
+        await recv_frame(r1); await recv_frame(r2)
+        await send_frame(w2, {"type": "select_hero", "hero": 5})
+        l1 = await recv_frame(r1); await recv_frame(r2)
+        heroes = {m["id"]: m["hero"] for m in l1["lobby"]["members"]}
+        self.assertEqual(heroes[1], 4)
+        self.assertEqual(heroes[2], 5)
         await send_frame(w1, {"type": "set_ready", "ready": True})
         await recv_frame(r1); await recv_frame(r2)
         await send_frame(w2, {"type": "set_ready", "ready": True})
@@ -218,11 +225,11 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_lobby_host_disconnect_closes_room(self) -> None:
         r1, w1 = await self._connect()
-        await send_frame(w1, {"type": "create_room", "name": "H", "roomName": "R", "protocolVersion": 2})
+        await send_frame(w1, {"type": "create_room", "name": "H", "roomName": "R", "protocolVersion": 3})
         room_code = (await recv_frame(r1))["roomCode"]
 
         r2, w2 = await self._connect()
-        await send_frame(w2, {"type": "join_room", "roomCode": room_code, "name": "C", "protocolVersion": 2})
+        await send_frame(w2, {"type": "join_room", "roomCode": room_code, "name": "C", "protocolVersion": 3})
         await recv_frame(r2)
         await recv_frame(r1)
 

@@ -56,6 +56,7 @@ public:
 class DeveloperApi {
 public:
     static bool parsePowerId(const std::string& name, PowerId& out);
+    static bool parsePowerIdFlexible(const std::string& raw, PowerId& out);
     static std::string powerIdKey(PowerId id);
     static bool parseIntentType(const std::string& name, IntentType& out);
 

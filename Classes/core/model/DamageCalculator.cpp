@@ -9,7 +9,7 @@ namespace {
 ModifierPipeline<float, DamageCalcContext> createAttackPipeline() {
     ModifierPipeline<float, DamageCalcContext> p;
 
-    // 1. FlatAdd stage: Strength * strengthMultiplier + relic/card flat bonus
+    // 1. FlatAdd stage: Strength * strengthMultiplier + Vigor + relic/card flat bonus
     p.add("Strength", ModifierStage::FlatAdd,
           [](float cur, const DamageCalcContext& ctx) {
               const int str = ctx.attacker ? ctx.attacker->powers().get(PowerId::Strength) : 0;
@@ -17,13 +17,28 @@ ModifierPipeline<float, DamageCalcContext> createAttackPipeline() {
           },
           nullptr, 10);
 
+    p.add("Vigor", ModifierStage::FlatAdd,
+          [](float cur, const DamageCalcContext& ctx) {
+              const int vig = ctx.playerAttacker ? ctx.playerAttacker->powers().get(PowerId::Vigor) : 0;
+              return cur + static_cast<float>(vig);
+          },
+          [](const DamageCalcContext& ctx) {
+              return ctx.playerAttacker && ctx.playerAttacker->powers().has(PowerId::Vigor);
+          }, 15);
+
     p.add("FlatBonus", ModifierStage::FlatAdd,
           [](float cur, const DamageCalcContext& ctx) {
               return cur + static_cast<float>(ctx.flatCardBonus);
           },
           [](const DamageCalcContext& ctx) { return ctx.flatCardBonus != 0; }, 20);
 
-    // 2. Multiply stage: Weak (0.75), Vulnerable (1.5 or 1.75 with Paper Phrog), Pen Nib (2.0)
+    p.add("ElementalFlat", ModifierStage::FlatAdd,
+          [](float cur, const DamageCalcContext& ctx) {
+              return cur + static_cast<float>(ctx.elementalFlatBonus);
+          },
+          [](const DamageCalcContext& ctx) { return ctx.elementalFlatBonus != 0; }, 18);
+
+    // 2. Multiply stage: Weak (0.75), Vulnerable (1.5 or 1.75 with Paper Phrog), Pen Nib (2.0), ElementalAmp, FrozenBoss
     p.add("Weak", ModifierStage::Multiply,
           [](float cur, const DamageCalcContext& ctx) {
               return cur * (ctx.attackerWeakWithPaperKrane ? 0.60f : 0.75f);
@@ -41,6 +56,12 @@ ModifierPipeline<float, DamageCalcContext> createAttackPipeline() {
               return ctx.defender && ctx.defender->powers().has(PowerId::Vulnerable);
           }, 20);
 
+    p.add("ElementalAmp", ModifierStage::Multiply,
+          [](float cur, const DamageCalcContext& ctx) {
+              return cur * ctx.elementalAmpMult;
+          },
+          [](const DamageCalcContext& ctx) { return ctx.elementalAmpMult > 1.001f || ctx.elementalAmpMult < 0.999f; }, 25);
+
     p.add("PenNib", ModifierStage::Multiply,
           [](float cur, const DamageCalcContext&) { return cur * 2.0f; },
           [](const DamageCalcContext& ctx) { return ctx.penNibActive; }, 30);
@@ -48,6 +69,10 @@ ModifierPipeline<float, DamageCalcContext> createAttackPipeline() {
     p.add("Flanking", ModifierStage::Multiply,
           [](float cur, const DamageCalcContext&) { return cur * 1.5f; },
           [](const DamageCalcContext& ctx) { return ctx.attackerFlankingBonus; }, 35);
+
+    p.add("FrozenBossSuppress", ModifierStage::Multiply,
+          [](float cur, const DamageCalcContext&) { return cur * 0.5f; },
+          [](const DamageCalcContext& ctx) { return ctx.attackerFrozenBoss; }, 40);
 
     // 3. ClampOverride stage: Floor and clamp to >= 0
     p.add("FloorAndClamp", ModifierStage::ClampOverride,
@@ -98,6 +123,32 @@ const ModifierPipeline<float, BlockCalcContext>& DamageCalculator::blockPipeline
     return pipeline;
 }
 
+void DamageCalculator::computeElementalDamageBonus(ElementType elem,
+                                                   const Player& player,
+                                                   const Monster* target,
+                                                   int& outFlat,
+                                                   float& outMult) {
+    outFlat = 0;
+    outMult = 1.0f;
+    if (!target || elem == ElementType::None) return;
+    const int em = std::max(0, player.powers().get(PowerId::ElementalMastery));
+    const float primMult = player.powers().has(PowerId::LuminePrimordialPower) ? 1.5f : 1.0f;
+    const auto& pw = target->powers();
+    if (elem == ElementType::Hydro && pw.has(PowerId::ElemPyro)) {
+        outMult = 1.0f + (1.0f + 0.05f * static_cast<float>(em)) * primMult;
+    } else if (elem == ElementType::Pyro && pw.has(PowerId::ElemHydro)) {
+        outMult = 1.0f + (0.5f + 0.05f * static_cast<float>(em)) * primMult;
+    } else if (elem == ElementType::Pyro && pw.has(PowerId::ElemCryo)) {
+        outMult = 1.0f + (1.0f + 0.05f * static_cast<float>(em)) * primMult;
+    } else if (elem == ElementType::Cryo && pw.has(PowerId::ElemPyro)) {
+        outMult = 1.0f + (0.5f + 0.05f * static_cast<float>(em)) * primMult;
+    } else if (elem == ElementType::Electro && pw.has(PowerId::ElemQuicken)) {
+        outFlat = static_cast<int>(std::round(static_cast<float>(5 + em) * primMult));
+    } else if (elem == ElementType::Dendro && pw.has(PowerId::ElemQuicken)) {
+        outFlat = static_cast<int>(std::round(static_cast<float>(7 + em) * primMult));
+    }
+}
+
 int DamageCalculator::computePlayerAttackDamage(
     int baseDamage,
     const Player& player,
@@ -137,6 +188,7 @@ int DamageCalculator::computeMonsterAttackDamage(int baseDamage, const Monster& 
     ctx.defender = &player;
     ctx.strengthMultiplier = 1;
     ctx.attackerWeakWithPaperKrane = player.hasRelic("paper_krane");
+    ctx.attackerFrozenBoss = monster.powers().has(PowerId::ElemFrozen);
     return static_cast<int>(attackPipeline().evaluate(static_cast<float>(baseDamage), ctx));
 }
 
@@ -180,6 +232,22 @@ int DamageCalculator::previewCardDamage(const CardInstance& card,
             }
         }
         extraFlat += card.magic() * otherHits;
+    } else if (card.defId == "dull_blade_intent" && target) {
+        int auras = 0;
+        const auto& pw = target->powers();
+        if (pw.has(PowerId::ElemPyro)) ++auras;
+        if (pw.has(PowerId::ElemHydro)) ++auras;
+        if (pw.has(PowerId::ElemCryo)) ++auras;
+        if (pw.has(PowerId::ElemElectro)) ++auras;
+        if (pw.has(PowerId::ElemDendro)) ++auras;
+        if (pw.has(PowerId::ElemQuicken)) ++auras;
+        if (pw.has(PowerId::ElemFrozen)) ++auras;
+        if (pw.has(PowerId::ElemBurning)) ++auras;
+        extraFlat += auras * card.magic();
+    } else if (card.defId == "luxuriant_glebe") {
+        extraFlat += std::max(0, player.powers().get(PowerId::ElementalMastery)) * card.magic();
+    } else if (card.defId == "frostbound_javelin") {
+        extraFlat += player.reactionsTriggeredThisCombat * card.magic();
     }
 
     const auto* d = card.def();
@@ -191,10 +259,43 @@ int DamageCalculator::previewCardDamage(const CardInstance& card,
         extraFlat += 4;
     }
 
+    ElementType effElem = d ? d->element : ElementType::None;
+    if (d && d->type == CardType::Attack && effElem == ElementType::None && player.powers().has(PowerId::LuminePyroInfusion)) {
+        effElem = ElementType::Pyro;
+        extraFlat += player.powers().get(PowerId::LuminePyroInfusion);
+    }
+    if (d && d->type == CardType::Attack && effElem != ElementType::None && !player.dullBladeUsedThisTurn && player.hasRelic("dull_blade_sheath")) {
+        extraFlat += 3;
+    }
+
     if (base == 0 && card.defId != "body_slam" && card.defId != "mind_blast") {
         if (!d || (d->damage == 0 && d->upgradedDamage == 0)) return 0;
     }
-    return computePlayerAttackDamage(base, player, target, strMult, true, extraFlat);
+
+    int elemFlat = 0;
+    float elemMult = 1.0f;
+    computeElementalDamageBonus(effElem, player, target, elemFlat, elemMult);
+    DamageCalcContext ctx;
+    ctx.attacker = &player;
+    ctx.defender = target;
+    ctx.playerAttacker = &player;
+    ctx.strengthMultiplier = strMult;
+    ctx.flatCardBonus = extraFlat;
+    ctx.elementalFlatBonus = elemFlat;
+    ctx.elementalAmpMult = elemMult;
+    const auto* akabeko = player.findRelic("akabeko");
+    if (akabeko && !akabeko->usedThisCombat && player.attacksPlayedThisCombat == 0) {
+        ctx.flatCardBonus += 8;
+    }
+    const auto* pen = player.findRelic("pen_nib");
+    if (pen && pen->counter == 9) {
+        ctx.penNibActive = true;
+    }
+    ctx.defenderHasPaperPhrog = player.hasRelic("paper_phrog");
+    if (target && target->powers().has(PowerId::Flanking) && target->flankingSource != player.uid) {
+        ctx.attackerFlankingBonus = true;
+    }
+    return static_cast<int>(attackPipeline().evaluate(static_cast<float>(base), ctx));
 }
 
 int DamageCalculator::previewCardBlock(const CardInstance& card, const Player& player) {

@@ -454,4 +454,237 @@ private:
     PlayerId actorId_;
 };
 
+class ChannelOrbAction final : public ActionBase<ChannelOrbAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "ChannelOrbAction"; }
+    ChannelOrbAction(OrbType type, PlayerId actorId = PlayerId(1))
+        : type_(type), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.08f; }
+private:
+    OrbType type_;
+    PlayerId actorId_;
+};
+
+class EvokeOrbAction final : public ActionBase<EvokeOrbAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "EvokeOrbAction"; }
+    explicit EvokeOrbAction(int count = 1, PlayerId actorId = PlayerId(1))
+        : count_(count), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.10f; }
+private:
+    int count_;
+    PlayerId actorId_;
+};
+
+class AddOrbSlotAction final : public ActionBase<AddOrbSlotAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "AddOrbSlotAction"; }
+    explicit AddOrbSlotAction(int delta = 1, PlayerId actorId = PlayerId(1))
+        : delta_(delta), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.06f; }
+private:
+    int delta_;
+    PlayerId actorId_;
+};
+
+class ShootArrowAction final : public ActionBase<ShootArrowAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "ShootArrowAction"; }
+    ShootArrowAction(MonsterInstanceId target, int baseDamage, PlayerId actorId = PlayerId(1))
+        : target_(target), baseDamage_(baseDamage), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.12f; }
+private:
+    MonsterInstanceId target_;
+    int baseDamage_;
+    PlayerId actorId_;
+};
+
+class DislodgeArrowsAction final : public ActionBase<DislodgeArrowsAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "DislodgeArrowsAction"; }
+    DislodgeArrowsAction(MonsterInstanceId target, PlayerId actorId = PlayerId(1))
+        : target_(target), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.08f; }
+private:
+    MonsterInstanceId target_;
+    PlayerId actorId_;
+};
+
+class GainArrowAction final : public ActionBase<GainArrowAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "GainArrowAction"; }
+    explicit GainArrowAction(int delta = 1, PlayerId actorId = PlayerId(1))
+        : delta_(delta), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.06f; }
+private:
+    int delta_;
+    PlayerId actorId_;
+};
+
+class ApplyCustomPowerAction final : public ActionBase<ApplyCustomPowerAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "ApplyCustomPowerAction"; }
+    ApplyCustomPowerAction(bool targetIsPlayer,
+                           MonsterInstanceId targetMonster,
+                           std::string powerKey,
+                           int amount,
+                           bool isDebuff = false,
+                           PlayerId playerId = PlayerId(1))
+        : targetIsPlayer_(targetIsPlayer),
+          targetMonster_(targetMonster),
+          powerKey_(std::move(powerKey)),
+          amount_(amount),
+          isDebuff_(isDebuff),
+          playerId_(playerId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.06f; }
+private:
+    bool targetIsPlayer_;
+    MonsterInstanceId targetMonster_;
+    std::string powerKey_;
+    int amount_;
+    bool isDebuff_;
+    PlayerId playerId_;
+};
+
+class GainGoldAction final : public ActionBase<GainGoldAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "GainGoldAction"; }
+    explicit GainGoldAction(int amount, PlayerId actorId = PlayerId(1))
+        : amount_(amount), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.04f; }
+private:
+    int amount_;
+    PlayerId actorId_;
+};
+
+class RandomizeHandCostAction final : public ActionBase<RandomizeHandCostAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "RandomizeHandCostAction"; }
+    explicit RandomizeHandCostAction(PlayerId actorId = PlayerId(1)) : actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.04f; }
+private:
+    PlayerId actorId_;
+};
+
+class ElementalAttackAction final : public ActionBase<ElementalAttackAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "ElementalAttackAction"; }
+    ElementalAttackAction(MonsterInstanceId target,
+                          int baseDamage,
+                          ElementType element,
+                          int gauge = 1,
+                          bool heavyHit = false,
+                          PlayerId actorId = PlayerId(1),
+                          int extraFlat = 0,
+                          bool ignoreBlock = false,
+                          int shatterMult = 1)
+        : target_(target),
+          baseDamage_(baseDamage),
+          element_(element),
+          gauge_(gauge),
+          heavyHit_(heavyHit),
+          actorId_(actorId),
+          extraFlat_(extraFlat),
+          ignoreBlock_(ignoreBlock),
+          shatterMult_(shatterMult) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.14f; }
+private:
+    MonsterInstanceId target_;
+    int baseDamage_;
+    ElementType element_;
+    int gauge_;
+    bool heavyHit_;
+    PlayerId actorId_;
+    int extraFlat_;
+    bool ignoreBlock_;
+    int shatterMult_;
+};
+
+class ElementalAttackAllAction final : public ActionBase<ElementalAttackAllAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "ElementalAttackAllAction"; }
+    ElementalAttackAllAction(int baseDamage,
+                             ElementType element,
+                             int gauge = 1,
+                             bool heavyHit = false,
+                             PlayerId actorId = PlayerId(1),
+                             int extraFlat = 0,
+                             int shatterMult = 1)
+        : baseDamage_(baseDamage),
+          element_(element),
+          gauge_(gauge),
+          heavyHit_(heavyHit),
+          actorId_(actorId),
+          extraFlat_(extraFlat),
+          shatterMult_(shatterMult) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.16f; }
+private:
+    int baseDamage_;
+    ElementType element_;
+    int gauge_;
+    bool heavyHit_;
+    PlayerId actorId_;
+    int extraFlat_;
+    int shatterMult_;
+};
+
+class ApplyElementAction final : public ActionBase<ApplyElementAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "ApplyElementAction"; }
+    ApplyElementAction(MonsterInstanceId target,
+                       ElementType element,
+                       int gauge = 1,
+                       PlayerId actorId = PlayerId(1),
+                       bool heavyHit = false)
+        : target_(target), element_(element), gauge_(gauge), actorId_(actorId), heavyHit_(heavyHit) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.08f; }
+private:
+    MonsterInstanceId target_;
+    ElementType element_;
+    int gauge_;
+    PlayerId actorId_;
+    bool heavyHit_;
+};
+
+class GainDendroCoresAction final : public ActionBase<GainDendroCoresAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "GainDendroCoresAction"; }
+    GainDendroCoresAction(int count, PlayerId actorId = PlayerId(1))
+        : count_(count), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.08f; }
+private:
+    int count_;
+    PlayerId actorId_;
+};
+
+class DetonateDendroCoresAction final : public ActionBase<DetonateDendroCoresAction, CombatEngine> {
+public:
+    static const char* StaticTypeName() noexcept { return "DetonateDendroCoresAction"; }
+    DetonateDendroCoresAction(int maxCount,
+                              ElementType catalyst,
+                              MonsterInstanceId preferredTarget = MonsterInstanceId::invalid(),
+                              PlayerId actorId = PlayerId(1))
+        : maxCount_(maxCount), catalyst_(catalyst), preferredTarget_(preferredTarget), actorId_(actorId) {}
+    void execute(CombatEngine& ctx) override;
+    float visualDelay() const noexcept override { return 0.12f; }
+private:
+    int maxCount_;
+    ElementType catalyst_;
+    MonsterInstanceId preferredTarget_;
+    PlayerId actorId_;
+};
+
 } // namespace spire

@@ -1,13 +1,17 @@
 #include "AppDelegate.h"
+#include "audio/include/AudioEngine.h"
 #include "core/model/ContentDatabase.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/AudioManager.h"
 
 USING_NS_CC;
 
 static cocos2d::Size designResolutionSize = cocos2d::Size(1280, 720);
 
 AppDelegate::AppDelegate() = default;
-AppDelegate::~AppDelegate() = default;
+AppDelegate::~AppDelegate() {
+    cocos2d::AudioEngine::end();
+}
 
 void AppDelegate::initGLContextAttrs() {
     GLContextAttrs glContextAttrs = {8, 8, 8, 8, 24, 8, 0};
@@ -63,15 +67,18 @@ bool AppDelegate::applicationDidFinishLaunching() {
     }
 
     spire::SceneNavigator::instance().loadSettings();
+    spire::AudioManager::instance().applySettings(spire::SceneNavigator::instance().settings());
     spire::SceneNavigator::instance().gotoTitle();
     return true;
 }
 
 void AppDelegate::applicationDidEnterBackground() {
     Director::getInstance()->stopAnimation();
+    spire::AudioManager::instance().pauseAll();
 }
 
 void AppDelegate::applicationWillEnterForeground() {
     Director::getInstance()->startAnimation();
+    spire::AudioManager::instance().resumeAll();
     spire::SceneNavigator::instance().requestCoopResync();
 }

@@ -135,6 +135,17 @@ enum class RngChannel : std::size_t {
     Count
 };
 
+struct RngStreamSnapshot {
+    std::array<std::uint64_t, 4> state{};
+    std::uint64_t calls = 0;
+};
+
+struct ScopedRngSnapshot {
+    std::uint64_t masterSeed = 0;
+    std::array<RngStreamSnapshot, static_cast<std::size_t>(RngChannel::Count)> streams{};
+    bool valid = false;
+};
+
 /**
  * @brief Scoped deterministic RNG managing independent named streams per subsystem.
  */
@@ -149,6 +160,25 @@ public:
         for (std::size_t i = 0; i < streams_.size(); ++i) {
             const std::uint64_t salt = 0x9E3779B97F4A7C15ULL * (i + 1ULL);
             streams_[i].reseed(masterSeed ^ salt);
+        }
+    }
+
+    ScopedRngSnapshot captureSnapshot() const noexcept {
+        ScopedRngSnapshot snap;
+        snap.masterSeed = masterSeed_;
+        for (std::size_t i = 0; i < streams_.size(); ++i) {
+            snap.streams[i].state = streams_[i].rawState();
+            snap.streams[i].calls = streams_[i].callCount();
+        }
+        snap.valid = true;
+        return snap;
+    }
+
+    void restoreSnapshot(const ScopedRngSnapshot& snap) noexcept {
+        if (!snap.valid) return;
+        masterSeed_ = snap.masterSeed;
+        for (std::size_t i = 0; i < streams_.size(); ++i) {
+            streams_[i].setRawState(snap.streams[i].state, snap.streams[i].calls);
         }
     }
 

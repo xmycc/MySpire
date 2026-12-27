@@ -21,7 +21,12 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent
@@ -32,10 +37,10 @@ IMAGES_DIR = RESOURCES_DIR / "images"
 UI_HTML_PATH = SCRIPT_DIR / "dev_studio_ui" / "index.html"
 
 SCHEMA: Dict[str, Any] = {
-    "cardTypes": ["Attack", "Skill", "Power", "Status", "Curse"],
-    "cardRarities": ["Basic", "Common", "Uncommon", "Rare", "Special", "Curse"],
+    "cardTypes": ["Attack", "Skill", "Power", "Status", "Curse", "Quest"],
+    "cardRarities": ["Basic", "Common", "Uncommon", "Rare", "Special", "Curse", "Event", "Quest", "Token", "Ancient", "Status"],
     "cardTargets": ["None", "SingleEnemy", "AllEnemies", "Self", "SingleAlly", "AllAllies"],
-    "cardClasses": ["Ironclad", "Silent", "Necrobinder", "Regent", "Colorless", "Status", "Curse"],
+    "cardClasses": ["Ironclad", "Silent", "Necrobinder", "Regent", "Defect", "Fool", "Lumine", "Colorless", "Status", "Curse", "Event", "Quest", "Token"],
     "cardDests": ["Hand", "Discard", "DrawTop", "DrawRandom"],
     "cardOps": [
         "damage",
@@ -45,20 +50,35 @@ SCHEMA: Dict[str, Any] = {
         "draw",
         "gain_energy",
         "gain_stars",
+        "gain_gold",
         "apply_power_self",
+        "apply_self_power",
         "apply_power_target",
+        "apply_power",
         "apply_power_all",
         "heal",
         "summon_osty",
+        "osty_attack",
         "forge",
         "add_temp_card",
+        "add_card",
         "lose_hp",
         "discard_random",
+        "discard_hand",
         "exhaust_random",
+        "exhaust_hand",
         "upgrade_hand",
+        "channel_orb",
+        "evoke_orb",
+        "add_orb_slot",
+        "shoot_arrow",
+        "dislodge_arrow",
+        "gain_arrow",
+        "scry_top",
+        "enchant_card",
     ],
     "monsterTiers": ["Normal", "Elite", "Boss"],
-    "aiModes": ["builtin", "cycle", "weighted"],
+    "aiModes": ["builtin", "cycle", "weighted", "declarative"],
     "intents": [
         "Attack",
         "AttackDefend",
@@ -72,9 +92,11 @@ SCHEMA: Dict[str, Any] = {
         "Sleep",
         "Escape",
         "Unknown",
+        "Summon",
+        "Stun",
     ],
-    "relicTiers": ["Starter", "Common", "Uncommon", "Rare", "Shop", "Boss", "Special"],
-    "relicClasses": ["All", "Ironclad", "Silent", "Necrobinder", "Regent"],
+    "relicTiers": ["Starter", "Common", "Uncommon", "Rare", "Shop", "Boss", "Special", "Ancient", "Event"],
+    "relicClasses": ["All", "Ironclad", "Silent", "Necrobinder", "Regent", "Defect", "Fool", "Lumine"],
     "relicHooks": ["onObtain", "onCombatStart", "onTurnStart", "onTurnEnd", "onVictory"],
     "relicObtainOps": ["increase_max_hp", "gain_gold", "heal"],
     "relicVictoryOps": ["heal"],
@@ -83,6 +105,7 @@ SCHEMA: Dict[str, Any] = {
         "draw",
         "gain_energy",
         "gain_stars",
+        "gain_gold",
         "heal",
         "summon_osty",
         "forge",
@@ -90,7 +113,13 @@ SCHEMA: Dict[str, Any] = {
         "apply_power_all",
         "damage_all",
         "add_temp_card",
+        "channel_orb",
+        "evoke_orb",
+        "add_orb_slot",
+        "gain_arrow",
     ],
+    "potionRarities": ["Common", "Uncommon", "Rare", "Special"],
+    "potionTargets": ["None", "SingleEnemy", "AllEnemies", "Self", "SingleAlly", "AllAllies", "Passive"],
     "powers": [
         "Strength",
         "Dexterity",
@@ -152,10 +181,49 @@ SCHEMA: Dict[str, Any] = {
         "Explosive",
         "Hex",
         "Intangible",
+        "Focus",
+        "Aim",
+        "Impaled",
+        "Vigor",
+        "Buffer",
+        "EchoForm",
+        "CreativeAI",
+        "Electrodynamics",
+        "StaticDischarge",
+        "Loop",
+        "Storm",
+        "Heatsinks",
+        "HelloWorld",
+        "MachineLearning",
+        "BiasedCognition",
+        "LockOn",
+        "Plating",
     ],
 }
 
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
+
+
+def _norm_power_key(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def load_known_power_keys() -> Set[str]:
+    keys = {_norm_power_key(p) for p in SCHEMA["powers"]}
+    for p in load_data_list(DATA_DIR / "powers.json"):
+        if p.get("id"):
+            keys.add(_norm_power_key(str(p["id"])))
+        if p.get("enName"):
+            keys.add(_norm_power_key(str(p["enName"])))
+    return keys
+
+
+def is_known_power(name: Any, known_keys: Optional[Set[str]] = None) -> bool:
+    if not isinstance(name, str) or not name.strip():
+        return False
+    if known_keys is None:
+        known_keys = load_known_power_keys()
+    return _norm_power_key(name) in known_keys
 
 
 def load_data_list(path: Path) -> List[Dict[str, Any]]:
@@ -166,7 +234,7 @@ def load_data_list(path: Path) -> List[Dict[str, Any]]:
     if isinstance(data, list):
         return data
     if isinstance(data, dict):
-        for key in ("cards", "monsters", "relics", "events"):
+        for key in ("cards", "monsters", "relics", "events", "potions", "powers", "encounters", "ancients", "achievements"):
             if isinstance(data.get(key), list):
                 return data[key]
     return []
@@ -310,7 +378,7 @@ def validate_card_entry(card: Dict[str, Any], source: str, errors: List[str], wa
                 op = eff.get("op", "")
                 if op not in SCHEMA["cardOps"]:
                     errors.append(f"[{source}] Card '{cid}' effect[{idx}] invalid op '{op}'")
-                if op.startswith("apply_power_") and eff.get("param") not in SCHEMA["powers"]:
+                if op.startswith("apply_power_") and not is_known_power(eff.get("param")):
                     errors.append(
                         f"[{source}] Card '{cid}' effect[{idx}] unknown PowerId '{eff.get('param')}'"
                     )
@@ -346,8 +414,8 @@ def validate_monster_entry(
         if not p or not p.exists():
             errors.append(f"[{source}] Monster '{mid}' missing sprite file: {sprite}")
     act = mon.get("act", 1)
-    if act not in (1, 2, 3):
-        errors.append(f"[{source}] Monster '{mid}' invalid act '{act}' (expected 1..3)")
+    if act not in (0, 1, 2, 3):
+        errors.append(f"[{source}] Monster '{mid}' invalid act '{act}' (expected 0..3)")
     tint = mon.get("tint")
     if tint is not None:
         if (
@@ -359,11 +427,12 @@ def validate_monster_entry(
     ai_mode = mon.get("aiMode", "builtin")
     if ai_mode not in SCHEMA["aiModes"]:
         errors.append(f"[{source}] Monster '{mid}' invalid aiMode: {ai_mode}")
+    known_pows = load_known_power_keys()
     for sp in mon.get("startPowers", []):
-        if sp.get("power") not in SCHEMA["powers"]:
-            errors.append(f"[{source}] Monster '{mid}' unknown startPower: {sp.get('power')}")
+        if not is_known_power(sp.get("power"), known_pows):
+            warnings.append(f"[{source}] Monster '{mid}' custom/unknown startPower: {sp.get('power')}")
     moves = mon.get("moves", [])
-    if ai_mode in ("cycle", "weighted") and not moves:
+    if ai_mode in ("cycle", "weighted", "declarative") and not moves:
         errors.append(f"[{source}] Monster '{mid}' uses aiMode='{ai_mode}' with empty moves[]")
     for idx, mv in enumerate(moves):
         if "moveId" in mv and not isinstance(mv.get("moveId"), int):
@@ -372,8 +441,8 @@ def validate_monster_entry(
             errors.append(f"[{source}] Monster '{mid}' move[{idx}] invalid intent '{mv.get('intent')}'")
         for pkey in ("debuffPower", "buffPower"):
             pval = str(mv.get(pkey, "")).strip()
-            if pval and pval not in SCHEMA["powers"]:
-                errors.append(f"[{source}] Monster '{mid}' move[{idx}] invalid {pkey} '{pval}'")
+            if pval and not is_known_power(pval, known_pows):
+                warnings.append(f"[{source}] Monster '{mid}' move[{idx}] custom/unknown {pkey} '{pval}'")
 
 
 def validate_relic_entry(
@@ -410,7 +479,7 @@ def validate_relic_entry(
             errors.append(f"[{source}] Relic '{rid}' trigger[{idx}] invalid onVictory op '{op}'")
         elif hook in ("onCombatStart", "onTurnStart", "onTurnEnd") and op not in SCHEMA["relicCombatOps"]:
             errors.append(f"[{source}] Relic '{rid}' trigger[{idx}] invalid combat op '{op}'")
-        if op.startswith("apply_power_") and tr.get("param") not in SCHEMA["powers"]:
+        if op.startswith("apply_power_") and not is_known_power(tr.get("param")):
             errors.append(
                 f"[{source}] Relic '{rid}' trigger[{idx}] invalid PowerId '{tr.get('param')}'"
             )
@@ -424,6 +493,11 @@ def validate_all() -> Dict[str, Any]:
     monsters = load_data_list(DATA_DIR / "monsters.json")
     relics = load_data_list(DATA_DIR / "relics.json")
     events = load_data_list(DATA_DIR / "events.json")
+    powers = load_data_list(DATA_DIR / "powers.json")
+    potions = load_data_list(DATA_DIR / "potions.json")
+    encounters = load_data_list(DATA_DIR / "encounters.json")
+    ancients = load_data_list(DATA_DIR / "ancients.json")
+    achievements = load_data_list(DATA_DIR / "achievements.json")
 
     def check_dup_ids(items: List[Dict[str, Any]], label: str) -> None:
         seen = set()
@@ -439,6 +513,62 @@ def validate_all() -> Dict[str, Any]:
     check_dup_ids(monsters, "monsters")
     check_dup_ids(relics, "relics")
     check_dup_ids(events, "events")
+    check_dup_ids(powers, "powers")
+    check_dup_ids(potions, "potions")
+    check_dup_ids(encounters, "encounters")
+    check_dup_ids(ancients, "ancients")
+    check_dup_ids(achievements, "achievements")
+
+    monster_ids = {str(m.get("id", "")).strip() for m in monsters}
+
+    for pw in powers:
+        pwid = str(pw.get("id", "")).strip()
+        if not pwid or not str(pw.get("name", "")).strip():
+            errors.append(f"[data/powers.json] Power missing id/name: {pwid}")
+        icon = str(pw.get("icon", "")).strip()
+        if icon:
+            p = resolve_asset_file("powers", icon)
+            if not p or not p.exists():
+                errors.append(f"[data/powers.json] Power '{pwid}' missing icon: {icon}")
+
+    for pt in potions:
+        ptid = str(pt.get("id", "")).strip()
+        if not ptid or not str(pt.get("name", "")).strip():
+            errors.append(f"[data/potions.json] Potion missing id/name: {ptid}")
+        if pt.get("rarity") not in SCHEMA["potionRarities"]:
+            errors.append(f"[data/potions.json] Potion '{ptid}' invalid rarity: {pt.get('rarity')}")
+        if pt.get("target") not in SCHEMA["potionTargets"]:
+            errors.append(f"[data/potions.json] Potion '{ptid}' invalid target: {pt.get('target')}")
+        icon = str(pt.get("icon", "")).strip()
+        if icon:
+            p = resolve_asset_file("potions", icon)
+            if not p or not p.exists():
+                errors.append(f"[data/potions.json] Potion '{ptid}' missing icon: {icon}")
+
+    for enc in encounters:
+        encid = str(enc.get("id", "")).strip()
+        mons = enc.get("monsters", [])
+        if not encid or not isinstance(mons, list) or not mons:
+            errors.append(f"[data/encounters.json] Encounter '{encid}' missing id or monsters")
+        else:
+            for mid in mons:
+                if mid not in monster_ids:
+                    errors.append(f"[data/encounters.json] Encounter '{encid}' unknown monster '{mid}'")
+
+    for anc in ancients:
+        aid = str(anc.get("id", "")).strip()
+        if not aid or not str(anc.get("name", "")).strip():
+            errors.append(f"[data/ancients.json] Ancient missing id/name: {aid}")
+        img = str(anc.get("fallbackImage", "")).strip()
+        if img:
+            p = resolve_asset_file("events", img)
+            if not p or not p.exists():
+                errors.append(f"[data/ancients.json] Ancient '{aid}' missing fallbackImage: {img}")
+
+    for ach in achievements:
+        acid = str(ach.get("id", "")).strip()
+        if not acid or not str(ach.get("title", "")).strip():
+            errors.append(f"[data/achievements.json] Achievement missing id/title: {acid}")
 
     for c in cards:
         validate_card_entry(c, "data/cards.json", errors, warnings)
@@ -478,10 +608,15 @@ def validate_all() -> Dict[str, Any]:
         "errors": errors,
         "warnings": warnings,
         "stats": {
+            "powers": len(powers),
             "cards": len(cards),
             "monsters": len(monsters),
             "relics": len(relics),
+            "potions": len(potions),
+            "encounters": len(encounters),
+            "ancients": len(ancients),
             "events": len(events),
+            "achievements": len(achievements),
             "activeMods": active_mods,
         },
     }
@@ -803,8 +938,10 @@ def main() -> int:
         res = validate_all()
         st = res["stats"]
         print(
-            f"VALIDATION ok={res['ok']} cards={st['cards']} monsters={st['monsters']} "
-            f"relics={st['relics']} events={st['events']} activeMods={st['activeMods']}"
+            f"VALIDATION ok={res['ok']} powers={st['powers']} cards={st['cards']} "
+            f"relics={st['relics']} potions={st['potions']} monsters={st['monsters']} "
+            f"encounters={st['encounters']} ancients={st['ancients']} events={st['events']} "
+            f"achievements={st['achievements']} activeMods={st['activeMods']}"
         )
         for err in res["errors"]:
             print(f"  ERROR: {err}", file=sys.stderr)

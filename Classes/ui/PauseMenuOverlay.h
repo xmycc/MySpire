@@ -27,6 +27,13 @@ private:
     cocos2d::Label* fastModeValLabel_ = nullptr;
     cocos2d::Label* shakeValLabel_ = nullptr;
     cocos2d::Label* tooltipValLabel_ = nullptr;
+    cocos2d::Label* muteValLabel_ = nullptr;
+    cocos2d::Label* bgmVolValLabel_ = nullptr;
+    cocos2d::Label* sfxVolValLabel_ = nullptr;
+    cocos2d::DrawNode* bgmVolBar_ = nullptr;
+    cocos2d::DrawNode* sfxVolBar_ = nullptr;
+    float bgmVolBarY_ = 0.0f;
+    float sfxVolBarY_ = 0.0f;
     cocos2d::Label* abandonLabel_ = nullptr;
 };
 

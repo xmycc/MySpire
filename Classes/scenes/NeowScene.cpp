@@ -1,14 +1,64 @@
 #include "scenes/NeowScene.h"
+#include "core/model/ContentDatabase.h"
 #include "core/model/EventModel.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/AchievementsOverlay.h"
+#include "ui/AudioManager.h"
 #include "ui/CardAnimEffects.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/TopHudBar.h"
 #include "ui/UiTheme.h"
+#include <algorithm>
+#include <vector>
 
 USING_NS_CC;
 
 namespace spire {
+
+namespace {
+
+bool fileExistsNeow(const std::string& path) {
+    return FileUtils::getInstance()->isFileExist(path);
+}
+
+Color3B ancientTint(const std::string& id) {
+    if (id == "orobas")    return Color3B(168, 232, 224);
+    if (id == "pael")      return Color3B(220, 190, 245);
+    if (id == "tezcatara") return Color3B(255, 200, 152);
+    if (id == "darv")      return Color3B(200, 212, 240);
+    if (id == "nonupeipe") return Color3B(245, 192, 218);
+    if (id == "tanx")      return Color3B(255, 178, 172);
+    if (id == "vakuu")     return Color3B(176, 168, 242);
+    return Color3B::WHITE;
+}
+
+const char* ancientFallbackSubtitle(const std::string& id) {
+    if (id == "neow")      return "复活的巨鲸古神";
+    if (id == "orobas")    return "鳞光深渊古神";
+    if (id == "pael")      return "万象面具古神";
+    if (id == "tezcatara") return "熔火太阳古神";
+    if (id == "darv")      return "星骸旅者古神";
+    if (id == "nonupeipe") return "千丝织梦古神";
+    if (id == "tanx")      return "血铁战意古神";
+    if (id == "vakuu")     return "虚无低语古神";
+    return "先古赐福";
+}
+
+std::string resolveAncientImagePath(const std::string& ancientId, const AncientDef* ancientDef, const EventDef* ev) {
+    const std::string byId = "images/events/event_" + ancientId + ".png";
+    if (!ancientId.empty() && fileExistsNeow(byId)) return byId;
+    if (ev && !ev->image.empty()) {
+        const std::string evPath = "images/events/" + ev->image + ".png";
+        if (fileExistsNeow(evPath)) return evPath;
+    }
+    if (ancientDef && !ancientDef->fallbackImage.empty()) {
+        const std::string fbPath = "images/events/" + ancientDef->fallbackImage + ".png";
+        if (fileExistsNeow(fbPath)) return fbPath;
+    }
+    return "images/events/event_neow.png";
+}
+
+} // namespace
 
 Scene* NeowScene::createScene() {
     return NeowScene::create();
@@ -23,6 +73,8 @@ bool NeowScene::init() {
     bg->setPosition(Vec2(640.0f, 360.0f));
     addChild(bg, 0);
 
+    AudioManager::instance().onSceneEntered(RunPhase::NeowBlessing, run.currentActId(), false, false);
+
     auto* hud = TopHudBar::create(run);
     hud->setOnDeckClicked([this, &run]() {
         auto* ov = DeckViewerOverlay::create("当前牌组", run.localDeck());
@@ -31,19 +83,68 @@ bool NeowScene::init() {
     });
     addChild(hud, 15);
 
+    const std::string activeAncId = !run.activeAncientId().empty() ? run.activeAncientId() : std::string("neow");
+    const AncientDef* anc = ContentDatabase::instance().findAncient(activeAncId);
     const EventDef* neow = run.activeEvent();
-    const std::string titleStr = neow ? neow->title : "涅奥的赐福";
-    const std::string bodyStr = neow ? neow->body : "选择你的起始赐福。";
-    const std::string imgKey = (neow && !neow->image.empty()) ? neow->image : std::string("event_neow");
+    if (!neow || neow->id != activeAncId) {
+        if (const EventDef* matchedEv = ContentDatabase::instance().findEvent(activeAncId)) {
+            neow = matchedEv;
+        }
+    }
+
+    const std::string titleStr = anc ? anc->name : (neow ? neow->title : "涅奥的赐福");
+    const std::string subtitleStr = (anc && !anc->subtitle.empty()) ? anc->subtitle : std::string(ancientFallbackSubtitle(activeAncId));
+    const std::string bodyStr = (anc && !anc->quote.empty())
+                                    ? anc->quote
+                                    : (neow ? neow->body : "选择你的先古赐福。");
+    const std::string imgPath = resolveAncientImagePath(activeAncId, anc, neow);
+
+    std::vector<EventChoiceDef> choices;
+    if (neow && neow->id == activeAncId && !neow->choices.empty()) {
+        choices = neow->choices;
+    } else if (anc && !anc->boons.empty()) {
+        const bool isMp = run.isMultiplayer();
+        for (const auto& boon : anc->boons) {
+            if (boon.multiplayerOnly && !isMp) continue;
+            if (boon.singlePlayerOnly && isMp) continue;
+            EventChoiceDef ch;
+            ch.id = boon.id;
+            ch.label = boon.label;
+            if (!boon.cost.empty()) {
+                ch.label += " （代价：" + boon.cost + "）";
+            }
+            if (!boon.effect.empty()) {
+                ch.effect = boon.effect;
+            } else if (!boon.relicId.empty()) {
+                ch.effect = "grant_specific_relic:" + boon.relicId;
+            }
+            choices.push_back(std::move(ch));
+        }
+    } else if (neow && !neow->choices.empty()) {
+        choices = neow->choices;
+    }
+
+    bg->setColor(ancientTint(activeAncId));
 
     auto* artFrame = UiTheme::makePanel(Size(392.0f, 392.0f));
     artFrame->setPosition(Vec2(245.0f, 355.0f));
     addChild(artFrame, 2);
 
-    auto* artSprite = UiTheme::makeSpriteOrFallback("images/events/" + imgKey + ".png", Size(360.0f, 360.0f),
+    auto* artSprite = UiTheme::makeSpriteOrFallback(imgPath, Size(360.0f, 360.0f),
                                                     Color4B(20, 26, 40, 255));
     artSprite->setPosition(artFrame->getPosition());
+    artSprite->setColor(ancientTint(activeAncId));
+    const Size artSz = artSprite->getContentSize();
+    if (artSz.width > 1.0f && artSz.height > 1.0f) {
+        const float fit = std::min(360.0f / artSz.width, 360.0f / artSz.height);
+        artSprite->setScale(fit);
+    }
     addChild(artSprite, 3);
+
+    auto* actBadge = UiTheme::makeLabel(std::string(actIdNameCn(run.currentActId())) + "  ·  进阶 A" + std::to_string(run.ascensionLevel()),
+                                        14.5f, theme::kGoldText);
+    actBadge->setPosition(Vec2(245.0f, 136.0f));
+    addChild(actBadge, 3);
 
     auto* panel = UiTheme::makePanel(Size(684.0f, 544.0f));
     panel->setPosition(Vec2(845.0f, 344.0f));
@@ -54,12 +155,23 @@ bool NeowScene::init() {
     title->setHorizontalAlignment(TextHAlignment::CENTER);
     title->setVerticalAlignment(TextVAlignment::CENTER);
     title->setOverflow(Label::Overflow::SHRINK);
-    title->setPosition(Vec2(845.0f, 580.0f));
+    title->setPosition(Vec2(845.0f, 582.0f));
     addChild(title, 3);
 
-    auto* body = UiTheme::makeLabel(bodyStr, 18.5f, theme::kCreamText, TextHAlignment::LEFT, 604.0f);
+    auto* subtitle = UiTheme::makeLabel(subtitleStr, 14.0f, theme::kMutedText);
+    subtitle->setDimensions(580.0f, 22.0f);
+    subtitle->setHorizontalAlignment(TextHAlignment::CENTER);
+    subtitle->setVerticalAlignment(TextVAlignment::CENTER);
+    subtitle->setOverflow(Label::Overflow::SHRINK);
+    subtitle->setPosition(Vec2(845.0f, 554.0f));
+    addChild(subtitle, 3);
+
+    auto* body = UiTheme::makeLabel(bodyStr, 17.5f, theme::kCreamText, TextHAlignment::LEFT, 604.0f);
     body->setAnchorPoint(Vec2(0.5f, 1.0f));
-    body->setPosition(Vec2(845.0f, 546.0f));
+    body->setDimensions(604.0f, 84.0f);
+    body->setVerticalAlignment(TextVAlignment::TOP);
+    body->setOverflow(Label::Overflow::SHRINK);
+    body->setPosition(Vec2(845.0f, 536.0f));
     addChild(body, 3);
 
     auto* choiceContainer = Node::create();
@@ -132,16 +244,19 @@ bool NeowScene::init() {
         }, "neow_coop_dirty_sync");
     }
 
-    if (neow && !neow->choices.empty()) {
-        const float bodyBottom = 546.0f - std::max(44.0f, body->getContentSize().height);
-        const float topArea = bodyBottom - 18.0f;
-        const float bottomArea = run.isMultiplayer() ? 156.0f : 96.0f;
-        const int count = static_cast<int>(neow->choices.size());
-        const float step = std::min(62.0f, std::max(48.0f, (topArea - bottomArea) / std::max(1, count)));
-        const float btnH = std::min(50.0f, step - 8.0f);
+    if (!choices.empty()) {
+        const float bodyBottom = 536.0f - std::clamp(body->getContentSize().height, 44.0f, 84.0f);
+        const float topArea = bodyBottom - 14.0f;
+        const float bottomArea = run.isMultiplayer() ? 156.0f : 92.0f;
+        const int count = static_cast<int>(choices.size());
+        const float avail = std::max(120.0f, topArea - bottomArea);
+        const float step = std::min(60.0f, std::max(40.0f, avail / std::max(1, count)));
+        const float btnH = std::min(48.0f, step - 6.0f);
+        const float fontSz = (count >= 6) ? 14.5f : 16.0f;
         float y = topArea - btnH * 0.5f;
-        for (const auto& ch : neow->choices) {
-            auto* btn = UiTheme::makeButton(ch.label, Size(604.0f, btnH), [this, &run, hud, ch, refreshCoop]() {
+        for (const auto& ch : choices) {
+            auto* btn = UiTheme::makeButton(ch.label, Size(612.0f, btnH), [this, &run, hud, ch, refreshCoop]() {
+                AudioManager::instance().playSfx("ancient_blessing");
                 if (run.isMultiplayer()) {
                     if (ch.effect.rfind("upgrade_card", 0) == 0) {
                         auto* ov = DeckViewerOverlay::create(
@@ -192,6 +307,19 @@ bool NeowScene::init() {
                     return;
                 }
 
+                // Handle direct Ancient relic grants cleanly if EventModel doesn't implement the custom prefix
+                if (ch.effect.rfind("grant_specific_relic:", 0) == 0) {
+                    const std::string rid = ch.effect.substr(21);
+                    if (!rid.empty()) {
+                        run.grantRelic(rid);
+                        AudioManager::instance().playSfx("relic_obtain");
+                    }
+                    hud->refresh();
+                    run.completeNeowAndOpenMap();
+                    SceneNavigator::instance().gotoMap();
+                    return;
+                }
+
                 const auto res = EventModel::applyChoice(run, ch);
                 hud->refresh();
                 if (res.needsCardSelectionForUpgrade) {
@@ -205,6 +333,7 @@ bool NeowScene::init() {
                             run.upgradeCardInMasterDeck(uid);
                             const CardInstance* next = run.findMasterDeckCard(uid);
                             CardInstance afterCopy = next ? *next : beforeCopy;
+                            AudioManager::instance().playSfx("card_upgrade");
                             hud->refresh();
                             if (prev) {
                                 CardAnimEffects::playCardUpgradeShowcase(
@@ -221,12 +350,39 @@ bool NeowScene::init() {
                             }
                         });
                     addChild(ov, 35);
+                } else if (res.needsCardSelectionForRemove) {
+                    auto* ov = DeckViewerOverlay::create(
+                        "选择一张牌进行移除",
+                        run.masterDeck(),
+                        DeckViewerMode::PickToRemove,
+                        [&run](CardInstanceId uid) {
+                            run.removeCardFromMasterDeck(uid);
+                            run.completeNeowAndOpenMap();
+                            SceneNavigator::instance().gotoMap();
+                        });
+                    addChild(ov, 35);
+                } else if (res.needsCardSelectionForTransform) {
+                    auto* ov = DeckViewerOverlay::create(
+                        "选择一张牌进行蜕变",
+                        run.masterDeck(),
+                        DeckViewerMode::PickToTransform,
+                        [&run](CardInstanceId uid) {
+                            run.transformCardInMasterDeck(uid);
+                            AudioManager::instance().playSfx("card_transform");
+                            run.completeNeowAndOpenMap();
+                            SceneNavigator::instance().gotoMap();
+                        });
+                    addChild(ov, 35);
                 } else {
                     run.completeNeowAndOpenMap();
                     SceneNavigator::instance().gotoMap();
                 }
-            }, true, 17.5f);
+            }, true, fontSz);
             btn->setPosition(Vec2(845.0f, y));
+            if (auto* lbl = dynamic_cast<Label*>(btn->getChildByName("btn_label"))) {
+                lbl->setDimensions(584.0f, btnH - 6.0f);
+                lbl->setOverflow(Label::Overflow::SHRINK);
+            }
             choiceContainer->addChild(btn);
             y -= step;
         }

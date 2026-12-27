@@ -1,12 +1,40 @@
 #include "ui/CardNode.h"
 #include "ui/UiTheme.h"
 #include <cmath>
+#include <vector>
 
 USING_NS_CC;
 
 namespace spire {
 
 namespace {
+
+bool fileExists(const std::string& path) {
+    return FileUtils::getInstance()->isFileExist(path);
+}
+
+std::string resolveCardFrame(const std::string& preferred, const std::string& fallback) {
+    return fileExists(preferred) ? preferred : fallback;
+}
+
+std::string enchantmentDisplayName(const std::string& id) {
+    if (id.empty()) return "";
+    if (id == "sharp") return "锋利";
+    if (id == "nimble") return "灵巧";
+    if (id == "swift") return "迅捷";
+    if (id == "slither") return "滑溜";
+    if (id == "momentum") return "动量";
+    if (id == "vigor" || id == "vigorous") return "活力";
+    if (id == "corrupted") return "腐化";
+    if (id == "royal_approved") return "御准";
+    if (id == "souls_power") return "魂力";
+    if (id == "glam") return "魅惑";
+    if (id == "teztzcataras_ember" || id == "ember") return "余烬";
+    if (id == "spiral") return "螺旋";
+    if (id == "sown") return "播种";
+    if (id == "perfect_fit") return "契合";
+    return id;
+}
 
 std::string framePathForCard(const CardDef& def) {
     if (def.cardClass == "Silent") {
@@ -30,6 +58,27 @@ std::string framePathForCard(const CardDef& def) {
             case CardType::Power:  return "images/cards/card_frame_regent_power.png";
             default:               break;
         }
+    } else if (def.cardClass == "Defect") {
+        switch (def.type) {
+            case CardType::Attack: return resolveCardFrame("images/cards/card_frame_defect_attack.png", "images/cards/card_frame_regent_attack.png");
+            case CardType::Skill:  return resolveCardFrame("images/cards/card_frame_defect_skill.png", "images/cards/card_frame_regent_skill.png");
+            case CardType::Power:  return resolveCardFrame("images/cards/card_frame_defect_power.png", "images/cards/card_frame_regent_power.png");
+            default:               break;
+        }
+    } else if (def.cardClass == "Fool") {
+        switch (def.type) {
+            case CardType::Attack: return resolveCardFrame("images/cards/card_frame_fool_attack.png", "images/cards/card_frame_silent_attack.png");
+            case CardType::Skill:  return resolveCardFrame("images/cards/card_frame_fool_skill.png", "images/cards/card_frame_silent_skill.png");
+            case CardType::Power:  return resolveCardFrame("images/cards/card_frame_fool_power.png", "images/cards/card_frame_silent_power.png");
+            default:               break;
+        }
+    } else if (def.cardClass == "Lumine") {
+        switch (def.type) {
+            case CardType::Attack: return resolveCardFrame("images/cards/card_frame_lumine_attack.png", "images/cards/card_frame_regent_attack.png");
+            case CardType::Skill:  return resolveCardFrame("images/cards/card_frame_lumine_skill.png", "images/cards/card_frame_regent_skill.png");
+            case CardType::Power:  return resolveCardFrame("images/cards/card_frame_lumine_power.png", "images/cards/card_frame_regent_power.png");
+            default:               break;
+        }
     } else if (def.cardClass == "Colorless") {
         switch (def.type) {
             case CardType::Attack: return "images/cards/card_frame_colorless_attack.png";
@@ -44,6 +93,7 @@ std::string framePathForCard(const CardDef& def) {
         case CardType::Power:  return "images/cards/card_frame_power.png";
         case CardType::Status: return "images/cards/card_frame_status.png";
         case CardType::Curse:  return "images/cards/card_frame_curse.png";
+        case CardType::Quest:  return resolveCardFrame("images/cards/card_frame_quest.png", "images/cards/card_frame_colorless_skill.png");
     }
     return "images/cards/card_frame_attack.png";
 }
@@ -158,6 +208,15 @@ bool CardNode::init(const CardInstance& card, int previewDamage, int previewBloc
     descLabel_->setPosition(Vec2(kCardWidth * 0.5f, 80.0f));
     visualRoot_->addChild(descLabel_, 6);
 
+    badgeRow_ = Node::create();
+    badgeRow_->setPosition(Vec2(kCardWidth * 0.5f, 266.0f));
+    visualRoot_->addChild(badgeRow_, 7);
+
+    enchantBadge_ = Node::create();
+    enchantBadge_->setPosition(Vec2(kCardWidth * 0.5f, 18.0f));
+    enchantBadge_->setVisible(false);
+    visualRoot_->addChild(enchantBadge_, 7);
+
     refresh(card, previewDamage, previewBlock, playable, showUnplayableCost);
     return true;
 }
@@ -184,18 +243,29 @@ void CardNode::refresh(const CardInstance& card, int previewDamage, int previewB
         bannerSprite_->setTexture(tex);
     }
     const std::string artPath = "images/cards/" + (def->art.empty() ? std::string("art_strike") : def->art) + ".png";
-    if (auto* tex = Director::getInstance()->getTextureCache()->addImage(artPath)) {
-        artSprite_->setTexture(tex);
+    if (fileExists(artPath)) {
+        if (auto* tex = Director::getInstance()->getTextureCache()->addImage(artPath)) {
+            artSprite_->setTexture(tex);
+        }
+    } else if (fileExists("images/cards/art_strike.png")) {
+        if (auto* tex = Director::getInstance()->getTextureCache()->addImage("images/cards/art_strike.png")) {
+            artSprite_->setTexture(tex);
+        }
     }
 
     std::string normalOrb = "images/cards/cost_orb.png";
     if (def->cardClass == "Silent") normalOrb = "images/cards/cost_orb_silent.png";
     else if (def->cardClass == "Necrobinder") normalOrb = "images/cards/cost_orb_necro.png";
     else if (def->cardClass == "Regent") normalOrb = "images/cards/cost_orb_regent.png";
+    else if (def->cardClass == "Defect") normalOrb = resolveCardFrame("images/cards/cost_orb_defect.png", "images/cards/cost_orb_regent.png");
+    else if (def->cardClass == "Fool") normalOrb = resolveCardFrame("images/cards/cost_orb_fool.png", "images/cards/cost_orb_silent.png");
+    else if (def->cardClass == "Lumine") normalOrb = resolveCardFrame("images/cards/cost_orb_lumine.png", "images/cards/cost_orb_regent.png");
     else if (def->cardClass == "Colorless") normalOrb = "images/cards/cost_orb_colorless.png";
     const std::string orbPath = unplayableTint_ ? "images/cards/cost_orb_unplayable.png" : normalOrb;
-    if (auto* orbTex = Director::getInstance()->getTextureCache()->addImage(orbPath)) {
-        costOrbSprite_->setTexture(orbTex);
+    if (fileExists(orbPath)) {
+        if (auto* orbTex = Director::getInstance()->getTextureCache()->addImage(orbPath)) {
+            costOrbSprite_->setTexture(orbTex);
+        }
     }
 
     const int displayCost = (overrideCost >= 0) ? overrideCost : card.cost();
@@ -260,6 +330,111 @@ void CardNode::refresh(const CardInstance& card, int previewDamage, int previewB
     }
 
     setPlayableGlow(playable_);
+
+    // Rebuild STS2 keyword badges cleanly along top of art window (never overlapping cost orbs or text)
+    if (badgeRow_) {
+        badgeRow_->removeAllChildren();
+        struct BadgeSpec {
+            std::string text;
+            Color4F bg;
+            Color4F border;
+            Color3B fg;
+        };
+        std::vector<BadgeSpec> badges;
+        if (def->element != ElementType::None) {
+            Color4F bg(0.2f, 0.2f, 0.28f, 0.92f), bd(0.8f, 0.8f, 0.9f, 0.95f);
+            Color3B fg = Color3B::WHITE;
+            switch (def->element) {
+                case ElementType::Pyro:    bg = Color4F(0.45f, 0.12f, 0.08f, 0.94f); bd = Color4F(1.0f, 0.45f, 0.25f, 0.98f); fg = Color3B(255, 200, 175); break;
+                case ElementType::Hydro:   bg = Color4F(0.06f, 0.24f, 0.46f, 0.94f); bd = Color4F(0.28f, 0.78f, 1.0f, 0.98f); fg = Color3B(188, 238, 255); break;
+                case ElementType::Cryo:    bg = Color4F(0.10f, 0.30f, 0.40f, 0.94f); bd = Color4F(0.62f, 0.94f, 1.0f, 0.98f); fg = Color3B(218, 248, 255); break;
+                case ElementType::Electro: bg = Color4F(0.28f, 0.10f, 0.44f, 0.94f); bd = Color4F(0.78f, 0.45f, 1.0f, 0.98f); fg = Color3B(234, 198, 255); break;
+                case ElementType::Dendro:  bg = Color4F(0.08f, 0.32f, 0.14f, 0.94f); bd = Color4F(0.50f, 0.94f, 0.38f, 0.98f); fg = Color3B(204, 255, 184); break;
+                case ElementType::Anemo:   bg = Color4F(0.06f, 0.32f, 0.28f, 0.94f); bd = Color4F(0.42f, 0.96f, 0.80f, 0.98f); fg = Color3B(194, 255, 238); break;
+                case ElementType::Geo:     bg = Color4F(0.36f, 0.26f, 0.08f, 0.94f); bd = Color4F(0.98f, 0.80f, 0.28f, 0.98f); fg = Color3B(255, 236, 168); break;
+                default: break;
+            }
+            badges.push_back({elementNameCn(def->element), bg, bd, fg});
+        }
+        if (card.isSly()) {
+            badges.push_back({"狡诈", Color4F(0.24f, 0.08f, 0.34f, 0.92f), Color4F(0.84f, 0.46f, 1.0f, 0.95f), Color3B(238, 198, 255)});
+        }
+        const int replayVal = card.totalReplay();
+        if (replayVal > 0) {
+            badges.push_back({"重放x" + std::to_string(replayVal), Color4F(0.08f, 0.22f, 0.34f, 0.92f), Color4F(0.36f, 0.82f, 1.0f, 0.95f), Color3B(188, 238, 255)});
+        }
+        if (card.isEternal()) {
+            badges.push_back({"永恒", Color4F(0.26f, 0.20f, 0.06f, 0.92f), Color4F(0.98f, 0.80f, 0.28f, 0.95f), Color3B(255, 236, 168)});
+        }
+        if (card.isShoot()) {
+            badges.push_back({"射击", Color4F(0.32f, 0.14f, 0.06f, 0.92f), Color4F(1.0f, 0.56f, 0.24f, 0.95f), Color3B(255, 212, 160)});
+        } else if (card.isDislodge()) {
+            badges.push_back({"拔矢", Color4F(0.30f, 0.10f, 0.12f, 0.92f), Color4F(0.96f, 0.42f, 0.42f, 0.95f), Color3B(255, 196, 196)});
+        }
+
+        if (!badges.empty()) {
+            constexpr float kBadgeH = 18.0f;
+            constexpr float kGap = 4.0f;
+            std::vector<float> widths;
+            float totalW = 0.0f;
+            for (const auto& b : badges) {
+                const float w = (b.text.size() > 6) ? 46.0f : 36.0f;
+                widths.push_back(w);
+                totalW += w;
+            }
+            totalW += kGap * static_cast<float>(badges.size() - 1);
+            // Offset slightly right when star cost badge is shown on top-left
+            const float centerX = (card.starCost() > 0) ? 18.0f : 0.0f;
+            // Right-anchor inside card art area so left cost orb (x <= 52 -> local <= -68) is never covered
+            const float rightEdge = 96.0f;
+            float x = std::min(centerX - totalW * 0.5f, rightEdge - totalW);
+            x = std::max(x, (card.starCost() > 0) ? -68.0f : -84.0f);
+
+            for (std::size_t i = 0; i < badges.size(); ++i) {
+                const float w = widths[i];
+                const auto& b = badges[i];
+                auto* pill = DrawNode::create();
+                pill->drawSolidRect(Vec2(x, -kBadgeH * 0.5f), Vec2(x + w, kBadgeH * 0.5f), b.bg);
+                pill->drawRect(Vec2(x, -kBadgeH * 0.5f), Vec2(x + w, kBadgeH * 0.5f), b.border);
+                badgeRow_->addChild(pill, 0);
+
+                auto* lbl = UiTheme::makeLabel(b.text, 10.5f, b.fg);
+                lbl->setDimensions(w - 2.0f, kBadgeH);
+                lbl->setHorizontalAlignment(TextHAlignment::CENTER);
+                lbl->setVerticalAlignment(TextVAlignment::CENTER);
+                lbl->setOverflow(Label::Overflow::SHRINK);
+                lbl->setPosition(Vec2(x + w * 0.5f, 0.0f));
+                badgeRow_->addChild(lbl, 1);
+
+                x += w + kGap;
+            }
+        }
+    }
+
+    // Enchantment ribbon along bottom card margin (never overlapping description text)
+    if (enchantBadge_) {
+        enchantBadge_->removeAllChildren();
+        const std::string ench = !card.enchantmentId.empty() ? card.enchantmentId : def->enchantmentDefault;
+        if (!ench.empty()) {
+            enchantBadge_->setVisible(true);
+            const std::string label = "✦ 附魔: " + enchantmentDisplayName(ench);
+            constexpr float ew = 166.0f;
+            constexpr float eh = 18.0f;
+            auto* bg = DrawNode::create();
+            bg->drawSolidRect(Vec2(-ew * 0.5f, -eh * 0.5f), Vec2(ew * 0.5f, eh * 0.5f), Color4F(0.20f, 0.08f, 0.30f, 0.94f));
+            bg->drawRect(Vec2(-ew * 0.5f, -eh * 0.5f), Vec2(ew * 0.5f, eh * 0.5f), Color4F(0.92f, 0.68f, 1.0f, 0.95f));
+            enchantBadge_->addChild(bg, 0);
+
+            auto* lbl = UiTheme::makeLabel(label, 11.0f, Color3B(240, 208, 255));
+            lbl->setDimensions(ew - 8.0f, eh);
+            lbl->setHorizontalAlignment(TextHAlignment::CENTER);
+            lbl->setVerticalAlignment(TextVAlignment::CENTER);
+            lbl->setOverflow(Label::Overflow::SHRINK);
+            enchantBadge_->addChild(lbl, 1);
+        } else {
+            enchantBadge_->setVisible(false);
+        }
+    }
 }
 
 void CardNode::setPlayableGlow(bool playable) {

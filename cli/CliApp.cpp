@@ -1,7 +1,12 @@
 #include "cli/CliApp.h"
+#include "core/model/AchievementManager.h"
+#include "core/model/CombatActions.h"
 #include "core/model/ContentDatabase.h"
 #include "core/model/DamageCalculator.h"
+#include "core/model/DeveloperApi.h"
 #include "core/model/EventModel.h"
+#include "core/model/MonsterAI.h"
+#include "core/model/Relic.h"
 #include "core/model/SaveManager.h"
 #include "core/model/ShopModel.h"
 #include "core/multiplayer/CoopAuthority.h"
@@ -131,7 +136,21 @@ bool parseHero(const std::string& s, CharacterClass& out) {
     if (k == "1" || k == "s" || k == "silent")      { out = CharacterClass::Silent; return true; }
     if (k == "2" || k == "n" || k == "necro" || k == "necrobinder") { out = CharacterClass::Necrobinder; return true; }
     if (k == "3" || k == "r" || k == "regent")      { out = CharacterClass::Regent; return true; }
+    if (k == "4" || k == "d" || k == "defect")      { out = CharacterClass::Defect; return true; }
+    if (k == "5" || k == "f" || k == "fool")        { out = CharacterClass::Fool; return true; }
+    if (k == "6" || k == "l" || k == "lumine")      { out = CharacterClass::Lumine; return true; }
     return false;
+}
+
+std::string orbShortCode(const OrbInstance& orb) {
+    switch (orb.type) {
+        case OrbType::Lightning: return "L";
+        case OrbType::Frost:     return "F";
+        case OrbType::Dark:      return "D(" + std::to_string(orb.value) + ")";
+        case OrbType::Plasma:    return "P";
+        case OrbType::Glass:     return "G(" + std::to_string(orb.value) + ")";
+    }
+    return "?";
 }
 
 const char* phaseCode(RunPhase p) noexcept {
@@ -193,6 +212,7 @@ const char* cardTypeCode(CardType t) noexcept {
         case CardType::Power:  return "P";
         case CardType::Status: return "ST";
         case CardType::Curse:  return "C";
+        case CardType::Quest:  return "Q";
     }
     return "?";
 }
@@ -209,7 +229,7 @@ const char* choicePurposeCode(CardChoicePurpose p) noexcept {
 }
 
 std::string formatPowersCompact(const PowerCollection& pc) {
-    if (pc.entries().empty()) return "";
+    if (pc.entries().empty() && pc.customEntries().empty()) return "";
     std::vector<std::pair<int, std::string>> items;
     items.reserve(pc.entries().size());
     for (const auto& kv : pc.entries()) {
@@ -222,6 +242,18 @@ std::string formatPowersCompact(const PowerCollection& pc) {
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (i > 0) out.push_back(',');
         out += items[i].second;
+    }
+    if (!pc.customEntries().empty()) {
+        std::vector<std::string> ckeys;
+        ckeys.reserve(pc.customEntries().size());
+        for (const auto& kv : pc.customEntries()) {
+            if (kv.second != 0) ckeys.push_back(kv.first);
+        }
+        std::sort(ckeys.begin(), ckeys.end());
+        for (const auto& ck : ckeys) {
+            if (!out.empty()) out.push_back(',');
+            out += ck + ":" + std::to_string(pc.customEntries().at(ck));
+        }
     }
     return out;
 }
@@ -247,6 +279,8 @@ std::string formatIntentCompact(const Monster& m, const Player& p) {
         case IntentType::Sleep:        return "SLP";
         case IntentType::Escape:       return "ESC";
         case IntentType::Unknown:      return "?";
+        case IntentType::Summon:       return "SUM";
+        case IntentType::Stun:         return "STUN";
     }
     return "?";
 }
@@ -283,7 +317,7 @@ const char* lobbyPhaseCode(LobbyPhase p) noexcept {
 
 } // namespace
 
-CliApp::CliApp(CliOptions opt) : opt_(std::move(opt)) {
+CliApp::CliApp(CliOptions opt) : opt_(std::move(opt)), godMode_(opt_.godMode) {
     attachEventLogger();
 }
 
@@ -357,6 +391,19 @@ void CliApp::attachEventLogger() {
         if (!capturingEvents_ || ev.playerId != run_.localPlayerId()) return;
         evLog_.push_back("pick=" + std::to_string(ev.requiredCount));
     }));
+    eventSubs_.push_back(bus.subscribe<RelicTriggeredEvent>([this](const RelicTriggeredEvent& ev) {
+        if (!capturingEvents_) return;
+        evLog_.push_back("rel:" + ev.relicId);
+    }));
+    eventSubs_.push_back(bus.subscribe<OrbChangedEvent>([this](const OrbChangedEvent& ev) {
+        if (!capturingEvents_ || ev.playerId != run_.localPlayerId()) return;
+        evLog_.push_back(std::string(ev.isEvoke ? "orb_evk:" : "orb_ch:") + orbTypeKey(ev.orbType));
+    }));
+    eventSubs_.push_back(bus.subscribe<ArrowChangedEvent>([this](const ArrowChangedEvent& ev) {
+        if (!capturingEvents_ || ev.playerId != run_.localPlayerId()) return;
+        evLog_.push_back(std::string(ev.isDislodge ? "dislodge:" : "shot:") +
+                         std::to_string(ev.arrows) + "/" + std::to_string(ev.maxArrows));
+    }));
 }
 
 void CliApp::logVisualEvents(const std::vector<NetVisualEvent>& events) {
@@ -412,6 +459,14 @@ void CliApp::logVisualEvents(const std::vector<NetVisualEvent>& events) {
                 break;
             case NetVisualEventKind::CombatEnded:
                 evLog_.push_back(ev.boolA ? "end=WIN" : "end=LOSE");
+                break;
+            case NetVisualEventKind::OrbChanged:
+                evLog_.push_back(std::string(ev.boolA ? "orb_evk:" : "orb_ch:") +
+                                 orbTypeKey(static_cast<OrbType>(ev.intA)));
+                break;
+            case NetVisualEventKind::ArrowChanged:
+                evLog_.push_back(std::string(ev.boolA ? "dislodge:" : "shot:") +
+                                 std::to_string(ev.intA) + "/" + std::to_string(ev.intB));
                 break;
             default:
                 break;
@@ -680,9 +735,22 @@ void CliApp::dumpState(std::ostream& out) const {
 
     out << "S ph=" << phaseCode(ph)
         << " a=" << run_.currentAct()
+        << " act=" << actIdKey(run_.currentActId())
         << " f=" << run_.currentFloor() << '/' << SpireMap::kBossFloor;
+    if (run_.ascensionLevel() > 0) {
+        out << " asc=" << run_.ascensionLevel();
+    }
+    if (!run_.activeAncientId().empty()) {
+        out << " anc=" << run_.activeAncientId();
+    }
     if (run_.isMultiplayer()) {
         out << " v=" << run_.stateVersion();
+    }
+    if (godMode_) {
+        out << " god=1";
+    }
+    if (run_.isCustomArena()) {
+        out << " custom=1";
     }
     out << " | P" << myId.value() << ' ' << characterClassKey(p.characterClass)
         << " hp=" << p.hp() << '/' << p.maxHp()
@@ -695,6 +763,29 @@ void CliApp::dumpState(std::ostream& out) const {
     }
     if (p.ostyHp > 0 || p.ostyMaxHp > 0) {
         out << " osty=" << p.ostyHp << '/' << p.ostyMaxHp;
+    }
+    if (p.forgeBonus > 0) {
+        out << " forge=" << p.forgeBonus;
+    }
+    if (p.characterClass == CharacterClass::Defect || p.maxOrbSlots > 0 || !p.orbs.empty()) {
+        out << " orbs=" << p.orbs.size() << '/' << p.maxOrbSlots;
+        if (!p.orbs.empty()) {
+            out << '[';
+            for (std::size_t i = 0; i < p.orbs.size(); ++i) {
+                if (i > 0) out << ',';
+                out << orbShortCode(p.orbs[i]);
+            }
+            out << ']';
+        }
+    }
+    if (p.characterClass == CharacterClass::Fool || p.maxArrows > 0 || p.arrows > 0) {
+        out << " arr=" << p.arrows << '/' << p.maxArrows;
+        const int aim = p.powers().get(PowerId::Aim);
+        if (aim > 0) out << " aim=" << aim;
+    }
+    if (p.characterClass == CharacterClass::Lumine || p.powers().has(PowerId::ElementalMastery) || p.dendroCores > 0) {
+        out << " EM=" << p.powers().get(PowerId::ElementalMastery)
+            << " cores=" << p.dendroCores << '/' << p.maxDendroCores;
     }
     out << " g=" << p.gold
         << " pot=" << p.potions.size() << '/' << p.maxPotionSlots
@@ -748,7 +839,10 @@ void CliApp::dumpState(std::ostream& out) const {
                 out << "E " << i << ':' << m.defId
                     << " hp=" << m.hp() << '/' << m.maxHp()
                     << " b=" << m.block()
-                    << " int=" << formatIntentCompact(m, p);
+                    << " int=" << formatIntentCompact(m, p) << (m.intentLocked ? "[L]" : "");
+                if (m.impaledArrows > 0) {
+                    out << " imp=" << m.impaledArrows;
+                }
                 const std::string mpw = formatPowersCompact(m.powers());
                 if (!mpw.empty()) out << " pw=" << mpw;
                 out << '\n';
@@ -800,6 +894,7 @@ void CliApp::dumpState(std::ostream& out) const {
         }
         case RunPhase::MapScreen: {
             out << "MAP a=" << run_.currentAct()
+                << " act=" << actIdKey(run_.currentActId())
                 << " boss=" << run_.map().actBossId
                 << " cur=F" << run_.currentFloor()
                 << " | NEXT";
@@ -939,13 +1034,13 @@ void CliApp::dumpState(std::ostream& out) const {
             break;
         }
         case RunPhase::MainMenu:
-            out << "MENU n [i|s|n|r] [seed] | l [path] | mp host|join|cloud\n";
+            out << "MENU n [i|s|n|r|d|f] [seed] [--act overgrowth|underdocks|auto] [--asc 0-10] | l [path] | mp host|join|cloud\n";
             break;
     }
 }
 
 void CliApp::dumpHelp(std::ostream& out) const {
-    out << "n [i|s|n|r|0-3] [seed] : new solo run\n"
+    out << "n [i|s|n|r|d|f|0-5] [seed] [--act overgrowth|underdocks|auto] [--asc 0-10] : new solo run\n"
         << "l [path] | w [path]    : load/save run\n"
         << "p <c> [t] [-a <pid>]   : play hand card (idx|#uid)\n"
         << "u <slot> [t] [-a <pid>]: use potion; u -d <slot> / rm <slot> discard\n"
@@ -954,8 +1049,9 @@ void CliApp::dumpHelp(std::ostream& out) const {
         << "g <idx|#id|->          : go/vote map node\n"
         << "c <arg> [deckIdx]      : room action (evt idx|id, rwd g|r|x|p|idx|-|*, rst h|s|m <pid>, shp c<i>|r<i>|p<i>|d, trs o|idx)\n"
         << "f [0|1]                : forward/ready room\n"
-        << "s | ls [d|dr|ds|ex|r|p|m|c] | cat <id> : state / lists / lookup\n"
+        << "s | ls [d|dr|ds|ex|r|p|m|c|ach] | cat <id> : state / lists / lookup\n"
         << "mp host|join|cloud|char|hero|rdy|start|poll|sync|dc\n"
+        << "god [on|off] | ls|rel|card|pot|gold|hp|stars|osty|arrow|evt|eff|arena|exit|e|buff|debuff|pw|spawn|kill|intent|mpw|orb|orbslot|blk|mhp|clear\n"
         << "x | h | q              : abandon / help / quit\n";
 }
 
@@ -1026,8 +1122,16 @@ void CliApp::dumpList(const std::string& what, std::ostream& out) const {
             }
             out << '\n';
         }
+    } else if (k == "ach" || k == "achievements") {
+        const auto& mgr = AchievementManager::instance();
+        const auto& defs = ContentDatabase::instance().allAchievements();
+        out << "ACH " << mgr.unlockedCount() << '/' << (defs.empty() ? mgr.unlockedCount() : static_cast<int>(defs.size())) << '\n';
+        for (const auto& def : defs) {
+            out << (mgr.isUnlocked(def.id) ? "[x] " : "[ ] ")
+                << def.id << ' ' << def.title << " | " << singleLine(def.desc) << '\n';
+        }
     } else {
-        out << "ERR ls [d|dr|ds|ex|r|p|m|c]\n";
+        out << "ERR ls [d|dr|ds|ex|r|p|m|c|ach]\n";
     }
 }
 
@@ -1071,21 +1175,60 @@ bool CliApp::dumpLookup(const std::string& defId, std::ostream& out) const {
 bool CliApp::handleNew(const std::vector<std::string>& args, std::ostream& out) {
     CharacterClass cls = CharacterClass::Ironclad;
     std::uint64_t seed = defaultSeed();
-    if (args.size() >= 2 && !parseHero(args[1], cls)) {
-        out << "ERR bad_hero " << args[1] << '\n';
-        return false;
-    }
-    if (args.size() >= 3 && !parseU64(args[2], seed)) {
-        out << "ERR bad_seed " << args[2] << '\n';
-        return false;
+    bool hasHero = false;
+    bool hasSeed = false;
+    bool fixedAct1 = false;
+    ActId act1Pref = ActId::Overgrowth;
+    int ascLevel = 0;
+
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a == "--act" && i + 1 < args.size()) {
+            const std::string v = toLowerCopy(args[++i]);
+            if (v == "auto") {
+                fixedAct1 = false;
+            } else if (v == "overgrowth" || v == "1a") {
+                fixedAct1 = true;
+                act1Pref = ActId::Overgrowth;
+            } else if (v == "underdocks" || v == "1b") {
+                fixedAct1 = true;
+                act1Pref = ActId::Underdocks;
+            } else {
+                out << "ERR bad_act " << args[i] << '\n';
+                return false;
+            }
+        } else if (a == "--asc" && i + 1 < args.size()) {
+            if (!parseInt(args[++i], ascLevel) || ascLevel < 0 || ascLevel > 10) {
+                out << "ERR bad_asc " << args[i] << '\n';
+                return false;
+            }
+        } else if (!hasHero) {
+            if (!parseHero(a, cls)) {
+                out << "ERR bad_hero " << a << '\n';
+                return false;
+            }
+            hasHero = true;
+        } else if (!hasSeed) {
+            if (!SeedCodec::parseSeedString(a, seed)) {
+                out << "ERR bad_seed " << a << '\n';
+                return false;
+            }
+            hasSeed = true;
+        } else {
+            out << "ERR bad_arg " << a << '\n';
+            return false;
+        }
     }
     if (net_) {
         net_->shutdown();
         net_.reset();
     }
     pendingDeckPick_ = PendingDeckPick{};
+    run_.setAct1BranchPreference(fixedAct1, act1Pref);
+    run_.setAscensionLevel(ascLevel);
     run_.startNewRun(seed, cls);
-    out << "OK new " << characterClassKey(cls) << " seed=" << seed << '\n';
+    out << "OK new " << characterClassKey(cls) << " seed=" << seed
+        << " act=" << actIdKey(run_.currentActId()) << " asc=" << run_.ascensionLevel() << '\n';
     return true;
 }
 
@@ -1217,6 +1360,18 @@ bool CliApp::handlePick(const std::vector<std::string>& args, std::ostream& out)
         bool dOk = false;
         const CardInstanceId uid = resolveDeckCard(args[1], &dOk);
         if (!dOk) { out << "ERR bad_deck_card " << args[1] << '\n'; return false; }
+        if (pendingDeckPick_.isGodEvent) {
+            const PlayerId myId = run_.localPlayerId();
+            const std::string op = pendingDeckPick_.op;
+            pendingDeckPick_ = PendingDeckPick{};
+            bool ok = false;
+            if (op == "upg") ok = run_.upgradeCardInPlayerDeck(myId, uid);
+            else if (op == "rm") ok = run_.removeCardFromPlayerDeck(myId, uid);
+            else if (op == "tr") ok = run_.transformCardInPlayerDeck(myId, uid);
+            if (!ok) { out << "ERR god_pick_failed\n"; return false; }
+            out << "OK god_pick " << op << '\n';
+            return true;
+        }
         GameCommand cmd;
         cmd.cardUid = uid;
         if (pendingDeckPick_.isRest) {
@@ -1338,7 +1493,7 @@ bool CliApp::handleChoice(const std::vector<std::string>& args, std::ostream& ou
                 cmd.cardUid = resolveDeckCard(args[2], &dOk);
                 if (!dOk) { out << "ERR bad_deck_card " << args[2] << '\n'; return false; }
             } else {
-                pendingDeckPick_ = PendingDeckPick{true, ph == RunPhase::NeowBlessing, false, false, ch->id, op};
+                pendingDeckPick_ = PendingDeckPick{true, ph == RunPhase::NeowBlessing, false, false, false, ch->id, op};
                 dumpPendingDeckPick(out);
                 return true;
             }
@@ -1427,7 +1582,7 @@ bool CliApp::handleChoice(const std::vector<std::string>& args, std::ostream& ou
                 cmd.cardUid = uid;
                 return dispatchGameCommand(cmd, out);
             }
-            pendingDeckPick_ = PendingDeckPick{true, false, true, false, "", "upg"};
+            pendingDeckPick_ = PendingDeckPick{true, false, true, false, false, "", "upg"};
             dumpPendingDeckPick(out);
             return true;
         }
@@ -1456,7 +1611,7 @@ bool CliApp::handleChoice(const std::vector<std::string>& args, std::ostream& ou
                 cmd.cardUid = uid;
                 return dispatchGameCommand(cmd, out);
             }
-            pendingDeckPick_ = PendingDeckPick{true, false, false, true, "", "rm"};
+            pendingDeckPick_ = PendingDeckPick{true, false, false, true, false, "", "rm"};
             dumpPendingDeckPick(out);
             return true;
         }
@@ -1612,7 +1767,7 @@ bool CliApp::handleMp(const std::vector<std::string>& args, std::ostream& out) {
     }
     if (sub == "hero") {
         CharacterClass cls = CharacterClass::Ironclad;
-        if (args.size() < 3 || !parseHero(args[2], cls)) { out << "ERR usage: mp hero <i|s|n|r|0-3>\n"; return false; }
+        if (args.size() < 3 || !parseHero(args[2], cls)) { out << "ERR usage: mp hero <i|s|n|r|d|f|0-5>\n"; return false; }
         if (!net_->setLocalHero(cls)) { out << "ERR cannot_hero\n"; return false; }
         out << "OK hero " << characterClassKey(cls) << '\n';
         return true;
@@ -1656,6 +1811,926 @@ bool CliApp::handleMp(const std::vector<std::string>& args, std::ostream& out) {
     }
 
     out << "ERR mp_subcmd " << sub << '\n';
+    return false;
+}
+
+bool CliApp::handleGod(const std::vector<std::string>& args, std::ostream& out) {
+    if (args.size() < 2) {
+        out << "GOD " << (godMode_ ? "on" : "off")
+            << " custom=" << (run_.isCustomArena() ? 1 : 0) << '\n';
+        return true;
+    }
+
+    const std::string sub = toLowerCopy(args[1]);
+    if (sub == "on" || sub == "1" || sub == "enable") {
+        godMode_ = true;
+        out << "OK god=1\n";
+        return true;
+    }
+    if (sub == "off" || sub == "0" || sub == "disable") {
+        godMode_ = false;
+        out << "OK god=0\n";
+        return true;
+    }
+
+    if (!godMode_) {
+        out << "ERR god_disabled (run: god on)\n";
+        return false;
+    }
+    if (run_.isMultiplayer()) {
+        out << "ERR god_solo_only\n";
+        return false;
+    }
+
+    const auto& db = ContentDatabase::instance();
+    const PlayerId myId = run_.localPlayerId();
+
+    // 1. Catalog lookup (allowed even from MainMenu)
+    if (sub == "ls" || sub == "list") {
+        if (args.size() < 3) { out << "ERR usage: god ls <card|mon|rel|pot|evt|pw> [substr]\n"; return false; }
+        const std::string kind = toLowerCopy(args[2]);
+        const std::string filter = (args.size() >= 4) ? toLowerCopy(args[3]) : "";
+        auto matches = [&](const std::string& id, const std::string& name) {
+            if (filter.empty()) return true;
+            return toLowerCopy(id).find(filter) != std::string::npos ||
+                   toLowerCopy(name).find(filter) != std::string::npos;
+        };
+        int total = 0, matched = 0, shown = 0;
+        auto emitItem = [&](const std::string& id, const std::string& name) {
+            ++total;
+            if (!matches(id, name)) return;
+            ++matched;
+            if (shown < 40) {
+                out << id << ' ' << singleLine(name) << '\n';
+                ++shown;
+            }
+        };
+        if (kind == "card" || kind == "cards" || kind == "c") {
+            for (const auto& c : db.allCards()) emitItem(c.id, c.name);
+        } else if (kind == "mon" || kind == "monster" || kind == "m" || kind == "e") {
+            for (const auto& m : db.allMonsters()) emitItem(m.id, m.name);
+        } else if (kind == "rel" || kind == "relic" || kind == "r") {
+            for (const auto& r : db.allRelics()) emitItem(r.id, r.name);
+        } else if (kind == "pot" || kind == "potion" || kind == "p") {
+            for (const auto& pd : db.allPotions()) emitItem(pd.id, pd.name);
+        } else if (kind == "evt" || kind == "event" || kind == "ev") {
+            for (const auto& ev : db.allEvents()) emitItem(ev.id, ev.title);
+        } else if (kind == "pw" || kind == "power" || kind == "buff") {
+            for (const auto& pw : db.allPowers()) emitItem(pw.id, pw.name);
+        } else {
+            out << "ERR usage: god ls <card|mon|rel|pot|evt|pw> [substr]\n";
+            return false;
+        }
+        out << "TOTAL " << matched << '/' << total << '\n';
+        return true;
+    }
+
+    if (run_.phase() == RunPhase::MainMenu) {
+        out << "ERR no_run (run: n)\n";
+        return false;
+    }
+
+    auto parseSignedDelta = [](const std::string& tok, int& outVal, bool& outRelative) -> bool {
+        if (tok.empty()) return false;
+        if (tok[0] == '+' || tok[0] == '-') {
+            outRelative = true;
+            return parseInt(tok, outVal);
+        }
+        outRelative = false;
+        return parseInt(tok, outVal);
+    };
+
+    auto applyPowerSpec = [&](Combatant& target,
+                              bool isPlayer,
+                              MonsterInstanceId mid,
+                              const std::string& powerArg,
+                              const std::string& amtArg,
+                              bool isDebuffHint,
+                              CombatEngine& ce) -> bool {
+        if (powerArg.empty() || amtArg.empty()) return false;
+        bool exactSet = false;
+        std::string numTok = amtArg;
+        if (!numTok.empty() && numTok[0] == '=') {
+            exactSet = true;
+            numTok = numTok.substr(1);
+        }
+        int val = 0;
+        if (!parseInt(numTok, val)) return false;
+
+        PowerId pid{};
+        if (DeveloperApi::parsePowerIdFlexible(powerArg, pid)) {
+            if (val == 0) {
+                target.powers().remove(pid);
+            } else if (exactSet) {
+                target.powers().set(pid, val);
+            } else {
+                target.powers().apply(pid, val, false);
+            }
+            ce.bus().publish(PowerChangedEvent{isPlayer, mid, pid, target.powers().get(pid), val, myId});
+            return true;
+        }
+        if (val == 0) {
+            target.powers().removeCustom(powerArg);
+        } else if (exactSet) {
+            target.powers().setCustom(powerArg, val);
+        } else {
+            target.powers().applyCustom(powerArg, val, isDebuffHint);
+        }
+        return true;
+    };
+
+    auto handleGodEventResult = [&](const std::string& label, const EventExecutionResult& res,
+                                    const std::string& deckTok) -> bool {
+        const std::string sum = singleLine(res.summaryText);
+        if (res.needsCardSelectionForUpgrade || res.needsCardSelectionForRemove || res.needsCardSelectionForTransform) {
+            const std::string op = res.needsCardSelectionForUpgrade ? "upg"
+                                 : (res.needsCardSelectionForRemove ? "rm" : "tr");
+            if (!deckTok.empty()) {
+                bool dOk = false;
+                const CardInstanceId uid = resolveDeckCard(deckTok, &dOk);
+                if (!dOk) { out << "ERR bad_deck_card " << deckTok << '\n'; return false; }
+                if (op == "upg") run_.upgradeCardInPlayerDeck(myId, uid);
+                else if (op == "rm") run_.removeCardFromPlayerDeck(myId, uid);
+                else run_.transformCardInPlayerDeck(myId, uid);
+                out << "OK " << label << " (" << op << ") | " << sum << '\n';
+                return true;
+            }
+            pendingDeckPick_ = PendingDeckPick{true, false, false, false, true, label, op};
+            out << "OK " << label << " | " << sum << '\n';
+            dumpPendingDeckPick(out);
+            return true;
+        }
+        out << "OK " << label << (sum.empty() ? "" : (" | " + sum)) << '\n';
+        return true;
+    };
+
+    // 2. Relic grant/remove
+    if (sub == "rel" || sub == "relic" || sub == "r") {
+        if (args.size() < 3) { out << "ERR usage: god rel <relicId|*random> [-rm]\n"; return false; }
+        bool removeMode = false;
+        std::string rid;
+        for (std::size_t i = 2; i < args.size(); ++i) {
+            if (args[i] == "-rm" || args[i] == "--remove") removeMode = true;
+            else if (rid.empty()) rid = args[i];
+        }
+        if (rid.empty()) { out << "ERR usage: god rel <relicId|*random> [-rm]\n"; return false; }
+        Player& pl = run_.localPlayer();
+        if (toLowerCopy(args[2]) == "clear") {
+            pl.relics.clear();
+            out << "OK rel_clear\n";
+            return true;
+        }
+        if (removeMode) {
+            auto it = std::find_if(pl.relics.begin(), pl.relics.end(),
+                                   [&](const RelicInstance& r) { return r.defId == rid; });
+            if (it == pl.relics.end()) { out << "ERR relic_not_owned " << rid << '\n'; return false; }
+            pl.relics.erase(it);
+            out << "OK rel_rm " << rid << '\n';
+            return true;
+        }
+        if (rid == "*random" || rid == "rand" || rid == "random") {
+            const std::string got = run_.grantRandomRelicForPlayer(myId, RelicTier::Common);
+            if (got.empty()) { out << "ERR no_relics_left\n"; return false; }
+            rid = got;
+        } else if (!db.findRelic(rid)) {
+            out << "ERR bad_relic " << rid << '\n';
+            return false;
+        } else {
+            run_.grantRelicForPlayer(myId, rid);
+        }
+        if (CombatEngine* ce = run_.combat()) {
+            if (RelicInstance* inst = pl.findRelic(rid)) {
+                evLog_.clear();
+                capturingEvents_ = true;
+                RelicHooks::onSingleRelicCombatStart(*ce, pl, *inst);
+                flushSoloCombat();
+                capturingEvents_ = false;
+                emitEventLog(out);
+            }
+        }
+        out << "OK rel " << rid << '\n';
+        return true;
+    }
+
+    // 3. Card grant (out-of-combat -> deck; in-combat -> hand/draw/top/discard/deck)
+    if (sub == "card" || sub == "c") {
+        if (args.size() < 3) { out << "ERR usage: god card <cardId>[+] [count=1] [hand|draw|top|discard|deck]\n"; return false; }
+        std::string cardId = args[2];
+        bool upgraded = false;
+        if (!cardId.empty() && cardId.back() == '+') {
+            upgraded = true;
+            cardId.pop_back();
+        }
+        int count = 1;
+        std::string destStr;
+        for (std::size_t i = 3; i < args.size(); ++i) {
+            const std::string low = toLowerCopy(args[i]);
+            int n = 0;
+            if (low == "--upg" || low == "+") {
+                upgraded = true;
+            } else if (parseInt(args[i], n)) {
+                count = std::clamp(n, 1, 20);
+            } else {
+                destStr = low;
+            }
+        }
+        const CardDef* cdef = db.findCard(cardId);
+        if (!cdef) { out << "ERR bad_card " << cardId << '\n'; return false; }
+        if (cdef->noUpgrade) upgraded = false;
+
+        CombatEngine* ce = run_.combat();
+        if (!ce || destStr == "deck" || destStr == "d") {
+            for (int i = 0; i < count; ++i) {
+                run_.addCardToPlayerDeck(myId, cardId, upgraded);
+            }
+            out << "OK card " << cardId << (upgraded ? "+" : "") << " x" << count << " -> deck\n";
+            return true;
+        }
+
+        PileDestination dest = PileDestination::Hand;
+        std::string destName = "hand";
+        if (destStr.empty() || destStr == "hand" || destStr == "h") {
+            dest = PileDestination::Hand; destName = "hand";
+        } else if (destStr == "draw" || destStr == "dr") {
+            dest = PileDestination::DrawRandom; destName = "draw";
+        } else if (destStr == "top" || destStr == "drawtop") {
+            dest = PileDestination::DrawTop; destName = "top";
+        } else if (destStr == "discard" || destStr == "disc" || destStr == "ds") {
+            dest = PileDestination::Discard; destName = "discard";
+        } else {
+            out << "ERR bad_dest " << destStr << '\n';
+            return false;
+        }
+        for (int i = 0; i < count; ++i) {
+            ce->addTempCard(cardId, dest, upgraded, myId);
+        }
+        out << "OK card " << cardId << (upgraded ? "+" : "") << " x" << count << " -> " << destName << '\n';
+        return true;
+    }
+
+    // 4. Potion / Gold / HP / Stars / Osty / Arrow companion helpers
+    if (sub == "pot" || sub == "potion" || sub == "p") {
+        if (args.size() < 3) { out << "ERR usage: god pot <potionId|clear> [-f]\n"; return false; }
+        if (toLowerCopy(args[2]) == "clear") {
+            run_.localPlayer().potions.clear();
+            out << "OK pot_clear\n";
+            return true;
+        }
+        bool force = false;
+        std::string pid;
+        for (std::size_t i = 2; i < args.size(); ++i) {
+            if (args[i] == "-f" || args[i] == "--force") force = true;
+            else if (pid.empty()) pid = args[i];
+        }
+        if (!db.findPotion(pid)) { out << "ERR bad_potion " << pid << '\n'; return false; }
+        Player& pl = run_.localPlayer();
+        if (force && static_cast<int>(pl.potions.size()) >= pl.maxPotionSlots) {
+            pl.maxPotionSlots = static_cast<int>(pl.potions.size()) + 1;
+        }
+        if (!run_.grantPotionForPlayer(myId, pid)) { out << "ERR potion_full (use -f)\n"; return false; }
+        out << "OK pot " << pid << '\n';
+        return true;
+    }
+
+    if (sub == "gold" || sub == "g") {
+        if (args.size() < 3) { out << "ERR usage: god gold <val|+delta|-delta>\n"; return false; }
+        int val = 0;
+        bool rel = false;
+        if (!parseSignedDelta(args[2], val, rel)) { out << "ERR bad_gold " << args[2] << '\n'; return false; }
+        Player& pl = run_.localPlayer();
+        pl.gold = std::max(0, rel ? (pl.gold + val) : val);
+        out << "OK gold=" << pl.gold << '\n';
+        return true;
+    }
+
+    if (sub == "hp") {
+        if (args.size() < 3) { out << "ERR usage: god hp <val> [maxHp]\n"; return false; }
+        int hp = 0;
+        if (!parseInt(args[2], hp)) { out << "ERR bad_hp " << args[2] << '\n'; return false; }
+        Player& pl = run_.localPlayer();
+        int maxHp = pl.maxHp();
+        if (args.size() >= 4) {
+            if (!parseInt(args[3], maxHp) || maxHp < 1) { out << "ERR bad_maxhp " << args[3] << '\n'; return false; }
+        }
+        hp = std::clamp(hp, 1, maxHp);
+        pl.initHp(hp, maxHp);
+        out << "OK hp=" << pl.hp() << '/' << pl.maxHp() << '\n';
+        return true;
+    }
+
+    if (sub == "stars" || sub == "st") {
+        if (args.size() < 3) { out << "ERR usage: god stars <val|+delta|-delta>\n"; return false; }
+        int val = 0;
+        bool rel = false;
+        if (!parseSignedDelta(args[2], val, rel)) { out << "ERR bad_stars " << args[2] << '\n'; return false; }
+        Player& pl = run_.localPlayer();
+        pl.stars = std::max(0, rel ? (pl.stars + val) : val);
+        if (CombatEngine* ce = run_.combat()) {
+            ce->bus().publish(StarChangedEvent{pl.stars, pl.uid});
+        }
+        out << "OK stars=" << pl.stars << '\n';
+        return true;
+    }
+
+    if (sub == "osty") {
+        if (args.size() < 3) { out << "ERR usage: god osty <hp> [maxHp]\n"; return false; }
+        int hp = 0;
+        if (!parseInt(args[2], hp)) { out << "ERR bad_osty " << args[2] << '\n'; return false; }
+        Player& pl = run_.localPlayer();
+        if (hp <= 0) {
+            pl.ostyHp = 0;
+            pl.ostyMaxHp = 0;
+        } else {
+            int maxHp = std::max(pl.ostyMaxHp, hp);
+            if (args.size() >= 4) {
+                if (!parseInt(args[3], maxHp) || maxHp < hp) {
+                    out << "ERR bad_osty_max " << args[3] << '\n';
+                    return false;
+                }
+            }
+            pl.ostyHp = hp;
+            pl.ostyMaxHp = maxHp;
+        }
+        if (CombatEngine* ce = run_.combat()) {
+            ce->bus().publish(OstyChangedEvent{pl.ostyHp, pl.ostyMaxHp, pl.uid});
+        }
+        out << "OK osty=" << pl.ostyHp << '/' << pl.ostyMaxHp << '\n';
+        return true;
+    }
+
+    if (sub == "arrow" || sub == "arr") {
+        if (args.size() < 3) { out << "ERR usage: god arrow <cur> [max]\n"; return false; }
+        int cur = 0;
+        if (!parseInt(args[2], cur) || cur < 0) { out << "ERR bad_arrow " << args[2] << '\n'; return false; }
+        Player& pl = run_.localPlayer();
+        int maxArr = std::max(pl.maxArrows, cur);
+        if (args.size() >= 4) {
+            if (!parseInt(args[3], maxArr) || maxArr < cur) {
+                out << "ERR bad_arrow_max " << args[3] << '\n';
+                return false;
+            }
+        }
+        pl.arrows = cur;
+        pl.maxArrows = maxArr;
+        out << "OK arr=" << pl.arrows << '/' << pl.maxArrows << '\n';
+        return true;
+    }
+
+    // 5. Trigger event or raw event effect expression ANYTIME outside combat
+    if (sub == "evt" || sub == "event") {
+        if (run_.phase() == RunPhase::InCombat) { out << "ERR in_combat\n"; return false; }
+        auto pickRandomEvent = [&]() -> const EventDef* {
+            std::vector<const EventDef*> pool;
+            for (const auto& ev : db.allEvents()) {
+                if (ev.id != "neow") pool.push_back(&ev);
+            }
+            if (pool.empty()) return nullptr;
+            return pool[static_cast<std::size_t>(
+                run_.rng().stream(RngChannel::Event).nextInt(0, static_cast<int>(pool.size()) - 1))];
+        };
+
+        const std::string evTok = (args.size() >= 3) ? args[2] : "rand";
+        const EventDef* ev = nullptr;
+        if (evTok == "rand" || evTok == "random") {
+            ev = pickRandomEvent();
+        } else {
+            ev = db.findEvent(evTok);
+        }
+
+        if (!ev) {
+            // Also support jumping into an Ancient shrine directly by ancientId
+            if (args.size() == 3 && db.findAncient(evTok)) {
+                run_.setActiveAncientId(evTok);
+                run_.setEventResolved(false, "");
+                run_.setPhase(RunPhase::NeowBlessing);
+                run_.prepareLoadedRoom();
+                out << "OK ancient " << evTok << '\n';
+                return true;
+            }
+            out << "ERR bad_event " << evTok << '\n';
+            return false;
+        }
+
+        if (args.size() < 4) {
+            run_.setActiveEvent(ev);
+            run_.setEventResolved(false, "");
+            run_.setPhase(RunPhase::EventRoom);
+            out << "OK evt " << ev->id << '\n';
+            return true;
+        }
+
+        const std::string chTok = args[3];
+        const EventChoiceDef* ch = nullptr;
+        int idx = -1;
+        if (parseInt(chTok, idx) && idx >= 0 && idx < static_cast<int>(ev->choices.size())) {
+            ch = &ev->choices[static_cast<std::size_t>(idx)];
+        } else {
+            for (const auto& c : ev->choices) {
+                if (c.id == chTok) { ch = &c; break; }
+            }
+        }
+        if (!ch) { out << "ERR bad_choice " << chTok << '\n'; return false; }
+        const EventExecutionResult res = EventModel::applyChoiceForPlayer(run_, myId, *ch);
+        const std::string deckTok = (args.size() >= 5) ? args[4] : "";
+        return handleGodEventResult("evt_eff " + ev->id + ":" + ch->id, res, deckTok);
+    }
+
+    if (sub == "eff" || sub == "effect") {
+        if (run_.phase() == RunPhase::InCombat) { out << "ERR in_combat\n"; return false; }
+        if (args.size() < 3) { out << "ERR usage: god eff <effectExpr> [deckIdx]\n"; return false; }
+        EventChoiceDef synth;
+        synth.id = "god_eff";
+        synth.label = "god_eff";
+        synth.effect = args[2];
+        synth.minGold = 0;
+        const EventExecutionResult res = EventModel::applyChoiceForPlayer(run_, myId, synth);
+        const std::string deckTok = (args.size() >= 4) ? args[3] : "";
+        return handleGodEventResult("eff", res, deckTok);
+    }
+
+    // 6. Custom Combat Arena enter / exit
+    if (sub == "arena" || sub == "combat" || sub == "custom") {
+        if (args.size() < 3) { out << "ERR usage: god arena <monId[@hp]> [monId2[@hp] ...] [--elite] [--boss]\n"; return false; }
+        bool isElite = false;
+        bool isBoss = false;
+        std::vector<Monster> mons;
+        std::uint32_t nextUid = 1;
+        for (std::size_t i = 2; i < args.size(); ++i) {
+            const std::string& tok = args[i];
+            if (tok == "--elite") { isElite = true; continue; }
+            if (tok == "--boss") { isBoss = true; continue; }
+            std::string mid = tok;
+            int overrideHp = -1;
+            const auto atPos = tok.find('@');
+            if (atPos != std::string::npos) {
+                mid = tok.substr(0, atPos);
+                if (!parseInt(tok.substr(atPos + 1), overrideHp) || overrideHp < 1) {
+                    out << "ERR bad_hp " << tok << '\n';
+                    return false;
+                }
+            }
+            if (!db.findMonster(mid)) {
+                out << "ERR bad_monster " << mid << '\n';
+                return false;
+            }
+            mons.push_back(run_.createMonsterInstance(mid, nextUid++, overrideHp));
+        }
+        if (mons.empty()) { out << "ERR no_monsters\n"; return false; }
+        evLog_.clear();
+        capturingEvents_ = true;
+        run_.startCustomArenaCombat(std::move(mons), isElite, isBoss);
+        flushSoloCombat();
+        capturingEvents_ = false;
+        emitEventLog(out);
+        out << "OK arena n=" << run_.combat()->monsters().size()
+            << " elite=" << (isElite ? 1 : 0) << " boss=" << (isBoss ? 1 : 0) << '\n';
+        return true;
+    }
+
+    if (sub == "exit" || sub == "leave") {
+        if (!run_.exitCustomArena()) { out << "ERR not_custom_arena\n"; return false; }
+        out << "OK exit_arena\n";
+        return true;
+    }
+
+    // All remaining subcommands require an active combat
+    CombatEngine* ce = run_.combat();
+    if (!ce) {
+        out << "ERR no_combat\n";
+        return false;
+    }
+
+    // 7. Energy control
+    if (sub == "e" || sub == "en" || sub == "energy") {
+        if (args.size() < 3) { out << "ERR usage: god e <val|+delta|-delta | max <val>>\n"; return false; }
+        Player& pl = run_.localPlayer();
+        if (toLowerCopy(args[2]) == "max") {
+            if (args.size() < 4) { out << "ERR usage: god e max <val>\n"; return false; }
+            int mval = 0;
+            if (!parseInt(args[3], mval) || mval < 0) { out << "ERR bad_energy " << args[3] << '\n'; return false; }
+            pl.maxEnergy = mval;
+        } else {
+            int val = 0;
+            bool rel = false;
+            if (!parseSignedDelta(args[2], val, rel)) { out << "ERR bad_energy " << args[2] << '\n'; return false; }
+            pl.energy = std::max(0, rel ? (pl.energy + val) : val);
+        }
+        ce->bus().publish(EnergyChangedEvent{pl.energy, pl.maxEnergy, pl.uid});
+        out << "OK e=" << pl.energy << '/' << pl.maxEnergy << '\n';
+        return true;
+    }
+
+    // 8. Buff / Debuff on player or monsters
+    if (sub == "buff" || sub == "debuff") {
+        if (args.size() < 4) { out << "ERR usage: god " << sub << " <power> <amt|=amt>\n"; return false; }
+        Player& pl = run_.localPlayer();
+        if (!applyPowerSpec(pl, true, MonsterInstanceId::invalid(), args[2], args[3], sub == "debuff", *ce)) {
+            out << "ERR bad_power " << args[2] << ' ' << args[3] << '\n';
+            return false;
+        }
+        out << "OK " << sub << ' ' << args[2] << ' ' << args[3] << '\n';
+        return true;
+    }
+
+    if (sub == "mpw" || sub == "mbuff" || sub == "mdebuff") {
+        if (args.size() < 5) { out << "ERR usage: god " << sub << " <idx|#uid|all> <power> <amt|=amt>\n"; return false; }
+        const std::string targetTok = toLowerCopy(args[2]);
+        const bool isDeb = (sub == "mdebuff");
+        if (targetTok == "all") {
+            int hit = 0;
+            for (auto& m : ce->monsters()) {
+                if (!m.isAlive()) continue;
+                if (!applyPowerSpec(m, false, m.uid, args[3], args[4], isDeb, *ce)) {
+                    out << "ERR bad_power " << args[3] << ' ' << args[4] << '\n';
+                    return false;
+                }
+                ++hit;
+            }
+            out << "OK " << sub << " all(" << hit << ") " << args[3] << ' ' << args[4] << '\n';
+            return true;
+        }
+        bool mOk = false;
+        const MonsterInstanceId mid = resolveMonsterTarget(args[2], &mOk);
+        Monster* m = mOk ? ce->findMonster(mid) : nullptr;
+        if (!m || !m->isAlive()) { out << "ERR bad_target " << args[2] << '\n'; return false; }
+        if (!applyPowerSpec(*m, false, m->uid, args[3], args[4], isDeb, *ce)) {
+            out << "ERR bad_power " << args[3] << ' ' << args[4] << '\n';
+            return false;
+        }
+        out << "OK " << sub << " E" << monsterIndexByUid(mid) << ' ' << args[3] << ' ' << args[4] << '\n';
+        return true;
+    }
+
+    if (sub == "pw" || sub == "power") {
+        if (args.size() < 5) { out << "ERR usage: god pw <p|idx|#uid|all> <power> <amt|=amt>\n"; return false; }
+        const std::string tgt = toLowerCopy(args[2]);
+        if (tgt == "p" || tgt == "player" || tgt == "me") {
+            Player& pl = run_.localPlayer();
+            if (!applyPowerSpec(pl, true, MonsterInstanceId::invalid(), args[3], args[4], false, *ce)) {
+                out << "ERR bad_power\n";
+                return false;
+            }
+            out << "OK pw p " << args[3] << ' ' << args[4] << '\n';
+            return true;
+        }
+        return handleGod({"god", "mpw", args[2], args[3], args[4]}, out);
+    }
+
+    // 9. Spawn monster
+    if (sub == "spawn" || sub == "sp") {
+        if (args.size() < 3) { out << "ERR usage: god spawn <monsterId> [hp]\n"; return false; }
+        const std::string mid = args[2];
+        if (!db.findMonster(mid)) { out << "ERR bad_monster " << mid << '\n'; return false; }
+        int overrideHp = -1;
+        if (args.size() >= 4 && (!parseInt(args[3], overrideHp) || overrideHp < 1)) {
+            out << "ERR bad_hp " << args[3] << '\n';
+            return false;
+        }
+        Monster m = run_.createMonsterInstance(mid, 0, overrideHp);
+        const MonsterInstanceId uid = ce->spawnMonster(std::move(m), true);
+        const Monster* stored = ce->findMonster(uid);
+        out << "OK spawn E" << monsterIndexByUid(uid) << ":#" << uid.value()
+            << ' ' << mid << " hp=" << (stored ? stored->hp() : 0) << '\n';
+        return true;
+    }
+
+    // 10. Instakill monster(s)
+    if (sub == "kill" || sub == "k") {
+        if (args.size() < 3) { out << "ERR usage: god kill <idx|#uid|all>\n"; return false; }
+        const std::string tok = toLowerCopy(args[2]);
+        int killed = 0;
+        evLog_.clear();
+        capturingEvents_ = true;
+        if (tok == "all") {
+            std::vector<MonsterInstanceId> alive;
+            for (const auto& m : ce->monsters()) {
+                if (m.isAlive()) alive.push_back(m.uid);
+            }
+            for (MonsterInstanceId uid : alive) {
+                if (ce->instakillMonster(uid, true)) ++killed;
+            }
+        } else {
+            bool mOk = false;
+            const MonsterInstanceId uid = resolveMonsterTarget(args[2], &mOk);
+            if (!mOk || !ce->instakillMonster(uid, true)) {
+                capturingEvents_ = false;
+                out << "ERR bad_target " << args[2] << '\n';
+                return false;
+            }
+            killed = 1;
+        }
+        flushSoloCombat();
+        capturingEvents_ = false;
+        emitEventLog(out);
+        out << "OK kill " << killed << '\n';
+        return true;
+    }
+
+    // 11. Monster intent control
+    if (sub == "intent" || sub == "int") {
+        if (args.size() < 4) { out << "ERR usage: god intent <idx|#uid> <kind> ... [--lock]\n"; return false; }
+        bool mOk = false;
+        const MonsterInstanceId mid = resolveMonsterTarget(args[2], &mOk);
+        Monster* m = mOk ? ce->findMonster(mid) : nullptr;
+        if (!m || !m->isAlive()) { out << "ERR bad_target " << args[2] << '\n'; return false; }
+
+        bool lockFlag = false;
+        std::vector<std::string> tail;
+        for (std::size_t i = 3; i < args.size(); ++i) {
+            if (args[i] == "--lock" || args[i] == "-l") lockFlag = true;
+            else tail.push_back(args[i]);
+        }
+        if (tail.empty()) { out << "ERR missing_intent_kind\n"; return false; }
+
+        const std::string kind = toLowerCopy(tail[0]);
+        if (kind == "lock") {
+            m->intentLocked = true;
+            out << "OK intent E" << monsterIndexByUid(mid) << " LOCKED\n";
+            return true;
+        }
+        if (kind == "unlock") {
+            m->intentLocked = false;
+            out << "OK intent E" << monsterIndexByUid(mid) << " UNLOCKED\n";
+            return true;
+        }
+        if (kind == "roll") {
+            m->intentLocked = false;
+            MonsterAIRegistry::rollIntent(*m, run_.localPlayer(), run_.rng().stream(RngChannel::CombatAI));
+            ce->bus().publish(MonsterIntentChangedEvent{m->uid});
+            out << "OK intent E" << monsterIndexByUid(mid) << ' ' << formatIntentCompact(*m, run_.localPlayer()) << '\n';
+            return true;
+        }
+
+        MonsterIntent in;
+        in.moveId = -1; // Always -1 for manual overrides so hardcoded monster moveId checks never misfire
+        in.hitCount = 0;
+
+        auto parsePwr = [](const std::string& s, PowerId& pid) {
+            return DeveloperApi::parsePowerIdFlexible(s, pid);
+        };
+
+        if (kind == "atk" || kind == "attack") {
+            int dmg = 0, hits = 1;
+            if (tail.size() < 2 || !parseInt(tail[1], dmg)) { out << "ERR usage: atk <dmg> [hits]\n"; return false; }
+            if (tail.size() >= 3 && !parseInt(tail[2], hits)) { out << "ERR bad_hits\n"; return false; }
+            in.type = IntentType::Attack;
+            in.moveName = "自定义攻击";
+            in.baseDamage = std::max(0, dmg);
+            in.hitCount = std::max(1, hits);
+        } else if (kind == "atkdef") {
+            int dmg = 0, blk = 0, hits = 1;
+            if (tail.size() < 3 || !parseInt(tail[1], dmg) || !parseInt(tail[2], blk)) {
+                out << "ERR usage: atkdef <dmg> <blk> [hits]\n"; return false;
+            }
+            if (tail.size() >= 4 && !parseInt(tail[3], hits)) { out << "ERR bad_hits\n"; return false; }
+            in.type = IntentType::AttackDefend;
+            in.moveName = "攻防一体";
+            in.baseDamage = std::max(0, dmg);
+            in.hitCount = std::max(1, hits);
+            in.blockGain = std::max(0, blk);
+        } else if (kind == "atkdeb") {
+            PowerId pid{}; int dmg = 0, amt = 0, hits = 1;
+            if (tail.size() < 4 || !parseInt(tail[1], dmg) || !parsePwr(tail[2], pid) || !parseInt(tail[3], amt)) {
+                out << "ERR usage: atkdeb <dmg> <power> <amt> [hits]\n"; return false;
+            }
+            if (tail.size() >= 5 && !parseInt(tail[4], hits)) { out << "ERR bad_hits\n"; return false; }
+            in.type = IntentType::AttackDebuff;
+            in.moveName = "减益攻击";
+            in.baseDamage = std::max(0, dmg);
+            in.hitCount = std::max(1, hits);
+            in.debuffPower = pid;
+            in.debuffAmount = amt;
+        } else if (kind == "atkbuf") {
+            PowerId pid{}; int dmg = 0, amt = 0, hits = 1;
+            if (tail.size() < 4 || !parseInt(tail[1], dmg) || !parsePwr(tail[2], pid) || !parseInt(tail[3], amt)) {
+                out << "ERR usage: atkbuf <dmg> <power> <amt> [hits]\n"; return false;
+            }
+            if (tail.size() >= 5 && !parseInt(tail[4], hits)) { out << "ERR bad_hits\n"; return false; }
+            in.type = IntentType::AttackBuff;
+            in.moveName = "强化攻击";
+            in.baseDamage = std::max(0, dmg);
+            in.hitCount = std::max(1, hits);
+            in.buffPower = pid;
+            in.buffAmount = amt;
+        } else if (kind == "def" || kind == "defend") {
+            int blk = 0;
+            if (tail.size() < 2 || !parseInt(tail[1], blk)) { out << "ERR usage: def <blk>\n"; return false; }
+            in.type = IntentType::Defend;
+            in.moveName = "防御";
+            in.blockGain = std::max(0, blk);
+        } else if (kind == "defbuf") {
+            PowerId pid{}; int blk = 0, amt = 0;
+            if (tail.size() < 4 || !parseInt(tail[1], blk) || !parsePwr(tail[2], pid) || !parseInt(tail[3], amt)) {
+                out << "ERR usage: defbuf <blk> <power> <amt>\n"; return false;
+            }
+            in.type = IntentType::DefendBuff;
+            in.moveName = "固守强化";
+            in.blockGain = std::max(0, blk);
+            in.buffPower = pid;
+            in.buffAmount = amt;
+        } else if (kind == "buf" || kind == "buff") {
+            PowerId pid{}; int amt = 0;
+            if (tail.size() < 3 || !parsePwr(tail[1], pid) || !parseInt(tail[2], amt)) {
+                out << "ERR usage: buf <power> <amt>\n"; return false;
+            }
+            in.type = IntentType::Buff;
+            in.moveName = "强化";
+            in.buffPower = pid;
+            in.buffAmount = amt;
+        } else if (kind == "deb" || kind == "debuff" || kind == "sdeb") {
+            PowerId pid{}; int amt = 0;
+            if (tail.size() < 3 || !parsePwr(tail[1], pid) || !parseInt(tail[2], amt)) {
+                out << "ERR usage: " << kind << " <power> <amt>\n"; return false;
+            }
+            in.type = (kind == "sdeb") ? IntentType::StrongDebuff : IntentType::Debuff;
+            in.moveName = "减益";
+            in.debuffPower = pid;
+            in.debuffAmount = amt;
+        } else if (kind == "status") {
+            if (tail.size() < 2) { out << "ERR usage: status <cardId> [cnt=1] [dmg=0]\n"; return false; }
+            int cnt = 1, dmg = 0;
+            if (tail.size() >= 3) parseInt(tail[2], cnt);
+            if (tail.size() >= 4) parseInt(tail[3], dmg);
+            in.type = (dmg > 0) ? IntentType::AttackDebuff : IntentType::Debuff;
+            in.moveName = "塞入状态牌";
+            in.statusCardId = tail[1];
+            in.statusCount = std::max(1, cnt);
+            in.baseDamage = std::max(0, dmg);
+            in.hitCount = (dmg > 0) ? 1 : 0;
+        } else if (kind == "slp" || kind == "sleep") {
+            in.type = IntentType::Sleep; in.moveName = "沉睡";
+        } else if (kind == "stun") {
+            in.type = IntentType::Stun; in.moveName = "眩晕";
+        } else if (kind == "unk" || kind == "unknown") {
+            in.type = IntentType::Unknown; in.moveName = "未知";
+        } else if (kind == "esc" || kind == "escape") {
+            in.type = IntentType::Escape; in.moveName = "逃跑";
+        } else if (kind == "move") {
+            int mvIdx = 0;
+            const auto* mdef = db.findMonster(m->defId);
+            if (tail.size() < 2 || !parseInt(tail[1], mvIdx) || !mdef ||
+                mvIdx < 0 || mvIdx >= static_cast<int>(mdef->moves.size())) {
+                out << "ERR bad_move\n"; return false;
+            }
+            const auto& mv = mdef->moves[static_cast<std::size_t>(mvIdx)];
+            in.moveId = mv.moveId;
+            in.moveName = mv.name;
+            in.type = mv.intent;
+            in.baseDamage = mv.damage;
+            in.hitCount = (mv.damage > 0) ? std::max(1, mv.hits) : 0;
+            in.blockGain = mv.block;
+            if (!mv.debuffPower.empty() && mv.debuffAmount != 0) {
+                parsePwr(mv.debuffPower, in.debuffPower);
+                in.debuffAmount = mv.debuffAmount;
+            }
+            if (!mv.buffPower.empty() && mv.buffAmount != 0) {
+                parsePwr(mv.buffPower, in.buffPower);
+                in.buffAmount = mv.buffAmount;
+            }
+            in.statusCardId = mv.statusCardId;
+            in.statusCount = mv.statusCount;
+            in.healAllies = mv.healAllies;
+            in.buffAllMonsters = mv.buffAllMonsters;
+            in.blockAllMonsters = mv.blockAllMonsters;
+        } else {
+            out << "ERR bad_intent_kind " << kind << '\n';
+            return false;
+        }
+
+        ce->setMonsterIntent(mid, std::move(in), lockFlag);
+        out << "OK intent E" << monsterIndexByUid(mid) << ' '
+            << formatIntentCompact(*m, run_.localPlayer()) << (lockFlag ? "[L]" : "") << '\n';
+        return true;
+    }
+
+    // 12. Combat setup helpers: orb, orbslot, blk, mhp, clear
+    if (sub == "orb") {
+        if (args.size() < 3) { out << "ERR usage: god orb <lightning|frost|dark|plasma|glass|clear> [count=1]\n"; return false; }
+        Player& pl = run_.localPlayer();
+        const std::string kind = toLowerCopy(args[2]);
+        if (kind == "clear") {
+            pl.orbs.clear();
+            out << "OK orb_clear\n";
+            return true;
+        }
+        OrbType ot = OrbType::Lightning;
+        if (!parseOrbType(kind, ot)) { out << "ERR bad_orb " << args[2] << '\n'; return false; }
+        int count = 1;
+        if (args.size() >= 4) {
+            if (!parseInt(args[3], count)) { out << "ERR bad_count " << args[3] << '\n'; return false; }
+        }
+        count = std::clamp(count, 1, 10);
+        if (pl.maxOrbSlots <= 0) pl.maxOrbSlots = 3;
+        evLog_.clear();
+        capturingEvents_ = true;
+        for (int i = 0; i < count; ++i) {
+            ce->channelOrb(ot, myId);
+        }
+        flushSoloCombat();
+        capturingEvents_ = false;
+        emitEventLog(out);
+        out << "OK orb " << orbTypeKey(ot) << " x" << count << " (" << pl.orbs.size() << '/' << pl.maxOrbSlots << ")\n";
+        return true;
+    }
+
+    if (sub == "orbslot") {
+        if (args.size() < 3) { out << "ERR usage: god orbslot <n>\n"; return false; }
+        int n = 0;
+        if (!parseInt(args[2], n)) { out << "ERR bad_orbslot " << args[2] << '\n'; return false; }
+        Player& pl = run_.localPlayer();
+        pl.maxOrbSlots = std::clamp(n, 0, 10);
+        if (static_cast<int>(pl.orbs.size()) > pl.maxOrbSlots) {
+            pl.orbs.resize(static_cast<std::size_t>(pl.maxOrbSlots));
+        }
+        out << "OK orbslot=" << pl.maxOrbSlots << '\n';
+        return true;
+    }
+
+    if (sub == "blk" || sub == "block") {
+        if (args.size() < 4) { out << "ERR usage: god blk <p|idx|#uid|all> <val>\n"; return false; }
+        int val = 0;
+        if (!parseInt(args[3], val)) { out << "ERR bad_blk " << args[3] << '\n'; return false; }
+        val = std::max(0, val);
+        const std::string tgt = toLowerCopy(args[2]);
+        if (tgt == "p" || tgt == "player" || tgt == "me") {
+            run_.localPlayer().setBlock(val);
+            out << "OK blk p=" << run_.localPlayer().block() << '\n';
+            return true;
+        }
+        if (tgt == "all") {
+            int hit = 0;
+            for (auto& m : ce->monsters()) {
+                if (!m.isAlive()) continue;
+                m.setBlock(val);
+                ++hit;
+            }
+            out << "OK blk all(" << hit << ")=" << val << '\n';
+            return true;
+        }
+        bool mOk = false;
+        const MonsterInstanceId mid = resolveMonsterTarget(args[2], &mOk);
+        Monster* m = mOk ? ce->findMonster(mid) : nullptr;
+        if (!m || !m->isAlive()) { out << "ERR bad_target " << args[2] << '\n'; return false; }
+        m->setBlock(val);
+        out << "OK blk E" << monsterIndexByUid(mid) << '=' << m->block() << '\n';
+        return true;
+    }
+
+    if (sub == "mhp") {
+        if (args.size() < 4) { out << "ERR usage: god mhp <idx|#uid|all> <hp> [maxHp]\n"; return false; }
+        int hp = 0;
+        if (!parseInt(args[3], hp) || hp < 1) { out << "ERR bad_hp " << args[3] << '\n'; return false; }
+        bool hasMax = false;
+        int maxHpArg = 0;
+        if (args.size() >= 5) {
+            if (!parseInt(args[4], maxHpArg) || maxHpArg < hp) { out << "ERR bad_maxhp " << args[4] << '\n'; return false; }
+            hasMax = true;
+        }
+        const std::string tgt = toLowerCopy(args[2]);
+        if (tgt == "all") {
+            int hit = 0;
+            for (auto& m : ce->monsters()) {
+                if (!m.isAlive()) continue;
+                const int mh = hasMax ? maxHpArg : std::max(m.maxHp(), hp);
+                m.initHp(hp, mh);
+                ++hit;
+            }
+            out << "OK mhp all(" << hit << ")=" << hp << '\n';
+            return true;
+        }
+        bool mOk = false;
+        const MonsterInstanceId mid = resolveMonsterTarget(args[2], &mOk);
+        Monster* m = mOk ? ce->findMonster(mid) : nullptr;
+        if (!m || !m->isAlive()) { out << "ERR bad_target " << args[2] << '\n'; return false; }
+        const int mh = hasMax ? maxHpArg : std::max(m->maxHp(), hp);
+        m->initHp(hp, mh);
+        out << "OK mhp E" << monsterIndexByUid(mid) << '=' << m->hp() << '/' << m->maxHp() << '\n';
+        return true;
+    }
+
+    if (sub == "clear") {
+        if (args.size() < 3) { out << "ERR usage: god clear <hand|draw|discard|exhaust|all>\n"; return false; }
+        PlayerCombatSlot* slot = ce->slotFor(myId);
+        if (!slot) { out << "ERR no_slot\n"; return false; }
+        const std::string what = toLowerCopy(args[2]);
+        if (what == "hand" || what == "h") slot->hand.clear();
+        else if (what == "draw" || what == "dr") slot->drawPile.clear();
+        else if (what == "discard" || what == "disc" || what == "ds") slot->discardPile.clear();
+        else if (what == "exhaust" || what == "ex") slot->exhaustPile.clear();
+        else if (what == "all") {
+            slot->hand.clear();
+            slot->drawPile.clear();
+            slot->discardPile.clear();
+            slot->exhaustPile.clear();
+        } else {
+            out << "ERR bad_pile " << args[2] << '\n';
+            return false;
+        }
+        out << "OK clear " << what << '\n';
+        return true;
+    }
+
+    out << "ERR god_subcmd " << sub << '\n';
     return false;
 }
 
@@ -1752,6 +2827,13 @@ bool CliApp::executeCommand(const std::string& cmdLine, std::ostream& out, bool*
         }
         return ok;
     }
+    if (verb == "god" || verb == "gm") {
+        const bool ok = handleGod(args, out);
+        const bool isQuery = (args.size() == 1) ||
+                             (args.size() >= 2 && toLowerCopy(args[1]) == "ls");
+        if (ok && !isQuery) markMutated();
+        return ok;
+    }
     if (verb == "x" || verb == "abandon") {
         GameCommand cmd;
         cmd.type = CommandType::AbandonRun;
@@ -1780,7 +2862,9 @@ bool CliApp::executeLine(const std::string& line, std::ostream& out) {
         const std::string v = toks.empty() ? "" : toLowerCopy(toks[0]);
         const bool isReadCmd = (v == "s" || v == "st" || v == "state" || v == "h" || v == "help" ||
                                 v == "?" || v == "ls" || v == "cat" ||
-                                (v == "mp" && toks.size() >= 2 && toLowerCopy(toks[1]) == "poll"));
+                                (v == "mp" && toks.size() >= 2 && toLowerCopy(toks[1]) == "poll") ||
+                                ((v == "god" || v == "gm") &&
+                                 (toks.size() == 1 || (toks.size() >= 2 && toLowerCopy(toks[1]) == "ls"))));
         bool mut = false;
         const bool ok = executeCommand(c, out, &mut);
         if (!ok) allOk = false;

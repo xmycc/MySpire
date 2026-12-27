@@ -32,6 +32,9 @@ public:
     void playBlockGainEffect(int amount);
     void playBlockBreakEffect(bool shattered);
     void playPowerPulse(bool isDebuff, const std::string& labelText);
+    void playOrbPulse(OrbType type, bool isEvoke);
+    void playArrowPulse(bool isDislodge);
+    void playReactionEffect(ElementalReactionType reaction);
     void playDeathEffect();
     void spawnFloatingText(const std::string& text, const cocos2d::Color3B& color, float fontSize = 24.0f, float yOffset = 0.0f);
     void setTargetedHighlight(bool targeted);
@@ -72,6 +75,10 @@ private:
     cocos2d::Sprite* targetRing_ = nullptr;
     cocos2d::Label* nameLabel_ = nullptr;
     cocos2d::Label* ostyBadgeLabel_ = nullptr;
+    cocos2d::Node* orbRow_ = nullptr;
+    cocos2d::Node* foolHudNode_ = nullptr;
+    cocos2d::Node* lumineHudNode_ = nullptr;
+    cocos2d::Node* impaledBadgeNode_ = nullptr;
     cocos2d::Sprite* hpBgSprite_ = nullptr;
     cocos2d::ProgressTimer* hpGhostBar_ = nullptr;
     cocos2d::ProgressTimer* hpFillBar_ = nullptr;

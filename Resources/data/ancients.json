@@ -1,0 +1,1026 @@
+[
+  {
+    "id": "neow",
+    "enName": "Neow",
+    "name": "涅奥",
+    "subtitle": "复苏之母（被流放者）",
+    "quote": "我……重塑了你……去……向上……",
+    "acts": [
+      "overgrowth",
+      "underdocks"
+    ],
+    "fallbackImage": "ancient_neow",
+    "boons": [
+      {
+        "id": "neow_arcane_scroll",
+        "relicId": "arcane_scroll",
+        "label": "[奥术卷轴] 拾起时，获得 1 张随机稀有牌加入牌组。",
+        "effect": "grant_specific_relic:arcane_scroll",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_booming_conch",
+        "relicId": "booming_conch",
+        "label": "[轰鸣海螺] 精英战斗开始时，额外抽 2 张牌并获得 1 点能量。",
+        "effect": "grant_specific_relic:booming_conch",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_cursed_pearl",
+        "relicId": "cursed_pearl",
+        "label": "[诅咒珍珠] 拾起时，获得诅咒【贪婪】，并获得 333 金币。",
+        "effect": "grant_specific_relic:cursed_pearl",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_dowsing_rod",
+        "relicId": "dowsing_rod",
+        "label": "[寻龙尺] 拾起时，将 1 张【寻龙】加入牌组。",
+        "effect": "grant_specific_relic:dowsing_rod",
+        "cost": "负面池遗物（含代价）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_fishing_rod",
+        "relicId": "fishing_rod",
+        "label": "[钓鱼竿] 每完成 3 场普通战斗，随机升级牌组中的 1 张牌。",
+        "effect": "grant_specific_relic:fishing_rod",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_golden_pearl",
+        "relicId": "golden_pearl",
+        "label": "[金色珍珠] 拾起时，获得 150 金币。",
+        "effect": "grant_specific_relic:golden_pearl",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_hefty_tablet",
+        "relicId": "hefty_tablet",
+        "label": "[沉重石板] 从 3 张稀有牌中选择 1 张加入牌组。将 1 张【受伤】加入牌组。",
+        "effect": "grant_specific_relic:hefty_tablet",
+        "cost": "负面池遗物（含代价）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_kaleidoscope",
+        "relicId": "kaleidoscope",
+        "label": "[万花筒] 拾起时，获得 2 次来自其他职业的卡牌奖励。",
+        "effect": "grant_specific_relic:kaleidoscope",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_large_capsule",
+        "relicId": "large_capsule",
+        "label": "[巨大扭蛋] 拾起时，获得 2 件随机遗物。向牌组中额外加入 1 张打击与 1 张防御。",
+        "effect": "grant_specific_relic:large_capsule",
+        "cost": "负面池遗物（含代价）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_lava_rock",
+        "relicId": "lava_rock",
+        "label": "[熔岩石] 第一幕首领掉落 2 件遗物。",
+        "effect": "grant_specific_relic:lava_rock",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_lead_paperweight",
+        "relicId": "lead_paperweight",
+        "label": "[铅制镇纸] 拾起时，从 2 张无色牌中选择 1 张加入牌组。",
+        "effect": "grant_specific_relic:lead_paperweight",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_leafy_poultice",
+        "relicId": "leafy_poultice",
+        "label": "[树叶药膏] 拾起时，转化你的 1 张打击与 1 张防御，并失去 12 点最大生命。",
+        "effect": "grant_specific_relic:leafy_poultice",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_lost_coffer",
+        "relicId": "lost_coffer",
+        "label": "[失物盒] 拾起时，获得 1 次卡牌奖励与 1 瓶随机药水。",
+        "effect": "grant_specific_relic:lost_coffer",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_massive_scroll",
+        "relicId": "massive_scroll",
+        "label": "[巨大卷轴] 拾起时，从 3 张多人卡牌中选择 1 张加入牌组（仅限多人模式）。",
+        "effect": "grant_specific_relic:massive_scroll",
+        "cost": "",
+        "multiplayerOnly": true,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_neows_bones",
+        "relicId": "neows_bones",
+        "label": "[涅奥骨骰] 拾起时，获得 2 件随机涅奥遗物，并将 1 张随机诅咒加入牌组。",
+        "effect": "grant_specific_relic:neows_bones",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_neows_sacrifice",
+        "relicId": "neows_sacrifice",
+        "label": "[涅奥的牺牲] 拾起时，获得 1 瓶【龙涎香】，并将 1 张【内疚】加入牌组。",
+        "effect": "grant_specific_relic:neows_sacrifice",
+        "cost": "负面池遗物（含代价）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_neows_talisman",
+        "relicId": "neows_talisman",
+        "label": "[涅奥的护符] 拾起时，升级你的 1 张打击与 1 张防御。",
+        "effect": "grant_specific_relic:neows_talisman",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_neows_torment",
+        "relicId": "neows_torment",
+        "label": "[涅奥的苦痛] 拾起时，将 1 张【涅奥的狂怒】加入牌组。",
+        "effect": "grant_specific_relic:neows_torment",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_new_leaf",
+        "relicId": "new_leaf",
+        "label": "[新叶] 拾起时，转化 1 张牌。",
+        "effect": "grant_specific_relic:new_leaf",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_nutritious_oyster",
+        "relicId": "nutritious_oyster",
+        "label": "[营养牡蛎] 拾起时，最大生命值提高 11。",
+        "effect": "grant_specific_relic:nutritious_oyster",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_phial_holster",
+        "relicId": "phial_holster",
+        "label": "[药瓶皮套] 拾起时，获得 1 个药水栏位并获得 2 瓶随机药水。",
+        "effect": "grant_specific_relic:phial_holster",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_pomander",
+        "relicId": "pomander",
+        "label": "[橙型香盒] 拾起时，升级 1 张牌。",
+        "effect": "grant_specific_relic:pomander",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_precarious_shears",
+        "relicId": "precarious_shears",
+        "label": "[松动羊毛剪] 拾起时，从牌组中移除 2 张牌并受到 16 点伤害。",
+        "effect": "grant_specific_relic:precarious_shears",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_precise_scissors",
+        "relicId": "precise_scissors",
+        "label": "[精准剪刀] 拾起时，从牌组中移除 1 张牌。",
+        "effect": "grant_specific_relic:precise_scissors",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_scroll_boxes",
+        "relicId": "scroll_boxes",
+        "label": "[卷轴箱] 从 2 个卡包中选择 1 包加入牌组。",
+        "effect": "grant_specific_relic:scroll_boxes",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_silken_tress",
+        "relicId": "silken_tress",
+        "label": "[华美发束] 拾起时，失去所有金币。将你第一次卡牌奖励中的所有牌附魔【华美】。",
+        "effect": "grant_specific_relic:silken_tress",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_silver_crucible",
+        "relicId": "silver_crucible",
+        "label": "[白银熔炉] 你见到的前 3 次卡牌奖励均已升级。打开的第一个宝箱为空（仅限单人模式）。",
+        "effect": "grant_specific_relic:silver_crucible",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": true
+      },
+      {
+        "id": "neow_small_capsule",
+        "relicId": "small_capsule",
+        "label": "[小型扭蛋] 拾起时，获得 1 件随机遗物。",
+        "effect": "grant_specific_relic:small_capsule",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_stone_humidifier",
+        "relicId": "stone_humidifier",
+        "label": "[石炉加湿器] 每当你在休息处休息时，最大生命值提高 5。",
+        "effect": "grant_specific_relic:stone_humidifier",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "neow_winged_boots",
+        "relicId": "winged_boots",
+        "label": "[羽翼之靴] 选择下一个房间时，可无视路径限制 3 次（仅限单人模式）。",
+        "effect": "grant_specific_relic:winged_boots",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": true
+      }
+    ]
+  },
+  {
+    "id": "tezcatara",
+    "enName": "Tezcatara",
+    "name": "特兹卡塔拉",
+    "subtitle": "薪火之饲者",
+    "quote": "噢，有客人来了！快请进，亲爱的！特兹卡塔拉能为你做些什么？",
+    "acts": [
+      "hive"
+    ],
+    "fallbackImage": "ancient_tezcatara",
+    "boons": [
+      {
+        "id": "tezcatara_biiig_hug",
+        "relicId": "biiig_hug",
+        "label": "[大～抱抱] 拾起时，从牌组中移除 4 张牌。每当你洗牌时，向抽牌堆加入 1 张【烟灰】。",
+        "effect": "grant_specific_relic:biiig_hug",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_golden_compass",
+        "relicId": "golden_compass",
+        "label": "[黄金罗盘] 拾起时，将第二幕地图替换为一条特殊的单一路径。",
+        "effect": "grant_specific_relic:golden_compass",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_nutritious_soup",
+        "relicId": "nutritious_soup",
+        "label": "[营养汤] 拾起时，为牌组中所有打击牌附魔【特兹卡塔拉之烬】。",
+        "effect": "grant_specific_relic:nutritious_soup",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_pumpkin_candle",
+        "relicId": "pumpkin_candle",
+        "label": "[南瓜蜡烛] 每个回合开始时，获得 1 点能量。5 场战斗后熄灭，可在休息处重新点燃。",
+        "effect": "grant_specific_relic:pumpkin_candle",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_seal_of_gold",
+        "relicId": "seal_of_gold",
+        "label": "[黄金印] 每个回合开始时，花费 3 金币以获得 1 点能量。",
+        "effect": "grant_specific_relic:seal_of_gold",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_storybook",
+        "relicId": "storybook",
+        "label": "[故事书] 拾起时，将 1 张【至亮之焰】加入牌组。",
+        "effect": "grant_specific_relic:storybook",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_toasty_mittens",
+        "relicId": "toasty_mittens",
+        "label": "[烘焙手套] 每个回合开始时，消耗手牌中的 1 张牌并获得 1 点力量。",
+        "effect": "grant_specific_relic:toasty_mittens",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_toy_box",
+        "relicId": "toy_box",
+        "label": "[玩具盒] 拾起时，获得 5 件蜡制遗物。每 3 场战斗，最左侧的蜡制遗物会融化消失。",
+        "effect": "grant_specific_relic:toy_box",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_very_hot_cocoa",
+        "relicId": "very_hot_cocoa",
+        "label": "[烫嘴可可] 每场战斗开始时，额外获得 4 点能量。",
+        "effect": "grant_specific_relic:very_hot_cocoa",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tezcatara_yummy_cookie",
+        "relicId": "yummy_cookie",
+        "label": "[美味饼干] 拾起时，升级 4 张牌。",
+        "effect": "grant_specific_relic:yummy_cookie",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      }
+    ]
+  },
+  {
+    "id": "orobas",
+    "enName": "Orobas",
+    "name": "欧洛巴斯",
+    "subtitle": "活体彩虹",
+    "quote": "偶人偶人！！一路爬到这儿了？！拿着这些，快拿着！",
+    "acts": [
+      "hive"
+    ],
+    "fallbackImage": "ancient_orobas",
+    "boons": [
+      {
+        "id": "orobas_alchemical_coffer",
+        "relicId": "alchemical_coffer",
+        "label": "[炼金箱] 拾起时，获得 4 个药水栏位，并用随机药水填满它们。",
+        "effect": "grant_specific_relic:alchemical_coffer",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_archaic_tooth",
+        "relicId": "archaic_tooth",
+        "label": "[古老牙齿] 拾起时，将 1 张初始牌转化为对应的先古版本。",
+        "effect": "grant_specific_relic:archaic_tooth",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_driftwood",
+        "relicId": "driftwood",
+        "label": "[浮木] 每次卡牌奖励可重骰 1 次。",
+        "effect": "grant_specific_relic:driftwood",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_electric_shrymp",
+        "relicId": "electric_shrymp",
+        "label": "[放电异虾] 拾起时，为 1 张技能牌附魔【灌注】。",
+        "effect": "grant_specific_relic:electric_shrymp",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_glass_eye",
+        "relicId": "glass_eye",
+        "label": "[玻璃眼珠] 拾起时，获得 2 张普通牌、2 张罕见牌和 1 张稀有牌。",
+        "effect": "grant_specific_relic:glass_eye",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_prismatic_gem",
+        "relicId": "prismatic_gem",
+        "label": "[棱彩宝石] 每个回合开始时，获得 1 点能量。卡牌奖励现在会包含其他职业的牌。",
+        "effect": "grant_specific_relic:prismatic_gem",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_radiant_pearl",
+        "relicId": "radiant_pearl",
+        "label": "[发光珍珠] 每场战斗开始时，将 1 张【辉光】加入手牌。",
+        "effect": "grant_specific_relic:radiant_pearl",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_sand_castle",
+        "relicId": "sand_castle",
+        "label": "[沙堡] 拾起时，随机升级 6 张牌。",
+        "effect": "grant_specific_relic:sand_castle",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_sea_glass",
+        "relicId": "sea_glass",
+        "label": "[海玻璃] 查看来自另一职业的 15 张牌，可选择任意数量加入牌组。",
+        "effect": "grant_specific_relic:sea_glass",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "orobas_touch_of_orobas",
+        "relicId": "touch_of_orobas",
+        "label": "[欧洛巴斯之触] 拾起时，将你的初始遗物替换为先古升级版本。",
+        "effect": "grant_specific_relic:touch_of_orobas",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      }
+    ]
+  },
+  {
+    "id": "pael",
+    "enName": "Pael",
+    "name": "佩尔",
+    "subtitle": "融化之龙",
+    "quote": "有偶人来了吗？能帮我去看看父亲吗？我太累了……",
+    "acts": [
+      "hive"
+    ],
+    "fallbackImage": "ancient_pael",
+    "boons": [
+      {
+        "id": "pael_paels_blood",
+        "relicId": "paels_blood",
+        "label": "[佩尔之血] 每个回合开始时，额外抽 1 张牌。",
+        "effect": "grant_specific_relic:paels_blood",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_claw",
+        "relicId": "paels_claw",
+        "label": "[佩尔之爪] 拾起时，为所有防御牌附魔【黏腻】。",
+        "effect": "grant_specific_relic:paels_claw",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_eye",
+        "relicId": "paels_eye",
+        "label": "[佩尔之眼] 每场战斗首次在不打出任何牌的情况下结束回合时，消耗你的手牌并获得额外 1 个回合。",
+        "effect": "grant_specific_relic:paels_eye",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_flesh",
+        "relicId": "paels_flesh",
+        "label": "[佩尔之肉] 从第 3 回合开始，每个回合额外获得 1 点能量。",
+        "effect": "grant_specific_relic:paels_flesh",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_growth",
+        "relicId": "paels_growth",
+        "label": "[佩尔的增生组织] 拾起时，为 1 张牌附魔【克隆】。",
+        "effect": "grant_specific_relic:paels_growth",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_horn",
+        "relicId": "paels_horn",
+        "label": "[佩尔之角] 拾起时，将 2 张【放松】加入牌组。",
+        "effect": "grant_specific_relic:paels_horn",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_legion",
+        "relicId": "paels_legion",
+        "label": "[佩尔的士兵] 使从卡牌获得的格挡翻倍，随后休眠 2 个回合。",
+        "effect": "grant_specific_relic:paels_legion",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_tears",
+        "relicId": "paels_tears",
+        "label": "[佩尔之泪] 若你在回合结束时有未使用的能量，下回合额外获得 2 点能量。",
+        "effect": "grant_specific_relic:paels_tears",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_tooth",
+        "relicId": "paels_tooth",
+        "label": "[佩尔之牙] 拾起时，从牌组中移除 5 张牌。每场战斗结束后，随机将其中的 1 张升级后返还牌组。",
+        "effect": "grant_specific_relic:paels_tooth",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "pael_paels_wing",
+        "relicId": "paels_wing",
+        "label": "[佩尔之翼] 你可以将卡牌奖励献祭给佩尔，每献祭 2 次获得 1 件遗物。",
+        "effect": "grant_specific_relic:paels_wing",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      }
+    ]
+  },
+  {
+    "id": "darv",
+    "enName": "Darv",
+    "name": "达弗",
+    "subtitle": "囤积狂",
+    "quote": "……我放哪儿去了……哦！来看我的收藏吗！？从那边随便挑一件，好好利用吧！",
+    "acts": [
+      "hive",
+      "glory"
+    ],
+    "fallbackImage": "ancient_darv",
+    "boons": [
+      {
+        "id": "darv_astrolabe",
+        "relicId": "astrolabe",
+        "label": "[星盘] 拾起时，转化 3 张牌并升级它们。",
+        "effect": "grant_specific_relic:astrolabe",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_black_star",
+        "relicId": "black_star",
+        "label": "[黑星] 击败精英敌人时，额外掉落 1 件遗物。",
+        "effect": "grant_specific_relic:black_star",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_calling_bell",
+        "relicId": "calling_bell",
+        "label": "[召唤铃铛] 拾起时，获得诅咒【铃铛的诅咒】与 3 件随机遗物。",
+        "effect": "grant_specific_relic:calling_bell",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_dusty_tome",
+        "relicId": "dusty_tome",
+        "label": "[尘封魔典] 拾起时，获得 1 张先古卡牌（已升级）。",
+        "effect": "grant_specific_relic:dusty_tome",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_ectoplasm",
+        "relicId": "ectoplasm",
+        "label": "[灵体外质] 你不能再获得金币。每个回合开始时，获得 1 点能量。",
+        "effect": "grant_specific_relic:ectoplasm",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_empty_cage",
+        "relicId": "empty_cage",
+        "label": "[空鸟笼] 拾起时，从牌组中移除 2 张牌。",
+        "effect": "grant_specific_relic:empty_cage",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_pandoras_box",
+        "relicId": "pandoras_box",
+        "label": "[潘多拉魔盒] 转化牌组中所有的打击与防御牌。",
+        "effect": "grant_specific_relic:pandoras_box",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_philosophers_stone",
+        "relicId": "philosophers_stone",
+        "label": "[贤者之石] 每个回合开始时，获得 1 点能量。所有敌人战斗开始时获得 1 点力量。",
+        "effect": "grant_specific_relic:philosophers_stone",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_runic_pyramid",
+        "relicId": "runic_pyramid",
+        "label": "[符文金字塔] 你的回合结束时，不再弃置手牌。",
+        "effect": "grant_specific_relic:runic_pyramid",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_snecko_eye",
+        "relicId": "snecko_eye",
+        "label": "[异蛇之眼] 每个回合开始时，额外抽 2 张牌。每场战斗开始时陷入混乱。",
+        "effect": "grant_specific_relic:snecko_eye",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_sozu",
+        "relicId": "sozu",
+        "label": "[添水] 每个回合开始时，获得 1 点能量。你不能再获得药水。",
+        "effect": "grant_specific_relic:sozu",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "darv_velvet_choker",
+        "relicId": "velvet_choker",
+        "label": "[天鹅绒颈圈] 每个回合开始时，获得 1 点能量。你每回合最多只能打出 6 张牌。",
+        "effect": "grant_specific_relic:velvet_choker",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      }
+    ]
+  },
+  {
+    "id": "nonupeipe",
+    "enName": "Nonupeipe",
+    "name": "诺奴佩普",
+    "subtitle": "机缘化身",
+    "quote": "我一千年没见过访客了！你穿得真朴素，来，挑件称心的行头吧。",
+    "acts": [
+      "glory"
+    ],
+    "fallbackImage": "ancient_nonupeipe",
+    "boons": [
+      {
+        "id": "nonupeipe_beautiful_bracelet",
+        "relicId": "beautiful_bracelet",
+        "label": "[华美手镯] 拾起时，为牌组中 4 张随机牌附魔【迅捷 2】。",
+        "effect": "grant_specific_relic:beautiful_bracelet",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_blessed_antler",
+        "relicId": "blessed_antler",
+        "label": "[赐福鹿角] 每个回合开始时，获得 1 点能量。每场战斗开始时，将 3 张【晕眩】洗入抽牌堆。",
+        "effect": "grant_specific_relic:blessed_antler",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_brilliant_scarf",
+        "relicId": "brilliant_scarf",
+        "label": "[艳丽围巾] 你每回合从手牌打出的第 5 张牌免费。",
+        "effect": "grant_specific_relic:brilliant_scarf",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_delicate_frond",
+        "relicId": "delicate_frond",
+        "label": "[娇嫩蕨草] 每场战斗开始时，用随机药水填满所有空的药水栏位。",
+        "effect": "grant_specific_relic:delicate_frond",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_diamond_diadem",
+        "relicId": "diamond_diadem",
+        "label": "[钻石头冠] 每场战斗开始时，获得 20 点格挡。你的格挡不会在第 2 回合开始时清除。",
+        "effect": "grant_specific_relic:diamond_diadem",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_fur_coat",
+        "relicId": "fur_coat",
+        "label": "[皮草大衣] 拾起时，标记 8 场随机战斗，那些房间内的敌人初始生命值为 1。",
+        "effect": "grant_specific_relic:fur_coat",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_glitter",
+        "relicId": "glitter",
+        "label": "[亮片] 所有卡牌奖励中的牌附魔【华美】。",
+        "effect": "grant_specific_relic:glitter",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_jewelry_box",
+        "relicId": "jewelry_box",
+        "label": "[珠宝盒] 拾起时，将 1 张【神化】加入牌组。",
+        "effect": "grant_specific_relic:jewelry_box",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_looming_fruit",
+        "relicId": "looming_fruit",
+        "label": "[布质果实] 拾起时，最大生命值提高 31。",
+        "effect": "grant_specific_relic:looming_fruit",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "nonupeipe_signet_ring",
+        "relicId": "signet_ring",
+        "label": "[图章戒指] 拾起时，获得 888 金币。",
+        "effect": "grant_specific_relic:signet_ring",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      }
+    ]
+  },
+  {
+    "id": "tanx",
+    "enName": "Tanx",
+    "name": "坦克斯",
+    "subtitle": "奇美拉之王",
+    "quote": "太弱了！但你有潜力！用这件武器吧！！",
+    "acts": [
+      "glory"
+    ],
+    "fallbackImage": "ancient_tanx",
+    "boons": [
+      {
+        "id": "tanx_claws",
+        "relicId": "claws",
+        "label": "[利爪] 拾起时，将最多 6 张牌转化为【撕裂】。",
+        "effect": "grant_specific_relic:claws",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_crossbow",
+        "relicId": "crossbow",
+        "label": "[十字弓] 每个回合开始时，将 1 张随机攻击牌加入手牌，本回合可免费打出。",
+        "effect": "grant_specific_relic:crossbow",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_iron_club",
+        "relicId": "iron_club",
+        "label": "[铁棒] 你每打出 4 张牌，抽 1 张牌。",
+        "effect": "grant_specific_relic:iron_club",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_meat_cleaver",
+        "relicId": "meat_cleaver",
+        "label": "[切肉刀] 你现在可以在休息处进行烹饪。",
+        "effect": "grant_specific_relic:meat_cleaver",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_sai",
+        "relicId": "sai",
+        "label": "[钗] 每个回合开始时，获得 7 点格挡。",
+        "effect": "grant_specific_relic:sai",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_spiked_gauntlets",
+        "relicId": "spiked_gauntlets",
+        "label": "[带刺手甲] 每个回合开始时，获得 1 点能量。能力牌耗能 +1。",
+        "effect": "grant_specific_relic:spiked_gauntlets",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_tanxs_whistle",
+        "relicId": "tanxs_whistle",
+        "label": "[坦克斯的哨子] 拾起时，将 1 张【哨音】加入牌组。",
+        "effect": "grant_specific_relic:tanxs_whistle",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_throwing_axe",
+        "relicId": "throwing_axe",
+        "label": "[投斧] 每场战斗中你打出的第一张牌会额外打出 1 次。",
+        "effect": "grant_specific_relic:throwing_axe",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_tri_boomerang",
+        "relicId": "tri_boomerang",
+        "label": "[三刃回旋镖] 选择牌组中的 3 张攻击牌，为它们附魔【本能】。",
+        "effect": "grant_specific_relic:tri_boomerang",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "tanx_war_hammer",
+        "relicId": "war_hammer",
+        "label": "[战锤] 每当你击杀精英敌人时，随机升级 4 张牌。",
+        "effect": "grant_specific_relic:war_hammer",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      }
+    ]
+  },
+  {
+    "id": "vakuu",
+    "enName": "Vakuu",
+    "name": "瓦库",
+    "subtitle": "原初恶魔",
+    "quote": "将你自己献给我，世人将像畏惧我一样畏惧你。",
+    "acts": [
+      "glory"
+    ],
+    "fallbackImage": "ancient_vakuu",
+    "boons": [
+      {
+        "id": "vakuu_blood_soaked_rose",
+        "relicId": "blood_soaked_rose",
+        "label": "[血染玫瑰] 拾起时，将 1 张【着魔】加入牌组。每个回合开始时，获得 1 点能量。",
+        "effect": "grant_specific_relic:blood_soaked_rose",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_choices_paradox",
+        "relicId": "choices_paradox",
+        "label": "[选择悖论] 每场战斗开始时，从 5 张随机牌中选择 1 张加入手牌，并赋予其【保留】。",
+        "effect": "grant_specific_relic:choices_paradox",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_distinguished_cape",
+        "relicId": "distinguished_cape",
+        "label": "[卓越斗篷] 拾起时，向牌组中加入 2 张随机诅咒与 3 张【灵体】。",
+        "effect": "grant_specific_relic:distinguished_cape",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_fiddle",
+        "relicId": "fiddle",
+        "label": "[小提琴] 每个回合开始时，额外抽 2 张牌。你在自己的回合中无法抽牌。",
+        "effect": "grant_specific_relic:fiddle",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_jeweled_mask",
+        "relicId": "jeweled_mask",
+        "label": "[宝石面具] 每场战斗开始时，将抽牌堆中的 1 张随机能力牌放入手牌，其在本场战斗中免费。",
+        "effect": "grant_specific_relic:jeweled_mask",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_lords_parasol",
+        "relicId": "lords_parasol",
+        "label": "[领主阳伞] 每当你遇到商人时，立即免费获取其出售的所有商品。",
+        "effect": "grant_specific_relic:lords_parasol",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_music_box",
+        "relicId": "music_box",
+        "label": "[音乐盒] 每回合你打出的第一张攻击牌会生成 1 张虚无复制品。",
+        "effect": "grant_specific_relic:music_box",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_preserved_fog",
+        "relicId": "preserved_fog",
+        "label": "[腌制活雾] 拾起时，从牌组中移除 3 张牌，并加入诅咒【愚行】。",
+        "effect": "grant_specific_relic:preserved_fog",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_sere_talon",
+        "relicId": "sere_talon",
+        "label": "[原初之爪] 拾起时，失去 9 点最大生命，将 3 张【许愿】加入牌组。",
+        "effect": "grant_specific_relic:sere_talon",
+        "cost": "含负面代价（详见效果）",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      },
+      {
+        "id": "vakuu_whispering_earring",
+        "relicId": "whispering_earring",
+        "label": "[低语耳环] 每个回合开始时，获得 1 点能量。瓦库会替你操作第一个回合。",
+        "effect": "grant_specific_relic:whispering_earring",
+        "cost": "",
+        "multiplayerOnly": false,
+        "singlePlayerOnly": false
+      }
+    ]
+  }
+]

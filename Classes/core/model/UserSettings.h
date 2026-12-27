@@ -9,6 +9,9 @@ struct UserSettings {
     bool fastMode = false;
     bool screenShake = true;
     bool showHoverTooltip = true;
+    float bgmVolume = 0.72f;
+    float sfxVolume = 0.85f;
+    bool audioMuted = false;
     std::string cloudServer = "47.111.227.221:27555";
 
     std::string serializeToJson() const;

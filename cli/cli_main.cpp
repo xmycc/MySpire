@@ -57,6 +57,7 @@ std::string resolveDataDir(const std::string& explicitDir, const char* argv0) {
 
 void printUsage(std::ostream& out) {
     out << "usage: spire_cli [--data <dir>] [--save <path>] [--new <hero> [seed]] "
+           "[--act <overgrowth|underdocks|auto>] [--asc <0..10>] [--god] "
            "[--load [path]] [--exec \"<cmds>\"] [-q|--quiet] [--no-prompt] [--auto-poll] [-h|--help]\n";
 }
 
@@ -72,6 +73,8 @@ int main(int argc, char** argv) {
     std::string execCmds;
     std::string newHero;
     std::string newSeed;
+    std::string actArg;
+    std::string ascArg;
     bool hasNew = false;
     bool hasLoad = false;
     std::string loadPath;
@@ -95,6 +98,12 @@ int main(int argc, char** argv) {
                     newSeed = argv[++i];
                 }
             }
+        } else if (a == "--act" && i + 1 < argc) {
+            actArg = argv[++i];
+        } else if (a == "--asc" && i + 1 < argc) {
+            ascArg = argv[++i];
+        } else if (a == "--god") {
+            opt.godMode = true;
         } else if (a == "--load") {
             hasLoad = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
@@ -134,6 +143,8 @@ int main(int argc, char** argv) {
         std::string cmd = "n";
         if (!newHero.empty()) cmd += " " + newHero;
         if (!newSeed.empty()) cmd += " " + newSeed;
+        if (!actArg.empty()) cmd += " --act " + actArg;
+        if (!ascArg.empty()) cmd += " --asc " + ascArg;
         if (!app.executeLine(cmd, std::cout)) return 1;
     } else if (hasLoad) {
         std::string cmd = "l";

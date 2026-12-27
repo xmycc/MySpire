@@ -14,6 +14,7 @@
 #include "scenes/ShopScene.h"
 #include "scenes/TitleScene.h"
 #include "scenes/TreasureScene.h"
+#include "ui/AudioManager.h"
 #include "ui/PauseMenuOverlay.h"
 #include "ui/UiTheme.h"
 
@@ -52,6 +53,7 @@ bool SceneNavigator::isActiveRunPhase(RunPhase phase) const noexcept {
 
 void SceneNavigator::loadSettings() {
     settings_.loadFromFile(settingsFilePath());
+    AudioManager::instance().applySettings(settings_);
     if (settings_.fullscreen && !isFullscreen()) {
         toggleFullscreen();
     }
@@ -518,23 +520,27 @@ void SceneNavigator::replaceWith(Scene* scene) {
 
 void SceneNavigator::gotoTitle() {
     onCoopStateUpdated_ = nullptr;
+    AudioManager::instance().onSceneEntered(RunPhase::MainMenu, run_.currentActId());
     replaceWith(TitleScene::createScene());
 }
 
 void SceneNavigator::gotoMultiplayerLobby() {
     onCoopStateUpdated_ = nullptr;
+    AudioManager::instance().playBgm("bgm_lobby", true);
     replaceWith(MultiplayerLobbyScene::createScene());
 }
 
 void SceneNavigator::gotoNeow() {
     saveRun();
     onCoopStateUpdated_ = nullptr;
+    AudioManager::instance().onSceneEntered(RunPhase::NeowBlessing, run_.currentActId());
     replaceWith(NeowScene::createScene());
 }
 
 void SceneNavigator::gotoMap() {
     saveRun();
     onCoopStateUpdated_ = nullptr;
+    AudioManager::instance().onSceneEntered(RunPhase::MapScreen, run_.currentActId());
     replaceWith(MapScene::createScene());
 }
 
@@ -545,24 +551,44 @@ void SceneNavigator::enterCurrentRoom() {
     onCoopStateUpdated_ = nullptr;
     switch (run_.phase()) {
         case RunPhase::NeowBlessing:
+            AudioManager::instance().onSceneEntered(RunPhase::NeowBlessing, run_.currentActId());
             replaceWith(NeowScene::createScene());
             break;
-        case RunPhase::InCombat:
+        case RunPhase::InCombat: {
+            bool isElite = false;
+            bool isBoss = false;
+            if (const auto* combat = run_.combat()) {
+                isElite = combat->isElite();
+                isBoss = combat->isBoss();
+            } else if (run_.combatSnapshot().valid) {
+                isElite = run_.combatSnapshot().isElite;
+                isBoss = run_.combatSnapshot().isBoss;
+            } else {
+                isElite = (run_.currentRoomType() == RoomType::Elite);
+                isBoss = (run_.currentRoomType() == RoomType::Boss);
+            }
+            AudioManager::instance().onSceneEntered(RunPhase::InCombat, run_.currentActId(), isElite, isBoss);
             replaceWith(CombatScene::createScene());
             break;
+        }
         case RunPhase::PostCombatReward:
+            AudioManager::instance().onSceneEntered(RunPhase::PostCombatReward, run_.currentActId());
             replaceWith(MapScene::createScene());
             break;
         case RunPhase::RestSite:
+            AudioManager::instance().onSceneEntered(RunPhase::RestSite, run_.currentActId());
             replaceWith(RestScene::createScene());
             break;
         case RunPhase::ShopScreen:
+            AudioManager::instance().onSceneEntered(RunPhase::ShopScreen, run_.currentActId());
             replaceWith(ShopScene::createScene());
             break;
         case RunPhase::TreasureRoom:
+            AudioManager::instance().onSceneEntered(RunPhase::TreasureRoom, run_.currentActId());
             replaceWith(TreasureScene::createScene());
             break;
         case RunPhase::EventRoom:
+            AudioManager::instance().onSceneEntered(RunPhase::EventRoom, run_.currentActId());
             replaceWith(EventScene::createScene());
             break;
         case RunPhase::Victory:
@@ -588,6 +614,7 @@ void SceneNavigator::gotoGameOver(bool victory) {
     } else {
         clearSavedRun();
     }
+    AudioManager::instance().onSceneEntered(victory ? RunPhase::Victory : RunPhase::Defeat, run_.currentActId());
     replaceWith(GameOverScene::createScene(victory));
 }
 

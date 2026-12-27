@@ -202,6 +202,49 @@ struct PlayerRevivedEvent {
     int revivedHp = 1;
 };
 
+struct OrbChangedEvent {
+    PlayerId playerId = PlayerId(1);
+    OrbType orbType = OrbType::Lightning;
+    int slot = 0;
+    bool isEvoke = false;
+    int value = 0;
+};
+
+struct ArrowChangedEvent {
+    PlayerId playerId = PlayerId(1);
+    MonsterInstanceId targetMonster;
+    int arrows = 0;
+    int maxArrows = 0;
+    int impaledOnTarget = 0;
+    bool isDislodge = false;
+};
+
+struct ElementalReactionEvent {
+    PlayerId playerId = PlayerId(1);
+    MonsterInstanceId targetMonster;
+    ElementalReactionType reaction = ElementalReactionType::Vaporize;
+    ElementType triggerElement = ElementType::None;
+    ElementType auraElement = ElementType::None;
+    int value = 0;
+};
+
+struct DendroCoresChangedEvent {
+    PlayerId playerId = PlayerId(1);
+    int cores = 0;
+    int maxCores = 5;
+    bool isDetonate = false;
+};
+
+struct AchievementUnlockedEvent {
+    std::string achievementId;
+    std::string title;
+    std::string desc;
+};
+
+struct SfxTriggerEvent {
+    std::string sfxId;
+};
+
 struct CombatEndedEvent {
     bool victory = false;
 };

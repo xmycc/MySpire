@@ -9,7 +9,7 @@
 namespace spire {
 
 inline constexpr int kMaxCoopPlayers = 4;
-inline constexpr int kMultiplayerProtocolVersion = 2;
+inline constexpr int kMultiplayerProtocolVersion = 3;
 inline constexpr std::uint16_t kDefaultMultiplayerPort = 27555;
 inline constexpr std::uint16_t kDefaultLanDiscoveryPort = 27556;
 inline constexpr const char* kDefaultCloudServerAddress = "47.111.227.221:27555";
@@ -164,7 +164,9 @@ enum class NetVisualEventKind {
     CardChoiceRequested,
     CardChoiceResolved,
     CombatEnded,
-    RelicTriggered
+    RelicTriggered,
+    OrbChanged,
+    ArrowChanged
 };
 
 struct NetVisualEvent {

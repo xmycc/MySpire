@@ -1,12 +1,1180 @@
 [
-  {"id":"fire_potion","name":"火焰药水","rarity":"Common","target":"SingleEnemy","icon":"potion_fire","value":20,"desc":"对目标敌人造成 20 点伤害。"},
-  {"id":"block_potion","name":"格挡药水","rarity":"Common","target":"Self","icon":"potion_block","value":12,"desc":"获得 12 点格挡。"},
-  {"id":"strength_potion","name":"力量药水","rarity":"Common","target":"Self","icon":"potion_strength","value":2,"desc":"在本场战斗中获得 2 点力量。"},
-  {"id":"dexterity_potion","name":"敏捷药水","rarity":"Common","target":"Self","icon":"potion_dexterity","value":2,"desc":"在本场战斗中获得 2 点敏捷。"},
-  {"id":"weak_potion","name":"虚弱药水","rarity":"Common","target":"SingleEnemy","icon":"potion_weak","value":3,"desc":"给予目标敌人 3 层虚弱。"},
-  {"id":"fear_potion","name":"恐惧药水","rarity":"Common","target":"SingleEnemy","icon":"potion_fear","value":3,"desc":"给予目标敌人 3 层易伤。"},
-  {"id":"energy_potion","name":"能量药水","rarity":"Common","target":"Self","icon":"potion_energy","value":2,"desc":"获得 2 点能量。"},
-  {"id":"swift_potion","name":"迅捷药水","rarity":"Common","target":"Self","icon":"potion_swift","value":3,"desc":"抽 3 张牌。"},
-  {"id":"blood_potion","name":"鲜血药水","rarity":"Common","target":"Self","icon":"potion_blood","value":20,"desc":"回复最大生命值的 20%。"},
-  {"id":"fairy_potion","name":"瓶中精灵","rarity":"Rare","target":"Passive","icon":"potion_fairy","value":30,"desc":"致命伤害时自动消耗，回复至 30% 最大生命。"}
+  {
+    "id": "attack_potion",
+    "name": "攻击药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "从 3 张随机攻击牌中选择 1 张加入手牌，本回合可免费打出。",
+    "effects": [
+      {
+        "op": "discover_card",
+        "value": 3,
+        "param": "Attack"
+      }
+    ]
+  },
+  {
+    "id": "block_potion",
+    "name": "格挡药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_block",
+    "value": 12,
+    "desc": "获得 12 点格挡。",
+    "effects": [
+      {
+        "op": "gain_block",
+        "value": 12
+      }
+    ]
+  },
+  {
+    "id": "colorless_potion",
+    "name": "无色药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "从 3 张随机无色牌中选择 1 张加入手牌，本回合可免费打出。",
+    "effects": [
+      {
+        "op": "discover_card",
+        "value": 3,
+        "param": "Colorless"
+      }
+    ]
+  },
+  {
+    "id": "dexterity_potion",
+    "name": "敏捷药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_dexterity",
+    "value": 2,
+    "desc": "获得 2 点敏捷。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 2,
+        "param": "Dexterity"
+      }
+    ]
+  },
+  {
+    "id": "energy_potion",
+    "name": "能量药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 2,
+    "desc": "获得 2 点能量。",
+    "effects": [
+      {
+        "op": "gain_energy",
+        "value": 2
+      }
+    ]
+  },
+  {
+    "id": "explosive_ampoule",
+    "name": "爆炸安瓿",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "AllEnemies",
+    "icon": "potion_fire",
+    "value": 10,
+    "desc": "对所有敌人造成 10 点伤害。",
+    "effects": [
+      {
+        "op": "deal_damage",
+        "value": 10,
+        "param": "AllEnemies"
+      }
+    ]
+  },
+  {
+    "id": "fire_potion",
+    "name": "火焰药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "SingleEnemy",
+    "icon": "potion_fire",
+    "value": 20,
+    "desc": "对目标敌人造成 20 点伤害。",
+    "effects": [
+      {
+        "op": "deal_damage",
+        "value": 20,
+        "param": "SingleEnemy"
+      }
+    ]
+  },
+  {
+    "id": "flex_potion",
+    "name": "肌肉药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_strength",
+    "value": 5,
+    "desc": "获得 5 点力量。回合结束时失去 5 点力量。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 5,
+        "param": "Strength"
+      },
+      {
+        "op": "gain_power",
+        "value": 5,
+        "param": "LoseStrength"
+      }
+    ]
+  },
+  {
+    "id": "power_potion",
+    "name": "能力药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "从 3 张随机能力牌中选择 1 张加入手牌，本回合可免费打出。",
+    "effects": [
+      {
+        "op": "discover_card",
+        "value": 3,
+        "param": "Power"
+      }
+    ]
+  },
+  {
+    "id": "skill_potion",
+    "name": "技能药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "从 3 张随机技能牌中选择 1 张加入手牌，本回合可免费打出。",
+    "effects": [
+      {
+        "op": "discover_card",
+        "value": 3,
+        "param": "Skill"
+      }
+    ]
+  },
+  {
+    "id": "speed_potion",
+    "name": "速度药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_dexterity",
+    "value": 5,
+    "desc": "获得 5 点敏捷。回合结束时失去 5 点敏捷。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 5,
+        "param": "Dexterity"
+      },
+      {
+        "op": "gain_power",
+        "value": 5,
+        "param": "LoseDexterity"
+      }
+    ]
+  },
+  {
+    "id": "strength_potion",
+    "name": "力量药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_strength",
+    "value": 2,
+    "desc": "获得 2 点力量。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 2,
+        "param": "Strength"
+      }
+    ]
+  },
+  {
+    "id": "swift_potion",
+    "name": "迅捷药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 3,
+    "desc": "抽 3 张牌。",
+    "effects": [
+      {
+        "op": "draw",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "id": "fear_potion",
+    "name": "易伤药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "SingleEnemy",
+    "icon": "potion_fear",
+    "value": 3,
+    "desc": "给予目标敌人 3 层易伤。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 3,
+        "param": "Vulnerable"
+      }
+    ]
+  },
+  {
+    "id": "weak_potion",
+    "name": "虚弱药水",
+    "rarity": "Common",
+    "potionClass": "All",
+    "target": "SingleEnemy",
+    "icon": "potion_weak",
+    "value": 3,
+    "desc": "给予目标敌人 3 层虚弱。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 3,
+        "param": "Weak"
+      }
+    ]
+  },
+  {
+    "id": "blood_potion",
+    "name": "鲜血药水",
+    "rarity": "Common",
+    "potionClass": "Ironclad",
+    "target": "Self",
+    "icon": "potion_blood",
+    "value": 20,
+    "desc": "回复最大生命值的 20%。",
+    "effects": [
+      {
+        "op": "heal_percent",
+        "value": 20
+      }
+    ]
+  },
+  {
+    "id": "poison_potion",
+    "name": "毒药水",
+    "rarity": "Common",
+    "potionClass": "Silent",
+    "target": "SingleEnemy",
+    "icon": "potion_weak",
+    "value": 6,
+    "desc": "给予目标敌人 6 层中毒。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 6,
+        "param": "Poison"
+      }
+    ]
+  },
+  {
+    "id": "star_potion",
+    "name": "星星药水",
+    "rarity": "Common",
+    "potionClass": "Regent",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 3,
+    "desc": "获得 3 颗星辰。",
+    "effects": [
+      {
+        "op": "gain_stars",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "id": "potion_of_doom",
+    "name": "灾厄药水",
+    "rarity": "Common",
+    "potionClass": "Necrobinder",
+    "target": "SingleEnemy",
+    "icon": "potion_fear",
+    "value": 33,
+    "desc": "给予目标敌人 33 层厄运。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 33,
+        "param": "Doom"
+      }
+    ]
+  },
+  {
+    "id": "focus_potion",
+    "name": "集中药水",
+    "rarity": "Common",
+    "potionClass": "Defect",
+    "target": "Self",
+    "icon": "potion_dexterity",
+    "value": 2,
+    "desc": "获得 2 点集中。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 2,
+        "param": "Focus"
+      }
+    ]
+  },
+  {
+    "id": "blessing_of_the_forge",
+    "name": "熔炉的祝福",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_strength",
+    "value": 1,
+    "desc": "在本场战斗中升级手牌中的所有牌。",
+    "effects": [
+      {
+        "op": "upgrade_hand",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "clarity_extract",
+    "name": "明晰提取物",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "抽 1 张牌。接下来的 3 个回合开始时，额外抽 1 张牌。",
+    "effects": [
+      {
+        "op": "draw",
+        "value": 1
+      },
+      {
+        "op": "gain_power",
+        "value": 3,
+        "param": "Clarity"
+      }
+    ]
+  },
+  {
+    "id": "cure_all",
+    "name": "痊愈药水",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 1,
+    "desc": "获得 1 点能量，抽 2 张牌。",
+    "effects": [
+      {
+        "op": "gain_energy",
+        "value": 1
+      },
+      {
+        "op": "draw",
+        "value": 2
+      }
+    ]
+  },
+  {
+    "id": "duplicator",
+    "name": "复制药水",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 1,
+    "desc": "本回合打出的下一张牌额外打出 1 次。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "Duplication"
+      }
+    ]
+  },
+  {
+    "id": "fortifier",
+    "name": "固化药水",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_block",
+    "value": 3,
+    "desc": "将你当前的格挡翻三倍。",
+    "effects": [
+      {
+        "op": "multiply_block",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "id": "fysh_oil",
+    "name": "异鱼之油",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_dexterity",
+    "value": 1,
+    "desc": "获得 1 点力量和 1 点敏捷。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "Strength"
+      },
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "Dexterity"
+      }
+    ]
+  },
+  {
+    "id": "gamblers_brew",
+    "name": "赌徒特酿",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "弃置任意数量的牌，然后抽等量的牌。",
+    "effects": [
+      {
+        "op": "discard_and_draw",
+        "value": 0,
+        "param": "any"
+      }
+    ]
+  },
+  {
+    "id": "heart_of_iron",
+    "name": "铁心药水",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_block",
+    "value": 7,
+    "desc": "获得 7 层镀层。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 7,
+        "param": "Plating"
+      }
+    ]
+  },
+  {
+    "id": "liquid_bronze",
+    "name": "流动铜液",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_block",
+    "value": 3,
+    "desc": "获得 3 点荆棘。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 3,
+        "param": "Thorns"
+      }
+    ]
+  },
+  {
+    "id": "potion_of_binding",
+    "name": "缚魂药水",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "AllEnemies",
+    "icon": "potion_weak",
+    "value": 1,
+    "desc": "给予所有敌人 1 层虚弱和 1 层易伤。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 1,
+        "param": "Weak"
+      },
+      {
+        "op": "apply_power",
+        "value": 1,
+        "param": "Vulnerable"
+      }
+    ]
+  },
+  {
+    "id": "powdered_demise",
+    "name": "消亡粉末",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "SingleEnemy",
+    "icon": "potion_fear",
+    "value": 9,
+    "desc": "使目标敌人在其每个回合结束时失去 9 点生命。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 9,
+        "param": "Demise"
+      }
+    ]
+  },
+  {
+    "id": "radiant_tincture",
+    "name": "明耀酊剂",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 1,
+    "desc": "获得 1 点能量。接下来的 3 个回合开始时，额外获得 1 点能量。",
+    "effects": [
+      {
+        "op": "gain_energy",
+        "value": 1
+      },
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "NextTurnEnergy"
+      }
+    ]
+  },
+  {
+    "id": "regen_potion",
+    "name": "再生药水",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_blood",
+    "value": 5,
+    "desc": "获得 5 层再生。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 5,
+        "param": "Regen"
+      }
+    ]
+  },
+  {
+    "id": "stable_serum",
+    "name": "稳定血清",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_block",
+    "value": 2,
+    "desc": "在 2 个回合内保留你的手牌。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 2,
+        "param": "RetainHand"
+      }
+    ]
+  },
+  {
+    "id": "touch_of_insanity",
+    "name": "癫狂之触",
+    "rarity": "Uncommon",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_fear",
+    "value": 1,
+    "desc": "选择手牌中的 1 张牌，其在本场战斗中可免费打出。",
+    "effects": [
+      {
+        "op": "make_card_free_in_hand",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ashwater",
+    "name": "灰水",
+    "rarity": "Uncommon",
+    "potionClass": "Ironclad",
+    "target": "Self",
+    "icon": "potion_fire",
+    "value": 1,
+    "desc": "消耗手牌中任意数量的牌。",
+    "effects": [
+      {
+        "op": "exhaust_hand",
+        "value": 0,
+        "param": "any"
+      }
+    ]
+  },
+  {
+    "id": "cunning_potion",
+    "name": "狡诈药水",
+    "rarity": "Uncommon",
+    "potionClass": "Silent",
+    "target": "Self",
+    "icon": "potion_weak",
+    "value": 3,
+    "desc": "将 3 张已升级的小刀加入手牌。",
+    "effects": [
+      {
+        "op": "add_temp_card",
+        "value": 3,
+        "param": "shiv"
+      }
+    ]
+  },
+  {
+    "id": "kings_courage",
+    "name": "王之勇气",
+    "rarity": "Uncommon",
+    "potionClass": "Regent",
+    "target": "Self",
+    "icon": "potion_strength",
+    "value": 15,
+    "desc": "锻造 15。",
+    "effects": [
+      {
+        "op": "forge",
+        "value": 15
+      }
+    ]
+  },
+  {
+    "id": "bone_brew",
+    "name": "骨头酿",
+    "rarity": "Uncommon",
+    "potionClass": "Necrobinder",
+    "target": "Self",
+    "icon": "potion_block",
+    "value": 15,
+    "desc": "召唤 15 点奥斯蒂。",
+    "effects": [
+      {
+        "op": "summon",
+        "value": 15
+      }
+    ]
+  },
+  {
+    "id": "potion_of_capacity",
+    "name": "扩容药水",
+    "rarity": "Uncommon",
+    "potionClass": "Defect",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 2,
+    "desc": "获得 2 个充能球栏位。",
+    "effects": [
+      {
+        "op": "gain_orb_slots",
+        "value": 2
+      }
+    ]
+  },
+  {
+    "id": "beetle_juice",
+    "name": "甲虫汁",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "SingleEnemy",
+    "icon": "potion_weak",
+    "value": 30,
+    "desc": "在接下来的 4 个回合内，目标敌人的攻击伤害降低 30%。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 30,
+        "param": "shrink_enemy"
+      }
+    ]
+  },
+  {
+    "id": "bottled_potential",
+    "name": "瓶装潜能",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 5,
+    "desc": "将所有牌洗入抽牌堆，然后抽 5 张牌。",
+    "effects": [
+      {
+        "op": "shuffle_all_to_draw",
+        "value": 0
+      },
+      {
+        "op": "draw",
+        "value": 5
+      }
+    ]
+  },
+  {
+    "id": "distilled_chaos",
+    "name": "精炼混沌",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 3,
+    "desc": "打出抽牌堆顶的 3 张牌。",
+    "effects": [
+      {
+        "op": "play_top_draw_pile",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "id": "droplet_of_precognition",
+    "name": "预知之滴",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "从抽牌堆中选择 1 张牌加入手牌。",
+    "effects": [
+      {
+        "op": "seek_from_draw",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "entropic_brew",
+    "name": "混沌药水",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_fairy",
+    "value": 0,
+    "desc": "用随机药水填满所有空的药水栏位。",
+    "effects": [
+      {
+        "op": "fill_empty_potion_slots",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "fairy_potion",
+    "name": "瓶中精灵",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Passive",
+    "icon": "potion_fairy",
+    "value": 30,
+    "desc": "当你将要受到致命伤害时，自动消耗此药水并回复至最大生命值的 30%。",
+    "effects": [
+      {
+        "op": "prevent_death_heal_percent",
+        "value": 30
+      }
+    ]
+  },
+  {
+    "id": "fruit_juice",
+    "name": "果汁",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_blood",
+    "value": 5,
+    "desc": "最大生命值提高 5。",
+    "effects": [
+      {
+        "op": "gain_max_hp",
+        "value": 5
+      }
+    ]
+  },
+  {
+    "id": "gigantification_potion",
+    "name": "超巨化药水",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_strength",
+    "value": 3,
+    "desc": "你打出的下一张攻击牌造成三倍伤害。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "TripleAttack"
+      }
+    ]
+  },
+  {
+    "id": "liquid_memories",
+    "name": "液态记忆",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 1,
+    "desc": "从弃牌堆中选择 1 张牌放入手牌，本回合其耗能变为 0。",
+    "effects": [
+      {
+        "op": "retrieve_from_discard",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "lucky_tonic",
+    "name": "幸运补剂",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_fairy",
+    "value": 1,
+    "desc": "获得 1 层缓冲。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "Buffer"
+      }
+    ]
+  },
+  {
+    "id": "mazaleths_gift",
+    "name": "马萨雷斯的赠礼",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_strength",
+    "value": 1,
+    "desc": "获得 1 层仪式。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "Ritual"
+      }
+    ]
+  },
+  {
+    "id": "orobic_acid",
+    "name": "欧洛巴斯之酸",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 3,
+    "desc": "将随机的攻击牌、技能牌和能力牌各 1 张加入手牌，本回合均可免费打出。",
+    "effects": [
+      {
+        "op": "add_random_by_type",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "shackling_potion",
+    "name": "镣铐药水",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "AllEnemies",
+    "icon": "potion_weak",
+    "value": 7,
+    "desc": "本回合所有敌人失去 7 点力量。",
+    "effects": [
+      {
+        "op": "apply_power",
+        "value": 7,
+        "param": "TemporaryStrengthLoss"
+      }
+    ]
+  },
+  {
+    "id": "ship_in_a_bottle",
+    "name": "瓶中船",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_block",
+    "value": 10,
+    "desc": "获得 10 点格挡。下回合开始时获得 10 点格挡。",
+    "effects": [
+      {
+        "op": "gain_block",
+        "value": 10
+      },
+      {
+        "op": "gain_power",
+        "value": 10,
+        "param": "NextTurnBlock"
+      }
+    ]
+  },
+  {
+    "id": "snecko_oil",
+    "name": "异蛇之油",
+    "rarity": "Rare",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 7,
+    "desc": "抽 7 张牌。本回合随机化手牌中所有牌的耗能。",
+    "effects": [
+      {
+        "op": "draw",
+        "value": 7
+      },
+      {
+        "op": "randomize_hand_cost",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "soldiers_stew",
+    "name": "士兵炖汤",
+    "rarity": "Rare",
+    "potionClass": "Ironclad",
+    "target": "Self",
+    "icon": "potion_strength",
+    "value": 1,
+    "desc": "本场战斗中所有名称包含“打击”的牌获得 1 层重放。",
+    "effects": [
+      {
+        "op": "grant_keyword_to_matching",
+        "value": 1,
+        "param": "Replay"
+      }
+    ]
+  },
+  {
+    "id": "ghost_in_a_jar",
+    "name": "罐装幽灵",
+    "rarity": "Rare",
+    "potionClass": "Silent",
+    "target": "Self",
+    "icon": "potion_fairy",
+    "value": 1,
+    "desc": "获得 1 层无实体。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 1,
+        "param": "Intangible"
+      }
+    ]
+  },
+  {
+    "id": "cosmic_concoction",
+    "name": "宇宙药剂",
+    "rarity": "Rare",
+    "potionClass": "Regent",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 3,
+    "desc": "将 3 张已升级的随机无色牌加入手牌。",
+    "effects": [
+      {
+        "op": "add_random_colorless",
+        "value": 3
+      }
+    ]
+  },
+  {
+    "id": "pot_of_ghouls",
+    "name": "尸鬼瓮",
+    "rarity": "Rare",
+    "potionClass": "Necrobinder",
+    "target": "Self",
+    "icon": "potion_fear",
+    "value": 2,
+    "desc": "将 2 张灵魂加入手牌。",
+    "effects": [
+      {
+        "op": "add_temp_card",
+        "value": 2,
+        "param": "soul"
+      }
+    ]
+  },
+  {
+    "id": "essence_of_darkness",
+    "name": "黑暗精华",
+    "rarity": "Rare",
+    "potionClass": "Defect",
+    "target": "Self",
+    "icon": "potion_fear",
+    "value": 1,
+    "desc": "为每个充能球栏位生成 1 个黑暗充能球。",
+    "effects": [
+      {
+        "op": "channel_per_slot",
+        "value": 0,
+        "param": "Dark"
+      }
+    ]
+  },
+  {
+    "id": "ambergris",
+    "name": "龙涎香",
+    "rarity": "Special",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_fairy",
+    "value": 50,
+    "desc": "回复最大生命值的 50%。若在战斗中使用，额外获得 1 个回合。",
+    "effects": [
+      {
+        "op": "heal_percent",
+        "value": 50
+      },
+      {
+        "op": "extra_turn_if_combat",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "foul_potion",
+    "name": "污浊药水",
+    "rarity": "Special",
+    "potionClass": "All",
+    "target": "AllEnemies",
+    "icon": "potion_weak",
+    "value": 12,
+    "desc": "对所有人（包括你自己）造成 12 点伤害。也可在商店扔给商人以换取 100 金币。",
+    "effects": [
+      {
+        "op": "deal_damage",
+        "value": 12,
+        "param": "Everyone"
+      },
+      {
+        "op": "special_throw_at_merchant",
+        "value": 100
+      }
+    ]
+  },
+  {
+    "id": "glowwater_potion",
+    "name": "发光水",
+    "rarity": "Special",
+    "potionClass": "All",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 10,
+    "desc": "消耗所有手牌，然后抽 10 张牌。",
+    "effects": [
+      {
+        "op": "exhaust_hand",
+        "value": 0,
+        "param": "all"
+      },
+      {
+        "op": "draw",
+        "value": 10
+      }
+    ]
+  },
+  {
+    "id": "potion_shaped_rock",
+    "name": "药水形状的石头",
+    "rarity": "Special",
+    "potionClass": "All",
+    "target": "SingleEnemy",
+    "icon": "potion_fire",
+    "value": 15,
+    "desc": "对目标敌人造成 15 点伤害。",
+    "effects": [
+      {
+        "op": "deal_damage",
+        "value": 15,
+        "param": "SingleEnemy"
+      }
+    ]
+  },
+  {
+    "id": "em_potion",
+    "name": "元素精通药剂",
+    "rarity": "Common",
+    "potionClass": "Lumine",
+    "target": "Self",
+    "icon": "potion_dexterity",
+    "value": 4,
+    "desc": "获得 4 点元素精通。",
+    "effects": [
+      {
+        "op": "gain_power",
+        "value": 4,
+        "param": "ElementalMastery"
+      }
+    ]
+  },
+  {
+    "id": "prism_reaction_potion",
+    "name": "七曜融合药水",
+    "rarity": "Uncommon",
+    "potionClass": "Lumine",
+    "target": "Self",
+    "icon": "potion_energy",
+    "value": 1,
+    "desc": "对全体敌人随机附着 2 种 2U 基础元素并触发扩散。",
+    "effects": [
+      {
+        "op": "lumine_prism_swirl",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "statue_blessing_potion",
+    "name": "神像恩泽药剂",
+    "rarity": "Rare",
+    "potionClass": "Lumine",
+    "target": "Self",
+    "icon": "potion_swift",
+    "value": 3,
+    "desc": "生成 3 枚草原核，获得 2 点能量并抽 2 张牌。",
+    "effects": [
+      {
+        "op": "gain_dendro_cores",
+        "value": 3
+      },
+      {
+        "op": "gain_energy",
+        "value": 2
+      },
+      {
+        "op": "draw",
+        "value": 2
+      }
+    ]
+  }
 ]

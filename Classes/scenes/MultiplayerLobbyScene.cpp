@@ -1,9 +1,11 @@
 #include "scenes/MultiplayerLobbyScene.h"
 #include "core/generic/Random.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/AudioManager.h"
 #include "ui/SpriteAnimator.h"
 #include "ui/TouchInputField.h"
 #include "ui/UiTheme.h"
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <sstream>
@@ -15,13 +17,25 @@ namespace spire {
 
 namespace {
 
+bool fileExistsLobby(const std::string& path) {
+    return FileUtils::getInstance()->isFileExist(path);
+}
+
 std::string heroRelicPath(CharacterClass cls) {
+    std::string preferred;
     switch (cls) {
-        case CharacterClass::Ironclad:    return "images/relics/relic_burning_blood.png";
-        case CharacterClass::Silent:      return "images/relics/relic_ring_of_the_snake.png";
-        case CharacterClass::Necrobinder: return "images/relics/relic_bound_phylactery.png";
-        case CharacterClass::Regent:      return "images/relics/relic_crown_of_stars.png";
+        case CharacterClass::Ironclad:    preferred = "images/relics/relic_burning_blood.png"; break;
+        case CharacterClass::Silent:      preferred = "images/relics/relic_ring_of_the_snake.png"; break;
+        case CharacterClass::Necrobinder: preferred = "images/relics/relic_bound_phylactery.png"; break;
+        case CharacterClass::Regent:      preferred = "images/relics/relic_crown_of_stars.png"; break;
+        case CharacterClass::Defect:      preferred = "images/relics/relic_cracked_core.png"; break;
+        case CharacterClass::Fool:        preferred = "images/relics/relic_song_bow.png"; break;
+        case CharacterClass::Lumine:      preferred = "images/relics/relic_statue_resonance.png"; break;
     }
+    if (!preferred.empty() && fileExistsLobby(preferred)) return preferred;
+    if (cls == CharacterClass::Defect) return "images/relics/relic_crown_of_stars.png";
+    if (cls == CharacterClass::Fool) return "images/relics/relic_ring_of_the_snake.png";
+    if (cls == CharacterClass::Lumine) return "images/relics/relic_crown_of_stars.png";
     return "images/relics/relic_burning_blood.png";
 }
 
@@ -31,6 +45,9 @@ Color3B heroColor(CharacterClass cls) {
         case CharacterClass::Silent:      return theme::kGreenText;
         case CharacterClass::Necrobinder: return Color3B(206, 152, 255);
         case CharacterClass::Regent:      return Color3B(130, 214, 255);
+        case CharacterClass::Defect:      return Color3B(108, 232, 255);
+        case CharacterClass::Fool:        return Color3B(255, 206, 108);
+        case CharacterClass::Lumine:      return Color3B(236, 228, 255);
     }
     return theme::kCreamText;
 }
@@ -40,9 +57,20 @@ const char* heroShortDesc(CharacterClass cls) {
         case CharacterClass::Ironclad:    return "80 HP · 燃烧之血：战后回 6 血。擅长力量爆发与高额格挡。";
         case CharacterClass::Silent:      return "70 HP · 蛇之戒指：首回合多抽 2 牌。擅长剧毒与小刀连击。";
         case CharacterClass::Necrobinder: return "66 HP · 束魂护符匣：每回合召唤奥斯蒂。擅长厄运与召唤护主。";
-        case CharacterClass::Regent:      return "75 HP · 星辰王冠：开局获 3 星辰。擅长星辰资源与锻造兵器。";
+        case CharacterClass::Regent:      return "75 HP · 神圣王权：开局获 3 星辰。擅长星辰资源与锻造兵器。";
+        case CharacterClass::Defect:      return "75 HP · 破损核心：开局引导闪电球。擅长充能球与集中连携。";
+        case CharacterClass::Fool:        return "77 HP · 歌谣长弓：擅长箭矢射击、瞄准穿刺与拔矢回收爆发。";
+        case CharacterClass::Lumine:      return "74 HP · 七天神像的共鸣：操控七元素附着与全部元素反应连携。";
     }
     return "";
+}
+
+std::string runMetaSummary() {
+    const auto& r = SceneNavigator::instance().run();
+    const std::string branch = r.useFixedAct1Branch()
+                                   ? (r.act1BranchPref() == ActId::Underdocks ? "第一幕: 暗港" : "第一幕: 密林")
+                                   : "第一幕: 随机(密林/暗港)";
+    return branch + "  ·  进阶 A" + std::to_string(r.ascensionLevel());
 }
 
 } // namespace
@@ -69,6 +97,8 @@ bool MultiplayerLobbyScene::init() {
     bg->setPosition(Vec2(640.0f, 360.0f));
     bg->setColor(Color3B(165, 175, 200));
     addChild(bg, 0);
+
+    AudioManager::instance().playBgm("bgm_lobby", true);
 
     auto* headerShadow = UiTheme::makeLabel("多人联机大厅 (2-4人)", 38.0f, Color3B(12, 10, 14));
     headerShadow->setPosition(Vec2(642.0f, 666.0f));
@@ -890,9 +920,14 @@ void MultiplayerLobbyScene::buildWaitingRoom(const LobbyState& st) {
                        ? ("邀请IP: " + ips[0] + ":" + std::to_string(st.port) + "   (同机测试可用 127.0.0.1:" + std::to_string(st.port) + ")")
                        : ("已连接端口: " + std::to_string(st.port));
     }
-    addrInfo += "   ·   当前人数: " + std::to_string(connCount) + " / " + std::to_string(kMaxCoopPlayers);
-    auto* infoLbl = UiTheme::makeLabel(addrInfo, net_->isCloudRelay() ? 18.0f : 15.5f,
+    addrInfo += "   ·   当前人数: " + std::to_string(connCount) + " / " + std::to_string(kMaxCoopPlayers) +
+                "   ·   " + runMetaSummary();
+    auto* infoLbl = UiTheme::makeLabel(addrInfo, net_->isCloudRelay() ? 16.5f : 14.5f,
                                        net_->isCloudRelay() ? theme::kGoldText : theme::kBlueText);
+    infoLbl->setDimensions(900.0f, 26.0f);
+    infoLbl->setHorizontalAlignment(TextHAlignment::CENTER);
+    infoLbl->setVerticalAlignment(TextVAlignment::CENTER);
+    infoLbl->setOverflow(Label::Overflow::SHRINK);
     infoLbl->setPosition(Vec2(640.0f, 520.0f));
     contentLayer_->addChild(infoLbl, 3);
 
@@ -1000,12 +1035,17 @@ void MultiplayerLobbyScene::buildCharacterSelect(const LobbyState& st) {
     leftPanel->setOpacity(235);
     contentLayer_->addChild(leftPanel, 1);
 
-    auto* leftTitle = UiTheme::makeLabel("选择你的角色", 24.0f, theme::kGoldText);
+    auto* leftTitle = UiTheme::makeLabel("选择你的角色  ·  " + runMetaSummary(), 21.0f, theme::kGoldText);
+    leftTitle->setDimensions(640.0f, 30.0f);
+    leftTitle->setHorizontalAlignment(TextHAlignment::CENTER);
+    leftTitle->setVerticalAlignment(TextVAlignment::CENTER);
+    leftTitle->setOverflow(Label::Overflow::SHRINK);
     leftTitle->setPosition(Vec2(398.0f, 566.0f));
     contentLayer_->addChild(leftTitle, 3);
 
-    heroShowcase_ = UiTheme::makeSpriteOrFallback("images/sprites/hero_ironclad.png", Size(200, 220), Color4B::GRAY);
-    heroShowcase_->setPosition(Vec2(210.0f, 404.0f));
+    heroShowcase_ = UiTheme::makeSpriteOrFallback("images/sprites/hero_ironclad.png", Size(280, 280), Color4B::GRAY);
+    heroShowcase_->setAnchorPoint(Vec2(0.5f, 0.0f));
+    heroShowcase_->setPosition(Vec2(210.0f, 304.0f));
     contentLayer_->addChild(heroShowcase_, 4);
 
     heroNameLabel_ = UiTheme::makeLabel("", 30.0f, theme::kGoldText);
@@ -1039,44 +1079,97 @@ void MultiplayerLobbyScene::buildCharacterSelect(const LobbyState& st) {
     charDescLabel_->setPosition(Vec2(342.0f, 330.0f));
     contentLayer_->addChild(charDescLabel_, 4);
 
-    // 4 Hero Selection Crests
-    static constexpr CharacterClass kClasses[4] = {
+    // 7 Hero Selection Crests cleanly aligned inside leftPanel (x = 96..700)
+    static constexpr CharacterClass kClasses[7] = {
         CharacterClass::Ironclad,
         CharacterClass::Silent,
         CharacterClass::Necrobinder,
-        CharacterClass::Regent
+        CharacterClass::Regent,
+        CharacterClass::Defect,
+        CharacterClass::Fool,
+        CharacterClass::Lumine
     };
-    const char* kTex[4] = {
+    const char* kTex[7] = {
         "images/ui/char_btn_ironclad.png",
         "images/ui/char_btn_silent.png",
         "images/ui/char_btn_necrobinder.png",
-        "images/ui/char_btn_regent.png"
+        "images/ui/char_btn_regent.png",
+        "images/ui/char_btn_defect.png",
+        "images/ui/char_btn_fool.png",
+        "images/ui/char_btn_lumine.png"
     };
-    const char* kLabels[4] = {"铁甲战士", "静谧猎手", "亡灵契约", "星穹摄政"};
+    const char* kLabels[7] = {"铁甲战士", "静默猎手", "亡灵契约", "储君", "故障机", "弄臣", "荧"};
+    const char* kFallbackGlyphs[7] = {"铁", "猎", "亡", "君", "机", "弄", "荧"};
+    const Color4F kFallbackFill[7] = {
+        Color4F(0.46f, 0.14f, 0.12f, 0.96f),
+        Color4F(0.10f, 0.34f, 0.22f, 0.96f),
+        Color4F(0.28f, 0.14f, 0.42f, 0.96f),
+        Color4F(0.12f, 0.24f, 0.48f, 0.96f),
+        Color4F(0.10f, 0.32f, 0.46f, 0.96f),
+        Color4F(0.40f, 0.24f, 0.10f, 0.96f),
+        Color4F(0.24f, 0.32f, 0.48f, 0.96f)
+    };
+    const Color4F kFallbackBorder[7] = {
+        Color4F(0.95f, 0.56f, 0.34f, 0.95f),
+        Color4F(0.44f, 0.92f, 0.62f, 0.95f),
+        Color4F(0.78f, 0.52f, 1.0f, 0.95f),
+        Color4F(0.56f, 0.82f, 1.0f, 0.95f),
+        Color4F(0.38f, 0.90f, 1.0f, 0.95f),
+        Color4F(1.0f, 0.78f, 0.34f, 0.95f),
+        Color4F(0.95f, 0.90f, 0.65f, 0.95f)
+    };
 
     crestRing_ = UiTheme::makeSpriteOrFallback("images/map/map_ring.png", Size(88, 88), Color4B::YELLOW);
-    crestRing_->setScale(0.84f);
+    crestRing_->setScale(0.68f);
     crestRing_->runAction(RepeatForever::create(RotateBy::create(12.0f, 360.0f)));
     contentLayer_->addChild(crestRing_, 3);
 
-    for (int i = 0; i < 4; ++i) {
-        const Vec2 pos(170.0f + i * 150.0f, 224.0f);
-        auto* btn = ui::Button::create(kTex[i], kTex[i]);
-        btn->setPosition(pos);
-        btn->setScale(0.50f);
-        btn->setEnabled(!myReady);
-        if (myReady) btn->setOpacity(150);
+    for (int i = 0; i < 7; ++i) {
+        const Vec2 pos(138.0f + i * 86.0f, 224.0f);
         const CharacterClass cls = kClasses[i];
-        btn->addClickEventListener([this, cls](Ref*) {
+        auto onPickHero = [this, cls](Ref*) {
+            AudioManager::instance().playSfx("ui_click");
             if (net_ && net_->setLocalHero(cls)) {
                 localPreviewHero_ = cls;
                 updateHeroShowcase(cls);
                 lastLobbySig_.clear();
             }
-        });
-        contentLayer_->addChild(btn, 4);
+        };
 
-        auto* lbl = UiTheme::makeLabel(kLabels[i], 14.0f, heroColor(cls));
+        if (fileExistsLobby(kTex[i])) {
+            auto* btn = ui::Button::create(kTex[i], kTex[i]);
+            btn->setPosition(pos);
+            const float bw = std::max(32.0f, btn->getContentSize().width);
+            btn->setScale(56.0f / bw);
+            btn->setEnabled(!myReady);
+            if (myReady) btn->setOpacity(150);
+            btn->addClickEventListener(onPickHero);
+            contentLayer_->addChild(btn, 4);
+        } else {
+            auto* crestDraw = DrawNode::create();
+            crestDraw->drawSolidCircle(pos, 26.0f, 0.0f, 24, kFallbackFill[i]);
+            crestDraw->drawCircle(pos, 26.0f, 0.0f, 24, false, kFallbackBorder[i]);
+            if (myReady) crestDraw->setOpacity(150);
+            contentLayer_->addChild(crestDraw, 3);
+
+            auto* btn = ui::Button::create();
+            btn->setContentSize(Size(56.0f, 56.0f));
+            btn->ignoreContentAdaptWithSize(false);
+            btn->setPosition(pos);
+            btn->setEnabled(!myReady);
+            auto* gLbl = UiTheme::makeLabel(kFallbackGlyphs[i], 22.0f, Color3B::WHITE);
+            gLbl->setPosition(Vec2(28.0f, 28.0f));
+            if (myReady) gLbl->setOpacity(150);
+            btn->addChild(gLbl, 1);
+            btn->addClickEventListener(onPickHero);
+            contentLayer_->addChild(btn, 4);
+        }
+
+        auto* lbl = UiTheme::makeLabel(kLabels[i], 13.0f, heroColor(cls));
+        lbl->setDimensions(92.0f, 20.0f);
+        lbl->setHorizontalAlignment(TextHAlignment::CENTER);
+        lbl->setVerticalAlignment(TextVAlignment::CENTER);
+        lbl->setOverflow(Label::Overflow::SHRINK);
         lbl->setPosition(Vec2(pos.x, 174.0f));
         contentLayer_->addChild(lbl, 4);
 
@@ -1086,6 +1179,7 @@ void MultiplayerLobbyScene::buildCharacterSelect(const LobbyState& st) {
     }
 
     auto* confirmBtn = UiTheme::makeButton(myReady ? "取消确认 (重新选角)" : "确认角色", Size(260.0f, 48.0f), [this, myReady]() {
+        AudioManager::instance().playSfx("ui_click");
         if (net_) {
             net_->setLocalReady(!myReady);
             lastLobbySig_.clear();
@@ -1179,22 +1273,33 @@ void MultiplayerLobbyScene::updateHeroShowcase(CharacterClass cls) {
     if (!heroShowcase_) return;
     heroShowcase_->stopAllActions();
     const std::string heroKey = characterSpriteKey(cls);
+    const std::string heroTex = "images/sprites/" + heroKey + ".png";
+    Color3B tint = Color3B::WHITE;
+    if (!fileExistsLobby(heroTex)) {
+        if (cls == CharacterClass::Defect) tint = Color3B(168, 226, 255);
+        else if (cls == CharacterClass::Fool) tint = Color3B(255, 222, 168);
+    }
+    heroShowcase_->setColor(tint);
     bool animated = false;
+    heroShowcase_->setAnchorPoint(Vec2(0.5f, 0.0f));
+    heroShowcase_->setPosition(Vec2(210.0f, 304.0f));
     if (const auto* spec = SpriteAnimLibrary::instance().findActor(heroKey)) {
         if (auto* idleFrame = SpriteAnimLibrary::instance().buildIdleFrame(*spec)) {
             heroShowcase_->setSpriteFrame(idleFrame);
-            heroShowcase_->setScale(0.76f * (224.0f / std::max(120.0f, spec->frameH)));
+            const float baseScale = 0.85f * (256.0f / std::max(120.0f, spec->frameH));
+            heroShowcase_->setScale(baseScale);
             if (auto* clip = SpriteAnimLibrary::instance().buildClipAction(*spec, "idle", 0.85f)) {
                 heroShowcase_->runAction(RepeatForever::create(clip));
                 animated = true;
             }
         }
     }
-    if (!animated) {
+    if (!animated && fileExistsLobby("images/sprites/" + heroKey + ".png")) {
         if (auto* tex = Director::getInstance()->getTextureCache()->addImage("images/sprites/" + heroKey + ".png")) {
             heroShowcase_->setTexture(tex);
             heroShowcase_->setTextureRect(Rect(Vec2::ZERO, tex->getContentSize()));
-            heroShowcase_->setScale(0.72f);
+            const float baseScale = 0.74f * (280.0f / std::max(120.0f, tex->getContentSize().height));
+            heroShowcase_->setScale(baseScale);
         }
     }
     if (heroNameLabel_) {
@@ -1205,15 +1310,20 @@ void MultiplayerLobbyScene::updateHeroShowcase(CharacterClass cls) {
         heroMetaLabel_->setString("最大生命: " + std::to_string(characterMaxHp(cls)) + "  ·  初始金币: 99");
     }
     if (starterRelicIcon_) {
-        if (auto* tex = Director::getInstance()->getTextureCache()->addImage(heroRelicPath(cls))) {
-            starterRelicIcon_->setTexture(tex);
+        const std::string rPath = heroRelicPath(cls);
+        if (fileExistsLobby(rPath)) {
+            if (auto* tex = Director::getInstance()->getTextureCache()->addImage(rPath)) {
+                starterRelicIcon_->setTexture(tex);
+            }
         }
     }
     if (starterRelicLabel_) {
         if (cls == CharacterClass::Ironclad) starterRelicLabel_->setString("燃烧之血：战后回复 6 HP");
         else if (cls == CharacterClass::Silent) starterRelicLabel_->setString("蛇之戒指：首回合多抽 2 张牌");
         else if (cls == CharacterClass::Necrobinder) starterRelicLabel_->setString("束魂护符匣：每回合召唤 1 点奥斯蒂");
-        else starterRelicLabel_->setString("星辰王冠：战斗开始获 3 颗星辰");
+        else if (cls == CharacterClass::Regent) starterRelicLabel_->setString("神圣王权：战斗开始获 3 颗星辰");
+        else if (cls == CharacterClass::Defect) starterRelicLabel_->setString("破损核心：战斗开始引导 1 个闪电球");
+        else starterRelicLabel_->setString("歌谣长弓：开局获箭矢，擅长射击与拔矢");
     }
     if (charDescLabel_) {
         charDescLabel_->setString(heroShortDesc(cls));

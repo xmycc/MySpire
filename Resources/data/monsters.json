@@ -1,80 +1,6923 @@
 [
-  {"id":"jaw_worm","name":"大颚虫","tier":"Normal","minHp":40,"maxHp":44,"sprite":"enemy_jawworm","scale":1.0},
-  {"id":"cultist","name":"邪教徒","tier":"Normal","minHp":48,"maxHp":54,"sprite":"enemy_cultist","scale":1.0},
-  {"id":"red_louse","name":"红虱","tier":"Normal","minHp":10,"maxHp":15,"sprite":"enemy_red_louse","scale":0.85},
-  {"id":"green_louse","name":"绿虱","tier":"Normal","minHp":11,"maxHp":17,"sprite":"enemy_green_louse","scale":0.85},
-  {"id":"acid_slime_m","name":"中型酸液史莱姆","tier":"Normal","minHp":28,"maxHp":32,"sprite":"enemy_acid_slime_m","scale":0.95},
-  {"id":"acid_slime_l","name":"大型酸液史莱姆","tier":"Normal","minHp":65,"maxHp":69,"sprite":"enemy_acid_slime_l","scale":1.1},
-  {"id":"spike_slime_m","name":"中型尖刺史莱姆","tier":"Normal","minHp":28,"maxHp":32,"sprite":"enemy_spike_slime_m","scale":0.95},
-  {"id":"spike_slime_l","name":"大型尖刺史莱姆","tier":"Normal","minHp":64,"maxHp":70,"sprite":"enemy_spike_slime_l","scale":1.1},
-  {"id":"fungi_beast","name":"真菌兽","tier":"Normal","minHp":22,"maxHp":28,"sprite":"enemy_fungibeast","scale":0.95},
-  {"id":"looter","name":"强盗","tier":"Normal","minHp":44,"maxHp":48,"sprite":"enemy_looter","scale":1.0},
-
-  {"id":"gremlin_nob","name":"地精大块头","tier":"Elite","minHp":82,"maxHp":86,"sprite":"enemy_gremlin_nob","scale":1.1},
-  {"id":"lagavulin","name":"乐加维林","tier":"Elite","minHp":109,"maxHp":111,"sprite":"enemy_lagavulin","scale":1.1},
-  {"id":"sentry","name":"哨卫","tier":"Elite","minHp":38,"maxHp":42,"sprite":"enemy_sentry","scale":0.95},
-
-  {"id":"slime_boss","name":"史莱姆老大","tier":"Boss","minHp":140,"maxHp":140,"sprite":"enemy_boss_slime","scale":1.15},
-  {"id":"the_guardian","name":"守护者","tier":"Boss","minHp":240,"maxHp":240,"sprite":"enemy_boss_guardian","scale":1.15},
-  {"id":"hexaghost","name":"六火亡魂","tier":"Boss","minHp":250,"maxHp":250,"sprite":"enemy_boss_hexaghost","scale":1.15},
-
-  {"id":"vine_shambler","name":"蔓生蹒跚者","tier":"Normal","minHp":46,"maxHp":52,"sprite":"enemy_vine_shambler","scale":1.0},
-  {"id":"fogmog","name":"迷雾蛙魔","tier":"Normal","minHp":40,"maxHp":46,"sprite":"enemy_fogmog","scale":0.95},
-  {"id":"mawler","name":"裂颚兽","tier":"Normal","minHp":52,"maxHp":58,"sprite":"enemy_mawler","scale":1.05},
-  {"id":"crab_spider","name":"蟹螯蛛","tier":"Normal","minHp":38,"maxHp":44,"sprite":"enemy_crab_spider","scale":0.95},
-  {"id":"seapunk","name":"海盗畸客","tier":"Normal","minHp":44,"maxHp":50,"sprite":"enemy_seapunk","scale":1.0},
-
-  {"id":"byrdonis","name":"羽龙卫","tier":"Elite","minHp":92,"maxHp":98,"sprite":"enemy_byrdonis","scale":1.1},
-  {"id":"coral_swarm","name":"珊瑚虫群","tier":"Elite","minHp":86,"maxHp":94,"sprite":"enemy_coral_swarm","scale":1.08},
-  {"id":"kin_follower","name":"教团追随者","tier":"Normal","minHp":56,"maxHp":60,"sprite":"enemy_kin_follower","scale":0.92},
-
-  {"id":"ceremonial_beast","name":"仪祭巨兽","tier":"Boss","minHp":252,"maxHp":252,"sprite":"enemy_boss_ceremonial_beast","scale":1.18},
-  {"id":"kin_priest","name":"血裔祭司","tier":"Boss","minHp":190,"maxHp":190,"sprite":"enemy_boss_kin_priest","scale":1.12},
-  {"id":"waterfall_giant","name":"瀑布巨像","tier":"Boss","minHp":240,"maxHp":240,"sprite":"enemy_boss_waterfall_giant","scale":1.18},
-
-  {"id":"blue_slaver","name":"蓝衣奴隶贩","tier":"Normal","minHp":46,"maxHp":50,"sprite":"enemy_blue_slaver","scale":1.0},
-  {"id":"red_slaver","name":"红衣奴隶贩","tier":"Normal","minHp":46,"maxHp":50,"sprite":"enemy_red_slaver","scale":1.0},
-  {"id":"mad_gremlin","name":"疯狂地精","tier":"Normal","minHp":20,"maxHp":24,"sprite":"enemy_mad_gremlin","scale":0.85},
-  {"id":"sneaky_gremlin","name":"卑鄙地精","tier":"Normal","minHp":10,"maxHp":14,"sprite":"enemy_sneaky_gremlin","scale":0.82},
-  {"id":"shield_gremlin","name":"护盾地精","tier":"Normal","minHp":12,"maxHp":15,"sprite":"enemy_shield_gremlin","scale":0.86},
-  {"id":"gremlin_wizard","name":"地精法师","tier":"Normal","minHp":23,"maxHp":25,"sprite":"enemy_gremlin_wizard","scale":0.88},
-  {"id":"snapping_jaxfruit","name":"噬咬棘果","tier":"Normal","minHp":42,"maxHp":48,"sprite":"enemy_snapping_jaxfruit","scale":0.98},
-  {"id":"shrinker_beetle","name":"衰弱甲虫","tier":"Normal","minHp":44,"maxHp":50,"sprite":"enemy_shrinker_beetle","scale":0.96},
-  {"id":"cubex_construct","name":"魔方构装体","tier":"Normal","minHp":46,"maxHp":52,"sprite":"enemy_cubex_construct","scale":0.98},
-  {"id":"fossil_stalker","name":"化石潜行兽","tier":"Normal","minHp":40,"maxHp":46,"sprite":"enemy_fossil_stalker","scale":0.96},
-  {"id":"bygone_effigy","name":"远古神像","tier":"Elite","minHp":95,"maxHp":102,"sprite":"enemy_bygone_effigy","scale":1.12},
-  {"id":"terror_eel","name":"深渊雷鳗","tier":"Elite","minHp":90,"maxHp":98,"sprite":"enemy_terror_eel","scale":1.12},
-
-  {"id":"byrd","name":"异鸟","tier":"Normal","act":2,"minHp":25,"maxHp":31,"sprite":"enemy_byrdonis","scale":0.78,"tint":[178,224,255]},
-  {"id":"chosen","name":"天选者","tier":"Normal","act":2,"minHp":95,"maxHp":99,"sprite":"enemy_cultist","scale":1.08,"tint":[178,196,255]},
-  {"id":"shelled_parasite","name":"带壳寄生虫","tier":"Normal","act":2,"minHp":68,"maxHp":72,"sprite":"enemy_shrinker_beetle","scale":1.08,"tint":[255,190,148]},
-  {"id":"spheric_guardian","name":"球形守护者","tier":"Normal","act":2,"minHp":20,"maxHp":20,"sprite":"enemy_cubex_construct","scale":1.05,"tint":[145,220,255]},
-  {"id":"snake_plant","name":"蛇花","tier":"Normal","act":2,"minHp":75,"maxHp":79,"sprite":"enemy_vine_shambler","scale":1.06,"tint":[156,245,168]},
-  {"id":"centurion","name":"百夫长","tier":"Normal","act":2,"minHp":76,"maxHp":80,"sprite":"enemy_blue_slaver","scale":1.10,"tint":[240,185,120]},
-  {"id":"mystic","name":"秘术师","tier":"Normal","act":2,"minHp":48,"maxHp":56,"sprite":"enemy_gremlin_wizard","scale":1.05,"tint":[162,216,255]},
-  {"id":"snecko","name":"异蛇","tier":"Normal","act":2,"minHp":114,"maxHp":120,"sprite":"enemy_terror_eel","scale":1.08,"tint":[145,250,152]},
-  {"id":"gremlin_leader","name":"地精首领","tier":"Elite","act":2,"minHp":140,"maxHp":148,"sprite":"enemy_gremlin_nob","scale":1.12,"tint":[255,158,132]},
-  {"id":"book_of_stabbing","name":"凌迟之书","tier":"Elite","act":2,"minHp":160,"maxHp":164,"sprite":"enemy_snapping_jaxfruit","scale":1.08,"tint":[225,138,162]},
-  {"id":"taskmaster","name":"工头奴隶主","tier":"Elite","act":2,"minHp":54,"maxHp":60,"sprite":"enemy_red_slaver","scale":1.12,"tint":[255,166,145]},
-  {"id":"bronze_orb","name":"青铜宝珠","tier":"Normal","act":2,"minHp":52,"maxHp":58,"sprite":"enemy_sentry","scale":0.85,"tint":[245,198,118]},
-  {"id":"bronze_automaton","name":"青铜机械傀儡","tier":"Boss","act":2,"minHp":300,"maxHp":300,"sprite":"enemy_boss_guardian","scale":1.20,"tint":[245,196,115]},
-  {"id":"the_champ","name":"第一勇士","tier":"Boss","act":2,"minHp":420,"maxHp":420,"sprite":"enemy_boss_ceremonial_beast","scale":1.18,"tint":[255,182,126]},
-  {"id":"torch_head","name":"火炬头","tier":"Normal","act":2,"minHp":38,"maxHp":40,"sprite":"enemy_mad_gremlin","scale":0.86,"tint":[155,255,175]},
-  {"id":"the_collector","name":"收藏家","tier":"Boss","act":2,"minHp":282,"maxHp":282,"sprite":"enemy_boss_kin_priest","scale":1.18,"tint":[168,245,185]},
-
-  {"id":"orb_walker","name":"球体行者","tier":"Normal","act":3,"minHp":90,"maxHp":96,"sprite":"enemy_cubex_construct","scale":1.08,"tint":[255,152,188]},
-  {"id":"spiker","name":"尖刺造物","tier":"Normal","act":3,"minHp":42,"maxHp":56,"sprite":"enemy_sentry","scale":0.94,"tint":[255,204,132]},
-  {"id":"repulsor","name":"斥力造物","tier":"Normal","act":3,"minHp":29,"maxHp":35,"sprite":"enemy_fogmog","scale":0.92,"tint":[142,208,255]},
-  {"id":"exploder","name":"自爆造物","tier":"Normal","act":3,"minHp":30,"maxHp":30,"sprite":"enemy_red_louse","scale":1.02,"tint":[255,126,126]},
-  {"id":"writhing_mass","name":"扭曲肉块","tier":"Normal","act":3,"minHp":160,"maxHp":160,"sprite":"enemy_coral_swarm","scale":1.15,"tint":[208,140,255]},
-  {"id":"darkling","name":"小黑","tier":"Normal","act":3,"minHp":48,"maxHp":56,"sprite":"enemy_crab_spider","scale":0.92,"tint":[138,142,196]},
-  {"id":"transient","name":"瞬息者","tier":"Normal","act":3,"minHp":999,"maxHp":999,"sprite":"enemy_bygone_effigy","scale":1.15,"tint":[164,178,242]},
-  {"id":"giant_head","name":"巨首","tier":"Elite","act":3,"minHp":500,"maxHp":500,"sprite":"enemy_boss_waterfall_giant","scale":1.18,"tint":[192,168,240]},
-  {"id":"nemesis","name":"天罚使","tier":"Elite","act":3,"minHp":185,"maxHp":185,"sprite":"enemy_boss_hexaghost","scale":1.08,"tint":[165,245,172]},
-  {"id":"dagger_minion","name":"魔剑匕首","tier":"Normal","act":3,"minHp":20,"maxHp":25,"sprite":"enemy_sneaky_gremlin","scale":0.82,"tint":[175,248,195]},
-  {"id":"reptomancer","name":"蛇女召唤师","tier":"Elite","act":3,"minHp":180,"maxHp":190,"sprite":"enemy_red_slaver","scale":1.14,"tint":[168,242,155]},
-  {"id":"awakened_one","name":"觉醒者","tier":"Boss","act":3,"minHp":300,"maxHp":300,"sprite":"enemy_byrdonis","scale":1.24,"tint":[152,216,255]},
-  {"id":"time_eater","name":"时光吞噬者","tier":"Boss","act":3,"minHp":456,"maxHp":456,"sprite":"enemy_fogmog","scale":1.24,"tint":[198,158,255]},
-  {"id":"donu","name":"多努","tier":"Boss","act":3,"minHp":250,"maxHp":250,"sprite":"enemy_boss_slime","scale":1.10,"tint":[255,198,125]},
-  {"id":"deca","name":"德卡","tier":"Boss","act":3,"minHp":250,"maxHp":250,"sprite":"enemy_bygone_effigy","scale":1.10,"tint":[142,208,255]}
+  {
+    "id": "assassin_ruby_raider",
+    "name": "劫掠者刺客",
+    "tier": "Normal",
+    "minHp": 18,
+    "maxHp": 23,
+    "ascMinHp": 19,
+    "ascMaxHp": 24,
+    "sprite": "enemy_looter",
+    "scale": 0.9,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Killshot",
+        "intent": "Attack",
+        "damage": 10,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "axe_ruby_raider",
+    "name": "劫掠者斧手",
+    "tier": "Normal",
+    "minHp": 20,
+    "maxHp": 22,
+    "ascMinHp": 21,
+    "ascMaxHp": 23,
+    "sprite": "enemy_blue_slaver",
+    "scale": 0.92,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Swing",
+        "intent": "AttackDefend",
+        "damage": 5,
+        "hits": 1,
+        "block": 5,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Big Swing",
+        "intent": "Attack",
+        "damage": 12,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "brute_ruby_raider",
+    "name": "劫掠者暴徒",
+    "tier": "Normal",
+    "minHp": 30,
+    "maxHp": 33,
+    "ascMinHp": 31,
+    "ascMaxHp": 34,
+    "sprite": "enemy_red_slaver",
+    "scale": 0.98,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Beat",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Clap",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      }
+    ]
+  },
+  {
+    "id": "crossbow_ruby_raider",
+    "name": "劫掠者弩手",
+    "tier": "Normal",
+    "minHp": 18,
+    "maxHp": 21,
+    "ascMinHp": 19,
+    "ascMaxHp": 22,
+    "sprite": "enemy_sneaky_gremlin",
+    "scale": 0.92,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Reload",
+        "intent": "Defend",
+        "damage": 0,
+        "hits": 0,
+        "block": 3,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Fire!",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "cubex_construct",
+    "name": "方柱构装体",
+    "tier": "Normal",
+    "minHp": 65,
+    "maxHp": 65,
+    "ascMinHp": 70,
+    "ascMaxHp": 70,
+    "sprite": "enemy_cubex_construct",
+    "scale": 0.98,
+    "act": 1,
+    "actIds": [
+      "overgrowth",
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "startPowers": [
+      {
+        "power": "Artifact",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Charge Up",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Repeater Blast",
+        "intent": "AttackBuff",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Expel Blast",
+        "intent": "Attack",
+        "damage": 5,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "eye_with_teeth",
+    "name": "利齿之眼",
+    "tier": "Normal",
+    "minHp": 6,
+    "maxHp": 6,
+    "ascMinHp": 6,
+    "ascMaxHp": 6,
+    "sprite": "enemy_fogmog",
+    "scale": 0.65,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Illusion",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Distract",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "dazed",
+        "statusCount": 3
+      }
+    ]
+  },
+  {
+    "id": "flyconid",
+    "name": "飞蝇菌子",
+    "tier": "Normal",
+    "minHp": 47,
+    "maxHp": 49,
+    "ascMinHp": 51,
+    "ascMaxHp": 53,
+    "sprite": "enemy_fungibeast",
+    "scale": 0.92,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Weakening Spores",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 3,
+        "maxConsecutive": 2,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Frail Spores",
+        "intent": "AttackDebuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 2,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Smash",
+        "intent": "Attack",
+        "damage": 11,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "fogmog",
+    "name": "雾菇",
+    "tier": "Normal",
+    "minHp": 74,
+    "maxHp": 74,
+    "ascMinHp": 78,
+    "ascMaxHp": 78,
+    "sprite": "enemy_fogmog",
+    "scale": 0.95,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "summonId": "eye_with_teeth",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Illusory Spores",
+        "intent": "Summon",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "eye_with_teeth",
+        "summonCount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Thwack",
+        "intent": "AttackBuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 4,
+        "maxConsecutive": 1,
+        "buffPower": "Strength",
+        "buffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Headbutt",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 6,
+        "maxConsecutive": 1
+      }
+    ]
+  },
+  {
+    "id": "fuzzy_wurm_crawler",
+    "name": "毛绒伏地虫",
+    "tier": "Normal",
+    "minHp": 55,
+    "maxHp": 57,
+    "ascMinHp": 58,
+    "ascMaxHp": 59,
+    "sprite": "enemy_jawworm",
+    "scale": 0.96,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Acid Goop",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Inhale",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 7
+      }
+    ]
+  },
+  {
+    "id": "inklet",
+    "name": "墨宝",
+    "tier": "Normal",
+    "minHp": 11,
+    "maxHp": 17,
+    "ascMinHp": 12,
+    "ascMaxHp": 18,
+    "sprite": "enemy_crab_spider",
+    "scale": 0.8,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Slippery",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Jab",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Windup Punch",
+        "intent": "Attack",
+        "damage": 2,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Piercing Gaze",
+        "intent": "Attack",
+        "damage": 10,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "leaf_slime_m",
+    "name": "树叶史莱姆（中）",
+    "tier": "Normal",
+    "minHp": 32,
+    "maxHp": 35,
+    "ascMinHp": 33,
+    "ascMaxHp": 36,
+    "sprite": "enemy_acid_slime_m",
+    "scale": 0.95,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Clump Shot",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Sticky Shot",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "statusCardId": "slimed",
+        "statusCount": 2
+      }
+    ]
+  },
+  {
+    "id": "leaf_slime_s",
+    "name": "树叶史莱姆（小）",
+    "tier": "Normal",
+    "minHp": 11,
+    "maxHp": 15,
+    "ascMinHp": 12,
+    "ascMaxHp": 16,
+    "sprite": "enemy_acid_slime_m",
+    "scale": 0.72,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Tackle",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Goop",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "statusCardId": "slimed",
+        "statusCount": 1
+      }
+    ]
+  },
+  {
+    "id": "mawler",
+    "name": "蛮兽",
+    "tier": "Normal",
+    "minHp": 72,
+    "maxHp": 72,
+    "ascMinHp": 76,
+    "ascMaxHp": 76,
+    "sprite": "enemy_mawler",
+    "scale": 1.05,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Rip and Tear",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Roar",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 3
+      },
+      {
+        "moveId": 3,
+        "name": "Claw",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "nibbit",
+    "name": "小啃兽",
+    "tier": "Normal",
+    "minHp": 42,
+    "maxHp": 46,
+    "ascMinHp": 44,
+    "ascMaxHp": 48,
+    "sprite": "enemy_nibbit",
+    "scale": 0.92,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Butt",
+        "intent": "Attack",
+        "damage": 12,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Hesitant Slice",
+        "intent": "AttackDefend",
+        "damage": 6,
+        "hits": 1,
+        "block": 5,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Hiss",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "shrinker_beetle",
+    "name": "缩小甲虫",
+    "tier": "Normal",
+    "minHp": 38,
+    "maxHp": 40,
+    "ascMinHp": 40,
+    "ascMaxHp": 42,
+    "sprite": "enemy_shrinker_beetle",
+    "scale": 0.96,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Shrinker",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "shrink_enemy",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Chomp",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Stomp",
+        "intent": "Attack",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "slithering_strangler",
+    "name": "蛇行扼杀者",
+    "tier": "Normal",
+    "minHp": 53,
+    "maxHp": 55,
+    "ascMinHp": 54,
+    "ascMaxHp": 56,
+    "sprite": "enemy_vine_shambler",
+    "scale": 0.98,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Constrict",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Constrict",
+        "debuffAmount": 3
+      },
+      {
+        "moveId": 2,
+        "name": "Thwack",
+        "intent": "AttackDefend",
+        "damage": 7,
+        "hits": 1,
+        "block": 5,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Lash",
+        "intent": "Attack",
+        "damage": 12,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "snapping_jaxfruit",
+    "name": "闪光贾克斯果",
+    "tier": "Normal",
+    "minHp": 31,
+    "maxHp": 33,
+    "ascMinHp": 34,
+    "ascMaxHp": 36,
+    "sprite": "enemy_snapping_jaxfruit",
+    "scale": 0.98,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Energy Orb",
+        "intent": "AttackBuff",
+        "damage": 3,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "tracker_ruby_raider",
+    "name": "劫掠者追踪手",
+    "tier": "Normal",
+    "minHp": 21,
+    "maxHp": 25,
+    "ascMinHp": 22,
+    "ascMaxHp": 26,
+    "sprite": "enemy_shield_gremlin",
+    "scale": 0.92,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Track",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Unleash the Hounds",
+        "intent": "Attack",
+        "damage": 1,
+        "hits": 8,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "twig_slime_m",
+    "name": "树枝史莱姆（中）",
+    "tier": "Normal",
+    "minHp": 26,
+    "maxHp": 28,
+    "ascMinHp": 27,
+    "ascMaxHp": 29,
+    "sprite": "enemy_spike_slime_m",
+    "scale": 0.92,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Chomp",
+        "intent": "Attack",
+        "damage": 11,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Sticky Shot",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "slimed",
+        "statusCount": 1
+      }
+    ]
+  },
+  {
+    "id": "twig_slime_s",
+    "name": "树枝史莱姆（小）",
+    "tier": "Normal",
+    "minHp": 7,
+    "maxHp": 11,
+    "ascMinHp": 8,
+    "ascMaxHp": 12,
+    "sprite": "enemy_spike_slime_m",
+    "scale": 0.7,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Tackle",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "vine_shambler",
+    "name": "藤蔓蹒跚者",
+    "tier": "Normal",
+    "minHp": 61,
+    "maxHp": 61,
+    "ascMinHp": 64,
+    "ascMaxHp": 64,
+    "sprite": "enemy_vine_shambler",
+    "scale": 1.0,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Swipe",
+        "intent": "Attack",
+        "damage": 6,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Grasping Vines",
+        "intent": "AttackDebuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Tangled",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Chomp",
+        "intent": "Attack",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "wriggler",
+    "name": "扭动虫",
+    "tier": "Normal",
+    "minHp": 17,
+    "maxHp": 21,
+    "ascMinHp": 18,
+    "ascMaxHp": 22,
+    "sprite": "enemy_red_louse",
+    "scale": 0.82,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Nasty Bite",
+        "intent": "Attack",
+        "damage": 6,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Wriggle",
+        "intent": "StrongDebuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2,
+        "statusCardId": "infection",
+        "statusCount": 1
+      }
+    ]
+  },
+  {
+    "id": "calcified_cultist",
+    "name": "钙化邪教徒",
+    "tier": "Normal",
+    "minHp": 38,
+    "maxHp": 41,
+    "ascMinHp": 39,
+    "ascMaxHp": 42,
+    "sprite": "enemy_cultist",
+    "scale": 0.98,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Incantation",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Ritual",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Dark Strike",
+        "intent": "Attack",
+        "damage": 9,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "corpse_slug",
+    "name": "噬尸蛞蝓",
+    "tier": "Normal",
+    "minHp": 25,
+    "maxHp": 27,
+    "ascMinHp": 27,
+    "ascMaxHp": 29,
+    "sprite": "enemy_corpse_slug",
+    "scale": 0.85,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Ravenous",
+        "amount": 4
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Whip Slap",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Glomp",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Goop",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "damp_cultist",
+    "name": "潮湿邪教徒",
+    "tier": "Normal",
+    "minHp": 51,
+    "maxHp": 53,
+    "ascMinHp": 52,
+    "ascMaxHp": 54,
+    "sprite": "enemy_cultist",
+    "scale": 1.02,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Incantation",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Ritual",
+        "buffAmount": 5
+      },
+      {
+        "moveId": 2,
+        "name": "Dark Strike",
+        "intent": "Attack",
+        "damage": 1,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "fossil_stalker",
+    "name": "化石追踪者",
+    "tier": "Normal",
+    "minHp": 51,
+    "maxHp": 53,
+    "ascMinHp": 54,
+    "ascMaxHp": 56,
+    "sprite": "enemy_fossil_stalker",
+    "scale": 0.96,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "startPowers": [
+      {
+        "power": "Suck",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Latch",
+        "intent": "Attack",
+        "damage": 12,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Tackle",
+        "intent": "AttackDebuff",
+        "damage": 9,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Lash",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "gremlin_merc",
+    "name": "地精佣兵",
+    "tier": "Normal",
+    "minHp": 47,
+    "maxHp": 49,
+    "ascMinHp": 51,
+    "ascMaxHp": 53,
+    "sprite": "enemy_gremlin_nob",
+    "scale": 1.0,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Surprise",
+        "amount": 1
+      },
+      {
+        "power": "Thievery",
+        "amount": 20
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Gimme",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Double Smash",
+        "intent": "AttackDebuff",
+        "damage": 6,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Hehe",
+        "intent": "AttackBuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "fat_gremlin",
+    "name": "胖地精",
+    "tier": "Normal",
+    "minHp": 13,
+    "maxHp": 17,
+    "ascMinHp": 14,
+    "ascMaxHp": 18,
+    "sprite": "enemy_mad_gremlin",
+    "scale": 0.82,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Spawned",
+        "intent": "Stun",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Flee",
+        "intent": "Escape",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "sneaky_gremlin",
+    "name": "卑鄙地精",
+    "tier": "Normal",
+    "minHp": 10,
+    "maxHp": 14,
+    "ascMinHp": 11,
+    "ascMaxHp": 15,
+    "sprite": "enemy_sneaky_gremlin",
+    "scale": 0.82,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Spawned",
+        "intent": "Stun",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Tackle",
+        "intent": "Attack",
+        "damage": 9,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "haunted_ship",
+    "name": "幽灵船",
+    "tier": "Normal",
+    "minHp": 63,
+    "maxHp": 63,
+    "ascMinHp": 67,
+    "ascMaxHp": 67,
+    "sprite": "enemy_haunted_ship",
+    "scale": 1.02,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Haunt",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 3,
+        "statusCardId": "dazed",
+        "statusCount": 5
+      },
+      {
+        "moveId": 2,
+        "name": "Swipe",
+        "intent": "Attack",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Stomp",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "living_fog",
+    "name": "活雾",
+    "tier": "Normal",
+    "minHp": 80,
+    "maxHp": 80,
+    "ascMinHp": 82,
+    "ascMaxHp": 82,
+    "sprite": "enemy_fogmog",
+    "scale": 1.05,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "summonId": "gas_bomb",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Advanced Gas",
+        "intent": "AttackDebuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Smoggy",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Bloat",
+        "intent": "Summon",
+        "damage": 5,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "gas_bomb",
+        "summonCount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Super Gas Blast",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "gas_bomb",
+    "name": "气态炸弹",
+    "tier": "Normal",
+    "minHp": 7,
+    "maxHp": 7,
+    "ascMinHp": 8,
+    "ascMaxHp": 8,
+    "sprite": "enemy_sentry",
+    "scale": 0.72,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Minion",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Explode",
+        "intent": "Unknown",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "punch_construct",
+    "name": "拳击构装体",
+    "tier": "Normal",
+    "minHp": 55,
+    "maxHp": 55,
+    "ascMinHp": 60,
+    "ascMaxHp": 60,
+    "sprite": "enemy_cubex_construct",
+    "scale": 0.96,
+    "act": 1,
+    "actIds": [
+      "underdocks",
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Artifact",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "READY",
+        "intent": "Defend",
+        "damage": 0,
+        "hits": 0,
+        "block": 10,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Fast Punch",
+        "intent": "AttackDebuff",
+        "damage": 5,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Strong Punch",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "seapunk",
+    "name": "海洋混混",
+    "tier": "Normal",
+    "minHp": 44,
+    "maxHp": 46,
+    "ascMinHp": 47,
+    "ascMaxHp": 49,
+    "sprite": "enemy_seapunk",
+    "scale": 1.0,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Sea Kick",
+        "intent": "Attack",
+        "damage": 11,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Spinning Kick",
+        "intent": "Attack",
+        "damage": 2,
+        "hits": 4,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Bubble Burp",
+        "intent": "DefendBuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 7,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Strength",
+        "debuffAmount": 1,
+        "buffPower": "Strength",
+        "buffAmount": 1
+      }
+    ]
+  },
+  {
+    "id": "sewer_clam",
+    "name": "下水道蚌",
+    "tier": "Normal",
+    "minHp": 56,
+    "maxHp": 56,
+    "ascMinHp": 58,
+    "ascMaxHp": 58,
+    "sprite": "enemy_crab_spider",
+    "scale": 1.0,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Plating",
+        "amount": 8
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Jet",
+        "intent": "Attack",
+        "damage": 10,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Pressurize",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 4
+      }
+    ]
+  },
+  {
+    "id": "sludge_spinner",
+    "name": "淤泥旋螺",
+    "tier": "Normal",
+    "minHp": 37,
+    "maxHp": 39,
+    "ascMinHp": 41,
+    "ascMaxHp": 42,
+    "sprite": "enemy_acid_slime_m",
+    "scale": 0.95,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Oil Spray",
+        "intent": "AttackDebuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "debuffPower": "Weak",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Slam",
+        "intent": "Attack",
+        "damage": 11,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Rage",
+        "intent": "AttackBuff",
+        "damage": 6,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      }
+    ]
+  },
+  {
+    "id": "toadpole",
+    "name": "蟾蜍蝌蚪",
+    "tier": "Normal",
+    "minHp": 21,
+    "maxHp": 25,
+    "ascMinHp": 22,
+    "ascMaxHp": 26,
+    "sprite": "enemy_toadpole",
+    "scale": 0.82,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Spike Spit",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Whirl",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Spiken",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Thorns",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "two_tailed_rat",
+    "name": "双尾鼠",
+    "tier": "Normal",
+    "minHp": 17,
+    "maxHp": 21,
+    "ascMinHp": 18,
+    "ascMaxHp": 22,
+    "sprite": "enemy_red_louse",
+    "scale": 0.82,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "summonId": "two_tailed_rat",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Scratch",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Disease Bite",
+        "intent": "Attack",
+        "damage": 6,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Screech",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 4,
+        "name": "Call for Backup",
+        "intent": "Summon",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "two_tailed_rat",
+        "summonCount": 1
+      }
+    ]
+  },
+  {
+    "id": "bowlbug_rock",
+    "name": "盛碗虫（石）",
+    "tier": "Normal",
+    "minHp": 45,
+    "maxHp": 48,
+    "ascMinHp": 46,
+    "ascMaxHp": 49,
+    "sprite": "enemy_shrinker_beetle",
+    "scale": 0.96,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Imbalanced",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Headbutt",
+        "intent": "Attack",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Dizzy",
+        "intent": "Stun",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "bowlbug_egg",
+    "name": "盛碗虫（卵）",
+    "tier": "Normal",
+    "minHp": 21,
+    "maxHp": 22,
+    "ascMinHp": 23,
+    "ascMaxHp": 24,
+    "sprite": "enemy_red_louse",
+    "scale": 0.82,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Bite",
+        "intent": "AttackDefend",
+        "damage": 7,
+        "hits": 1,
+        "block": 7,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "bowlbug_silk",
+    "name": "盛碗虫（丝）",
+    "tier": "Normal",
+    "minHp": 40,
+    "maxHp": 43,
+    "ascMinHp": 41,
+    "ascMaxHp": 44,
+    "sprite": "enemy_green_louse",
+    "scale": 0.88,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Thrash",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Spin Web",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 1
+      }
+    ]
+  },
+  {
+    "id": "bowlbug_nectar",
+    "name": "盛碗虫（蜜）",
+    "tier": "Normal",
+    "minHp": 35,
+    "maxHp": 38,
+    "ascMinHp": 36,
+    "ascMaxHp": 39,
+    "sprite": "enemy_fungibeast",
+    "scale": 0.88,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Thrash",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Buff",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 15
+      }
+    ]
+  },
+  {
+    "id": "chomper",
+    "name": "啃咬机",
+    "tier": "Normal",
+    "minHp": 60,
+    "maxHp": 64,
+    "ascMinHp": 63,
+    "ascMaxHp": 67,
+    "sprite": "enemy_snapping_jaxfruit",
+    "scale": 0.96,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Artifact",
+        "amount": 2
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Clamp",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Screech",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "dazed",
+        "statusCount": 3
+      }
+    ]
+  },
+  {
+    "id": "exoskeleton",
+    "name": "外骨骼虫",
+    "tier": "Normal",
+    "minHp": 24,
+    "maxHp": 28,
+    "ascMinHp": 25,
+    "ascMaxHp": 29,
+    "sprite": "enemy_crab_spider",
+    "scale": 0.85,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Hard to Kill",
+        "amount": 9
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Skitter",
+        "intent": "Attack",
+        "damage": 1,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Mandibles",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Enrage",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "hunter_killer",
+    "name": "猎人杀手",
+    "tier": "Normal",
+    "minHp": 121,
+    "maxHp": 121,
+    "ascMinHp": 126,
+    "ascMaxHp": 126,
+    "sprite": "enemy_mawler",
+    "scale": 1.08,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Tenderizing Goop",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Tender",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Bite",
+        "intent": "Attack",
+        "damage": 17,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Puncture",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 3,
+        "block": 0,
+        "weight": 2,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "louse_progenitor",
+    "name": "虱虫之祖",
+    "tier": "Normal",
+    "minHp": 134,
+    "maxHp": 136,
+    "ascMinHp": 138,
+    "ascMaxHp": 141,
+    "sprite": "enemy_red_louse",
+    "scale": 1.15,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "CurlUp",
+        "amount": 14
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Web Cannon",
+        "intent": "AttackDebuff",
+        "damage": 9,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Curl and Grow",
+        "intent": "DefendBuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 14,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 5
+      },
+      {
+        "moveId": 3,
+        "name": "Pounce",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "mysterious_knight",
+    "name": "神秘骑士",
+    "tier": "Normal",
+    "minHp": 101,
+    "maxHp": 101,
+    "ascMinHp": 108,
+    "ascMaxHp": 108,
+    "sprite": "enemy_blue_slaver",
+    "scale": 1.06,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Strength",
+        "amount": 6
+      },
+      {
+        "power": "Plating",
+        "amount": 6
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Breaker",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 2,
+        "name": "Flail",
+        "intent": "Attack",
+        "damage": 9,
+        "hits": 2,
+        "block": 0,
+        "weight": 2,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Ram",
+        "intent": "Attack",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 2,
+        "maxConsecutive": 1
+      }
+    ]
+  },
+  {
+    "id": "myte",
+    "name": "异螨",
+    "tier": "Normal",
+    "minHp": 61,
+    "maxHp": 67,
+    "ascMinHp": 64,
+    "ascMaxHp": 69,
+    "sprite": "enemy_green_louse",
+    "scale": 0.95,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Toxic Cornucopia",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "toxic",
+        "statusCount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Bite",
+        "intent": "Attack",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Suck",
+        "intent": "AttackBuff",
+        "damage": 4,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "ovicopter",
+    "name": "直飞产卵虫",
+    "tier": "Normal",
+    "minHp": 124,
+    "maxHp": 130,
+    "ascMinHp": 126,
+    "ascMaxHp": 132,
+    "sprite": "enemy_ovicopter",
+    "scale": 1.08,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "summonId": "tough_egg",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Lay Eggs",
+        "intent": "Summon",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "tough_egg",
+        "summonCount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Smash",
+        "intent": "Attack",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Tenderizer",
+        "intent": "AttackDebuff",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Nutritional Paste",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      }
+    ]
+  },
+  {
+    "id": "tough_egg",
+    "name": "结实的卵",
+    "tier": "Normal",
+    "minHp": 14,
+    "maxHp": 18,
+    "ascMinHp": 15,
+    "ascMaxHp": 19,
+    "sprite": "enemy_acid_slime_m",
+    "scale": 0.72,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "summonId": "hatchling",
+    "startPowers": [
+      {
+        "power": "Hatch",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Hatch",
+        "intent": "Summon",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "hatchling",
+        "summonCount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Nibble",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "slumbering_beetle",
+    "name": "熟睡甲虫",
+    "tier": "Normal",
+    "minHp": 86,
+    "maxHp": 86,
+    "ascMinHp": 89,
+    "ascMaxHp": 89,
+    "sprite": "enemy_lagavulin",
+    "scale": 1.0,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Plating",
+        "amount": 15
+      },
+      {
+        "power": "Slumber",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Snore",
+        "intent": "Sleep",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Roll Out",
+        "intent": "AttackBuff",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "spiny_toad",
+    "name": "棘刺蟾蜍",
+    "tier": "Normal",
+    "minHp": 116,
+    "maxHp": 119,
+    "ascMinHp": 121,
+    "ascMaxHp": 124,
+    "sprite": "enemy_spiny_toad",
+    "scale": 1.05,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Protruding Spikes",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Thorns",
+        "buffAmount": 5
+      },
+      {
+        "moveId": 2,
+        "name": "Spike Explosion",
+        "intent": "Attack",
+        "damage": 23,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Tongue Lash",
+        "intent": "Attack",
+        "damage": 17,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "the_obscura",
+    "name": "胧光怪",
+    "tier": "Normal",
+    "minHp": 123,
+    "maxHp": 123,
+    "ascMinHp": 129,
+    "ascMaxHp": 129,
+    "sprite": "enemy_the_obscura",
+    "scale": 1.05,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "summonId": "parafright",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Illusion",
+        "intent": "Summon",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "parafright",
+        "summonCount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Piercing Gaze",
+        "intent": "Attack",
+        "damage": 10,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Wail",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "buffPower": "Strength",
+        "buffAmount": 3,
+        "buffAllMonsters": true
+      },
+      {
+        "moveId": 4,
+        "name": "Hardening Strike",
+        "intent": "AttackDefend",
+        "damage": 6,
+        "hits": 1,
+        "block": 6,
+        "weight": 1,
+        "maxConsecutive": 1
+      }
+    ]
+  },
+  {
+    "id": "parafright",
+    "name": "寄生惧魔",
+    "tier": "Normal",
+    "minHp": 21,
+    "maxHp": 21,
+    "ascMinHp": 21,
+    "ascMaxHp": 21,
+    "sprite": "enemy_crab_spider",
+    "scale": 0.82,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Illusion",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Slam",
+        "intent": "Attack",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "thieving_hopper",
+    "name": "偷窃草蜢",
+    "tier": "Normal",
+    "minHp": 79,
+    "maxHp": 79,
+    "ascMinHp": 84,
+    "ascMaxHp": 84,
+    "sprite": "enemy_looter",
+    "scale": 0.98,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Escape Artist",
+        "amount": 5
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Thievery",
+        "intent": "AttackDebuff",
+        "damage": 17,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Flutter",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Flutter",
+        "buffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Hat Trick",
+        "intent": "Attack",
+        "damage": 21,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Nab",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 5,
+        "name": "Escape",
+        "intent": "Escape",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "tunneler",
+    "name": "地道虫",
+    "tier": "Normal",
+    "minHp": 87,
+    "maxHp": 87,
+    "ascMinHp": 92,
+    "ascMaxHp": 92,
+    "sprite": "enemy_fossil_stalker",
+    "scale": 1.02,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Bite",
+        "intent": "Attack",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Burrow",
+        "intent": "DefendBuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 32,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Burrowed",
+        "buffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Attack from Below",
+        "intent": "Attack",
+        "damage": 23,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Emerging Strike",
+        "intent": "Stun",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "devoted_sculptor",
+    "name": "虔诚雕刻师",
+    "tier": "Normal",
+    "minHp": 162,
+    "maxHp": 162,
+    "ascMinHp": 172,
+    "ascMaxHp": 172,
+    "sprite": "enemy_cultist",
+    "scale": 1.08,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Forbidden Incantation",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Ritual",
+        "buffAmount": 9
+      },
+      {
+        "moveId": 2,
+        "name": "Savage",
+        "intent": "Attack",
+        "damage": 12,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "scroll_of_biting",
+    "name": "咬人卷轴",
+    "tier": "Normal",
+    "minHp": 31,
+    "maxHp": 38,
+    "ascMinHp": 32,
+    "ascMaxHp": 39,
+    "sprite": "enemy_scroll_of_biting",
+    "scale": 0.84,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Paper Cuts",
+        "amount": 2
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Chomp",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "More Teeth",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Chew",
+        "intent": "Attack",
+        "damage": 5,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "axebot",
+    "name": "巨斧机器人",
+    "tier": "Normal",
+    "minHp": 70,
+    "maxHp": 78,
+    "ascMinHp": 78,
+    "ascMaxHp": 86,
+    "sprite": "enemy_axebot",
+    "scale": 1.04,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Stock",
+        "amount": 2
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Boot Up",
+        "intent": "DefendBuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 10,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 2,
+        "name": "The One-Two",
+        "intent": "Attack",
+        "damage": 9,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Hammer Uppercut",
+        "intent": "AttackDebuff",
+        "damage": 12,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "fabricator",
+    "name": "组装师",
+    "tier": "Normal",
+    "minHp": 150,
+    "maxHp": 150,
+    "ascMinHp": 155,
+    "ascMaxHp": 155,
+    "sprite": "enemy_boss_guardian",
+    "scale": 1.12,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "summonId": "guardbot",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Fabricate",
+        "intent": "Summon",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "guardbot",
+        "summonCount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Fabricating Strike",
+        "intent": "Summon",
+        "damage": 18,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "summonId": "zapbot",
+        "summonCount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Disintegrate",
+        "intent": "Attack",
+        "damage": 11,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "zapbot",
+    "name": "电击机器人",
+    "tier": "Normal",
+    "minHp": 18,
+    "maxHp": 23,
+    "ascMinHp": 19,
+    "ascMaxHp": 24,
+    "sprite": "enemy_sentry",
+    "scale": 0.8,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "High Voltage",
+        "amount": 2
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Zap",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "stabbot",
+    "name": "戳刺机器人",
+    "tier": "Normal",
+    "minHp": 18,
+    "maxHp": 23,
+    "ascMinHp": 19,
+    "ascMaxHp": 24,
+    "sprite": "enemy_sneaky_gremlin",
+    "scale": 0.8,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Stab",
+        "intent": "AttackDebuff",
+        "damage": 11,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 1
+      }
+    ]
+  },
+  {
+    "id": "guardbot",
+    "name": "守护机器人",
+    "tier": "Normal",
+    "minHp": 16,
+    "maxHp": 20,
+    "ascMinHp": 17,
+    "ascMaxHp": 21,
+    "sprite": "enemy_shield_gremlin",
+    "scale": 0.82,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Guard",
+        "intent": "Defend",
+        "damage": 0,
+        "hits": 0,
+        "block": 15,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "noisebot",
+    "name": "噪音机器人",
+    "tier": "Normal",
+    "minHp": 18,
+    "maxHp": 23,
+    "ascMinHp": 19,
+    "ascMaxHp": 24,
+    "sprite": "enemy_gremlin_wizard",
+    "scale": 0.8,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Noise",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "dazed",
+        "statusCount": 2
+      }
+    ]
+  },
+  {
+    "id": "frog_knight",
+    "name": "青蛙骑士",
+    "tier": "Normal",
+    "minHp": 191,
+    "maxHp": 191,
+    "ascMinHp": 199,
+    "ascMaxHp": 199,
+    "sprite": "enemy_frog_knight",
+    "scale": 1.1,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Plating",
+        "amount": 15
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Tongue Lash",
+        "intent": "AttackDebuff",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Strike Down Evil",
+        "intent": "Attack",
+        "damage": 21,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "For the Queen",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 5
+      },
+      {
+        "moveId": 4,
+        "name": "Beetle Charge",
+        "intent": "Attack",
+        "damage": 35,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "globe_head",
+    "name": "电球头",
+    "tier": "Normal",
+    "minHp": 148,
+    "maxHp": 148,
+    "ascMinHp": 158,
+    "ascMaxHp": 158,
+    "sprite": "enemy_boss_hexaghost",
+    "scale": 1.05,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Galvanic",
+        "amount": 6
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Shocking Slap",
+        "intent": "AttackDebuff",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Thunder Strike",
+        "intent": "Attack",
+        "damage": 6,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Galvanic Burst",
+        "intent": "AttackBuff",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "owl_magistrate",
+    "name": "猫头鹰法官",
+    "tier": "Normal",
+    "minHp": 234,
+    "maxHp": 234,
+    "ascMinHp": 243,
+    "ascMaxHp": 243,
+    "sprite": "enemy_owl_magistrate",
+    "scale": 1.1,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Magistrate Scrutiny",
+        "intent": "Attack",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Peck Assault",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 6,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Judicial Flight",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Soar",
+        "buffAmount": 1
+      },
+      {
+        "moveId": 4,
+        "name": "Verdict",
+        "intent": "AttackDebuff",
+        "damage": 33,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 4
+      }
+    ]
+  },
+  {
+    "id": "slimed_berserker",
+    "name": "史莱姆狂战士",
+    "tier": "Normal",
+    "minHp": 266,
+    "maxHp": 266,
+    "ascMinHp": 276,
+    "ascMaxHp": 276,
+    "sprite": "enemy_boss_slime",
+    "scale": 1.15,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Vomit Ichor",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "slimed",
+        "statusCount": 10
+      },
+      {
+        "moveId": 2,
+        "name": "Furious Pummeling",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 4,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Leeching Hug",
+        "intent": "StrongDebuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 3,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 4,
+        "name": "Smother",
+        "intent": "Attack",
+        "damage": 30,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "living_shield",
+    "name": "活体盾",
+    "tier": "Normal",
+    "minHp": 55,
+    "maxHp": 55,
+    "ascMinHp": 65,
+    "ascMaxHp": 65,
+    "sprite": "enemy_shield_gremlin",
+    "scale": 1.0,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Rampart",
+        "amount": 25
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Shield Slam",
+        "intent": "Attack",
+        "damage": 6,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Smash",
+        "intent": "AttackBuff",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      }
+    ]
+  },
+  {
+    "id": "turret_operator",
+    "name": "高塔炮手",
+    "tier": "Normal",
+    "minHp": 41,
+    "maxHp": 41,
+    "ascMinHp": 51,
+    "ascMaxHp": 51,
+    "sprite": "enemy_sentry",
+    "scale": 0.96,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Unload!",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 5,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Loading",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 1
+      }
+    ]
+  },
+  {
+    "id": "the_lost",
+    "name": "失落之物",
+    "tier": "Normal",
+    "minHp": 93,
+    "maxHp": 93,
+    "ascMinHp": 99,
+    "ascMaxHp": 99,
+    "sprite": "enemy_bygone_effigy",
+    "scale": 1.0,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Possess Strength",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Debilitating Smog",
+        "intent": "StrongDebuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Strength",
+        "debuffAmount": -2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Eye Lasers",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "the_forgotten",
+    "name": "遗忘之物",
+    "tier": "Normal",
+    "minHp": 106,
+    "maxHp": 106,
+    "ascMinHp": 111,
+    "ascMaxHp": 111,
+    "sprite": "enemy_bygone_effigy",
+    "scale": 1.02,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Possess Speed",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Miasma",
+        "intent": "DefendBuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 8,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Dexterity",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Dread",
+        "intent": "Attack",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "bygone_effigy",
+    "name": "旧日雕像",
+    "tier": "Elite",
+    "minHp": 127,
+    "maxHp": 127,
+    "ascMinHp": 132,
+    "ascMaxHp": 132,
+    "sprite": "enemy_bygone_effigy",
+    "scale": 1.12,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "startPowers": [
+      {
+        "power": "Slow",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Sleep",
+        "intent": "Sleep",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Wake",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 10
+      },
+      {
+        "moveId": 3,
+        "name": "Slashes",
+        "intent": "Attack",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "byrdonis",
+    "name": "多尼斯异鸟",
+    "tier": "Elite",
+    "minHp": 81,
+    "maxHp": 84,
+    "ascMinHp": 90,
+    "ascMaxHp": 90,
+    "sprite": "enemy_byrdonis",
+    "scale": 1.1,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "startPowers": [
+      {
+        "power": "Territorial",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Swoop",
+        "intent": "Attack",
+        "damage": 17,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Peck",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "phrog_parasite",
+    "name": "异蛙寄生虫",
+    "tier": "Elite",
+    "minHp": 61,
+    "maxHp": 64,
+    "ascMinHp": 66,
+    "ascMaxHp": 68,
+    "sprite": "enemy_elite_phrog_parasite",
+    "scale": 1.08,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Infested",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Infect",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "infection",
+        "statusCount": 3
+      },
+      {
+        "moveId": 2,
+        "name": "Lash",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 4,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "phantasmal_gardener",
+    "name": "花园幽灵鳗",
+    "tier": "Elite",
+    "minHp": 26,
+    "maxHp": 31,
+    "ascMinHp": 27,
+    "ascMaxHp": 32,
+    "sprite": "enemy_terror_eel",
+    "scale": 0.88,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Skittish",
+        "amount": 6
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Bite",
+        "intent": "Attack",
+        "damage": 5,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Lash",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Flail",
+        "intent": "Attack",
+        "damage": 1,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Enlarge",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "skulking_colony",
+    "name": "鬼祟珊瑚群",
+    "tier": "Elite",
+    "minHp": 75,
+    "maxHp": 75,
+    "ascMinHp": 80,
+    "ascMaxHp": 80,
+    "sprite": "enemy_coral_swarm",
+    "scale": 1.08,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Hardened Shell",
+        "amount": 20
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Zoom",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Inertia",
+        "intent": "AttackBuff",
+        "damage": 9,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Piercing Stabs",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "terror_eel",
+    "name": "骇鳗",
+    "tier": "Elite",
+    "minHp": 140,
+    "maxHp": 140,
+    "ascMinHp": 150,
+    "ascMaxHp": 150,
+    "sprite": "enemy_terror_eel",
+    "scale": 1.12,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "startPowers": [
+      {
+        "power": "Shriek",
+        "amount": 70
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Crash",
+        "intent": "Attack",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Thrash",
+        "intent": "AttackBuff",
+        "damage": 3,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Vigor",
+        "buffAmount": 6
+      },
+      {
+        "moveId": 3,
+        "name": "Stun",
+        "intent": "Stun",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Terror",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 99
+      }
+    ]
+  },
+  {
+    "id": "decimillipede_segment",
+    "name": "残杀千足虫",
+    "tier": "Elite",
+    "minHp": 40,
+    "maxHp": 46,
+    "ascMinHp": 46,
+    "ascMaxHp": 52,
+    "sprite": "enemy_shrinker_beetle",
+    "scale": 0.96,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Reattach",
+        "amount": 25
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Bulk",
+        "intent": "AttackBuff",
+        "damage": 6,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Writhe",
+        "intent": "Attack",
+        "damage": 5,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Outgas",
+        "intent": "AttackDebuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 4,
+        "name": "Reattach",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "healAllies": 25
+      }
+    ]
+  },
+  {
+    "id": "entomancer",
+    "name": "蜂群术士",
+    "tier": "Elite",
+    "minHp": 145,
+    "maxHp": 145,
+    "ascMinHp": 155,
+    "ascMaxHp": 155,
+    "sprite": "enemy_coral_swarm",
+    "scale": 1.12,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Personal Hive",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Beeeees!",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 7,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Spear!",
+        "intent": "Attack",
+        "damage": 18,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Pheromone Spit",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Strength",
+        "debuffAmount": 1,
+        "buffPower": "Personal Hive",
+        "buffAmount": 1
+      }
+    ]
+  },
+  {
+    "id": "infested_prism",
+    "name": "感染棱柱",
+    "tier": "Elite",
+    "minHp": 161,
+    "maxHp": 161,
+    "ascMinHp": 171,
+    "ascMaxHp": 171,
+    "sprite": "enemy_cubex_construct",
+    "scale": 1.14,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Vital Spark",
+        "amount": 2
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Jab",
+        "intent": "Attack",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Radiate",
+        "intent": "AttackDefend",
+        "damage": 11,
+        "hits": 1,
+        "block": 16,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Whirlwind",
+        "intent": "Attack",
+        "damage": 5,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Pulsate",
+        "intent": "AttackDefend",
+        "damage": 8,
+        "hits": 1,
+        "block": 20,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Vital Spark",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "flail_knight",
+    "name": "连枷骑士",
+    "tier": "Elite",
+    "minHp": 101,
+    "maxHp": 101,
+    "ascMinHp": 108,
+    "ascMaxHp": 108,
+    "sprite": "enemy_blue_slaver",
+    "scale": 1.06,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Breaker",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 2,
+        "name": "Flail",
+        "intent": "Attack",
+        "damage": 9,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Ram",
+        "intent": "Attack",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "spectral_knight",
+    "name": "幽灵骑士",
+    "tier": "Elite",
+    "minHp": 93,
+    "maxHp": 93,
+    "ascMinHp": 97,
+    "ascMaxHp": 97,
+    "sprite": "enemy_cultist",
+    "scale": 1.04,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Hex",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Hex",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Soul Slash",
+        "intent": "Attack",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Soul Flame",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "magi_knight",
+    "name": "魔法骑士",
+    "tier": "Elite",
+    "minHp": 82,
+    "maxHp": 82,
+    "ascMinHp": 89,
+    "ascMaxHp": 89,
+    "sprite": "enemy_gremlin_wizard",
+    "scale": 1.04,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Power Shield",
+        "intent": "AttackDefend",
+        "damage": 6,
+        "hits": 1,
+        "block": 5,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Dampen",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Dampen",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Ram",
+        "intent": "Attack",
+        "damage": 10,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Prep",
+        "intent": "Defend",
+        "damage": 0,
+        "hits": 0,
+        "block": 5,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 5,
+        "name": "Magic Bomb",
+        "intent": "Attack",
+        "damage": 35,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "mecha_knight",
+    "name": "机甲骑士",
+    "tier": "Elite",
+    "minHp": 300,
+    "maxHp": 300,
+    "ascMinHp": 320,
+    "ascMaxHp": 320,
+    "sprite": "enemy_elite_mecha_knight",
+    "scale": 1.18,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Artifact",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Charge",
+        "intent": "Attack",
+        "damage": 25,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Flamethrower",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "burn",
+        "statusCount": 4
+      },
+      {
+        "moveId": 3,
+        "name": "Windup",
+        "intent": "DefendBuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 15,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 5
+      },
+      {
+        "moveId": 4,
+        "name": "Heavy Cleave",
+        "intent": "Attack",
+        "damage": 35,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "soul_nexus",
+    "name": "灵魂枢纽",
+    "tier": "Elite",
+    "minHp": 234,
+    "maxHp": 234,
+    "ascMinHp": 254,
+    "ascMaxHp": 254,
+    "sprite": "enemy_boss_hexaghost",
+    "scale": 1.16,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Soul Burn",
+        "intent": "Attack",
+        "damage": 29,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Maelstrom",
+        "intent": "Attack",
+        "damage": 6,
+        "hits": 4,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Drain Life",
+        "intent": "AttackDebuff",
+        "damage": 18,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "ceremonial_beast",
+    "name": "仪式兽",
+    "tier": "Boss",
+    "minHp": 252,
+    "maxHp": 252,
+    "ascMinHp": 262,
+    "ascMaxHp": 262,
+    "sprite": "enemy_boss_ceremonial_beast",
+    "scale": 1.18,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Stamp",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Plow",
+        "buffAmount": 150
+      },
+      {
+        "moveId": 2,
+        "name": "Plow",
+        "intent": "AttackBuff",
+        "damage": 18,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Stun",
+        "intent": "Stun",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Beast Cry",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Ringing",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 5,
+        "name": "Stomp",
+        "intent": "Attack",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 6,
+        "name": "Crush",
+        "intent": "AttackBuff",
+        "damage": 17,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      }
+    ]
+  },
+  {
+    "id": "kin_follower",
+    "name": "同族信徒",
+    "tier": "Boss",
+    "minHp": 58,
+    "maxHp": 59,
+    "ascMinHp": 62,
+    "ascMaxHp": 63,
+    "sprite": "enemy_kin_follower",
+    "scale": 0.92,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "startPowers": [
+      {
+        "power": "Minion",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Quick Slash",
+        "intent": "Attack",
+        "damage": 5,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Boomerang",
+        "intent": "Attack",
+        "damage": 2,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Power Dance",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "kin_priest",
+    "name": "同族神官",
+    "tier": "Boss",
+    "minHp": 190,
+    "maxHp": 190,
+    "ascMinHp": 199,
+    "ascMaxHp": 199,
+    "sprite": "enemy_boss_kin_priest",
+    "scale": 1.12,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Orb of Frailty",
+        "intent": "AttackDebuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Orb of Weakness",
+        "intent": "AttackDebuff",
+        "damage": 8,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Soul Beam",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Dark Ritual",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "vantom",
+    "name": "墨影幻灵",
+    "tier": "Boss",
+    "minHp": 173,
+    "maxHp": 173,
+    "ascMinHp": 183,
+    "ascMaxHp": 183,
+    "sprite": "enemy_boss_slime",
+    "scale": 1.16,
+    "act": 1,
+    "actIds": [
+      "overgrowth"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Slippery",
+        "amount": 9
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Ink Blot",
+        "intent": "Attack",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Inky Lance",
+        "intent": "Attack",
+        "damage": 6,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Dismember",
+        "intent": "AttackDebuff",
+        "damage": 27,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "wound",
+        "statusCount": 3
+      },
+      {
+        "moveId": 4,
+        "name": "Prepare",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "lagavulin_matriarch",
+    "name": "乐加维林族母",
+    "tier": "Boss",
+    "minHp": 222,
+    "maxHp": 222,
+    "ascMinHp": 233,
+    "ascMaxHp": 233,
+    "sprite": "enemy_lagavulin",
+    "scale": 1.22,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Plating",
+        "amount": 12
+      },
+      {
+        "power": "Sleeping",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Sleep",
+        "intent": "Sleep",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Slash",
+        "intent": "Attack",
+        "damage": 19,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Disembowel",
+        "intent": "Attack",
+        "damage": 9,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Slash2",
+        "intent": "AttackDefend",
+        "damage": 12,
+        "hits": 1,
+        "block": 12,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 5,
+        "name": "Soul Siphon",
+        "intent": "StrongDebuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Dexterity",
+        "debuffAmount": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "soul_fysh",
+    "name": "灵魂异鱼",
+    "tier": "Boss",
+    "minHp": 211,
+    "maxHp": 211,
+    "ascMinHp": 221,
+    "ascMaxHp": 221,
+    "sprite": "enemy_terror_eel",
+    "scale": 1.2,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Beckon",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "beckon",
+        "statusCount": 2
+      },
+      {
+        "moveId": 2,
+        "name": "De-Gas",
+        "intent": "Attack",
+        "damage": 16,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Gaze",
+        "intent": "AttackDebuff",
+        "damage": 7,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "statusCardId": "beckon",
+        "statusCount": 1
+      },
+      {
+        "moveId": 4,
+        "name": "Fade",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Intangible",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 5,
+        "name": "Scream",
+        "intent": "AttackDebuff",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 3
+      }
+    ]
+  },
+  {
+    "id": "waterfall_giant",
+    "name": "瀑布巨兽",
+    "tier": "Boss",
+    "minHp": 240,
+    "maxHp": 240,
+    "ascMinHp": 250,
+    "ascMaxHp": 250,
+    "sprite": "enemy_boss_waterfall_giant",
+    "scale": 1.18,
+    "act": 1,
+    "actIds": [
+      "underdocks"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "builtin",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Pressurize",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "SteamEruption",
+        "buffAmount": 15
+      },
+      {
+        "moveId": 2,
+        "name": "Stomp",
+        "intent": "AttackDebuff",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 1,
+        "buffPower": "SteamEruption",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 3,
+        "name": "Ram",
+        "intent": "AttackBuff",
+        "damage": 10,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "SteamEruption",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 4,
+        "name": "Siphon",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "SteamEruption",
+        "buffAmount": 3,
+        "healAllies": 15
+      },
+      {
+        "moveId": 5,
+        "name": "Pressure Gun",
+        "intent": "AttackBuff",
+        "damage": 20,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "SteamEruption",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 6,
+        "name": "Pressure Up",
+        "intent": "AttackBuff",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "SteamEruption",
+        "buffAmount": 3
+      },
+      {
+        "moveId": 7,
+        "name": "About To Blow",
+        "intent": "Stun",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 8,
+        "name": "Explode",
+        "intent": "Unknown",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "the_insatiable",
+    "name": "无厌沙虫",
+    "tier": "Boss",
+    "minHp": 321,
+    "maxHp": 321,
+    "ascMinHp": 341,
+    "ascMaxHp": 341,
+    "sprite": "enemy_mawler",
+    "scale": 1.25,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Liquify Ground",
+        "intent": "StrongDebuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Sandpit",
+        "buffAmount": 4,
+        "statusCardId": "frantic_escape",
+        "statusCount": 6
+      },
+      {
+        "moveId": 2,
+        "name": "Thrash",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Lunging Bite",
+        "intent": "Attack",
+        "damage": 28,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Salivate",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "knowledge_demon",
+    "name": "知识恶魔",
+    "tier": "Boss",
+    "minHp": 379,
+    "maxHp": 379,
+    "ascMinHp": 399,
+    "ascMaxHp": 399,
+    "sprite": "enemy_boss_hexaghost",
+    "scale": 1.22,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Curse of Knowledge",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Slap",
+        "intent": "Attack",
+        "damage": 17,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Knowledge Overwhelming",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Ponder",
+        "intent": "AttackBuff",
+        "damage": 11,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2,
+        "healAllies": 30
+      }
+    ]
+  },
+  {
+    "id": "crusher",
+    "name": "碾碎爪",
+    "tier": "Boss",
+    "minHp": 209,
+    "maxHp": 209,
+    "ascMinHp": 219,
+    "ascMaxHp": 219,
+    "sprite": "enemy_crab_spider",
+    "scale": 1.18,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Back Attack",
+        "amount": 1
+      },
+      {
+        "power": "Crab Rage",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Thrash",
+        "intent": "Attack",
+        "damage": 12,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Enlarging Strike",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Bug Sting",
+        "intent": "AttackDebuff",
+        "damage": 6,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Weak",
+        "debuffAmount": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Adapt",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 5,
+        "name": "Guarded Strike",
+        "intent": "AttackDefend",
+        "damage": 12,
+        "hits": 1,
+        "block": 18,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "rocket",
+    "name": "火箭",
+    "tier": "Boss",
+    "minHp": 199,
+    "maxHp": 199,
+    "ascMinHp": 209,
+    "ascMaxHp": 209,
+    "sprite": "enemy_sentry",
+    "scale": 1.14,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Back Attack",
+        "amount": 1
+      },
+      {
+        "power": "Crab Rage",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Targeting Reticle",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Precision Beam",
+        "intent": "Attack",
+        "damage": 18,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Charge Up",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Laser",
+        "intent": "Attack",
+        "damage": 31,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 5,
+        "name": "Recharge",
+        "intent": "Sleep",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "doormaker",
+    "name": "门扉缔造者",
+    "tier": "Boss",
+    "minHp": 489,
+    "maxHp": 489,
+    "ascMinHp": 512,
+    "ascMaxHp": 512,
+    "sprite": "enemy_boss_guardian",
+    "scale": 1.24,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Dramatic Open",
+        "intent": "Summon",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Hunger",
+        "intent": "Attack",
+        "damage": 30,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Scrutiny",
+        "intent": "Attack",
+        "damage": 24,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Grasp",
+        "intent": "AttackBuff",
+        "damage": 10,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 3
+      }
+    ]
+  },
+  {
+    "id": "queen",
+    "name": "女王",
+    "tier": "Boss",
+    "minHp": 400,
+    "maxHp": 400,
+    "ascMinHp": 419,
+    "ascMaxHp": 419,
+    "sprite": "enemy_boss_queen",
+    "scale": 1.22,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Puppet Strings",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Chains of Binding",
+        "debuffAmount": 3
+      },
+      {
+        "moveId": 2,
+        "name": "You're Mine",
+        "intent": "Debuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Frail",
+        "debuffAmount": 99
+      },
+      {
+        "moveId": 3,
+        "name": "Burn Bright for Me",
+        "intent": "DefendBuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 20,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 1
+      },
+      {
+        "moveId": 4,
+        "name": "Off with Your Head",
+        "intent": "Attack",
+        "damage": 3,
+        "hits": 5,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 5,
+        "name": "Execution",
+        "intent": "Attack",
+        "damage": 15,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 6,
+        "name": "Enrage",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "torch_head_amalgam",
+    "name": "火炬头聚合体",
+    "tier": "Normal",
+    "minHp": 199,
+    "maxHp": 199,
+    "ascMinHp": 211,
+    "ascMaxHp": 211,
+    "sprite": "enemy_mad_gremlin",
+    "scale": 1.12,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Minion",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Strong Tackle",
+        "intent": "Attack",
+        "damage": 26,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Tackle",
+        "intent": "Attack",
+        "damage": 18,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Beam",
+        "intent": "Attack",
+        "damage": 8,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 4,
+        "name": "Weak Tackle",
+        "intent": "Attack",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "test_subject",
+    "name": "实验体",
+    "tier": "Boss",
+    "minHp": 100,
+    "maxHp": 100,
+    "ascMinHp": 111,
+    "ascMaxHp": 111,
+    "sprite": "enemy_boss_test_subject",
+    "scale": 1.18,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Adaptable",
+        "amount": 1
+      },
+      {
+        "power": "Enrage",
+        "amount": 2
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Bite",
+        "intent": "Attack",
+        "damage": 20,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Skull Bash",
+        "intent": "AttackDebuff",
+        "damage": 14,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "debuffPower": "Vulnerable",
+        "debuffAmount": 1
+      }
+    ]
+  },
+  {
+    "id": "test_subject_phase_2",
+    "name": "实验体（二阶段）",
+    "tier": "Boss",
+    "minHp": 200,
+    "maxHp": 200,
+    "ascMinHp": 212,
+    "ascMaxHp": 212,
+    "sprite": "enemy_boss_ceremonial_beast",
+    "scale": 1.2,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Adaptable",
+        "amount": 1
+      },
+      {
+        "power": "Painful Stabs",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Multi-Claw",
+        "intent": "Attack",
+        "damage": 10,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "test_subject_phase_3",
+    "name": "实验体（三阶段）",
+    "tier": "Boss",
+    "minHp": 300,
+    "maxHp": 300,
+    "ascMinHp": 313,
+    "ascMaxHp": 313,
+    "sprite": "enemy_boss_ceremonial_beast",
+    "scale": 1.22,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Nemesis",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Lacerate",
+        "intent": "Attack",
+        "damage": 10,
+        "hits": 3,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Big Pounce",
+        "intent": "Attack",
+        "damage": 45,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Burning Growl",
+        "intent": "StrongDebuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2,
+        "statusCardId": "burn",
+        "statusCount": 3
+      }
+    ]
+  },
+  {
+    "id": "aeonglass",
+    "name": "永世沙漏",
+    "tier": "Boss",
+    "minHp": 512,
+    "maxHp": 512,
+    "ascMinHp": 535,
+    "ascMaxHp": 535,
+    "sprite": "enemy_boss_aeonglass",
+    "scale": 1.25,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Withering Presence",
+        "amount": 1
+      },
+      {
+        "power": "Artifact",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Ebb",
+        "intent": "AttackDefend",
+        "damage": 22,
+        "hits": 1,
+        "block": 33,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 2,
+        "name": "Eye Lasers",
+        "intent": "Attack",
+        "damage": 11,
+        "hits": 2,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      },
+      {
+        "moveId": 3,
+        "name": "Increasing Intensity",
+        "intent": "StrongDebuff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2,
+        "buffPower": "Strength",
+        "buffAmount": 2,
+        "statusCardId": "wither",
+        "statusCount": 1
+      }
+    ]
+  },
+  {
+    "id": "fake_merchant",
+    "name": "商人？？？",
+    "tier": "Normal",
+    "minHp": 165,
+    "maxHp": 165,
+    "ascMinHp": 175,
+    "ascMaxHp": 175,
+    "sprite": "enemy_looter",
+    "scale": 1.08,
+    "act": 2,
+    "actIds": [
+      "hive",
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "declarative",
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Swipe",
+        "intent": "Attack",
+        "damage": 13,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 2,
+        "name": "Spew Coins",
+        "intent": "Attack",
+        "damage": 2,
+        "hits": 8,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1
+      },
+      {
+        "moveId": 3,
+        "name": "Throw Relic",
+        "intent": "AttackDebuff",
+        "damage": 9,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "debuffPower": "Frail",
+        "debuffAmount": 1
+      },
+      {
+        "moveId": 4,
+        "name": "Enrage",
+        "intent": "Buff",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 1,
+        "buffPower": "Strength",
+        "buffAmount": 2
+      }
+    ]
+  },
+  {
+    "id": "battle_friend_v1",
+    "name": "战斗木偶 V1.0",
+    "tier": "Normal",
+    "minHp": 75,
+    "maxHp": 75,
+    "ascMinHp": 75,
+    "ascMaxHp": 75,
+    "sprite": "enemy_shield_gremlin",
+    "scale": 0.96,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Time Limit",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Nothing",
+        "intent": "Unknown",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "battle_friend_v2",
+    "name": "战斗木偶 V2.0",
+    "tier": "Normal",
+    "minHp": 150,
+    "maxHp": 150,
+    "ascMinHp": 150,
+    "ascMaxHp": 150,
+    "sprite": "enemy_shield_gremlin",
+    "scale": 1.04,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Time Limit",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Nothing",
+        "intent": "Unknown",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "battle_friend_v3",
+    "name": "战斗木偶 V3.0",
+    "tier": "Normal",
+    "minHp": 300,
+    "maxHp": 300,
+    "ascMinHp": 300,
+    "ascMaxHp": 300,
+    "sprite": "enemy_shield_gremlin",
+    "scale": 1.12,
+    "act": 3,
+    "actIds": [
+      "glory"
+    ],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Time Limit",
+        "amount": 3
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Nothing",
+        "intent": "Unknown",
+        "damage": 0,
+        "hits": 0,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "hatchling",
+    "name": "幼虫",
+    "tier": "Normal",
+    "minHp": 19,
+    "maxHp": 22,
+    "ascMinHp": 20,
+    "ascMaxHp": 23,
+    "sprite": "enemy_green_louse",
+    "scale": 0.75,
+    "act": 2,
+    "actIds": [
+      "hive"
+    ],
+    "isMinion": true,
+    "isEventOnly": false,
+    "aiMode": "declarative",
+    "startPowers": [
+      {
+        "power": "Minion",
+        "amount": 1
+      }
+    ],
+    "moves": [
+      {
+        "moveId": 1,
+        "name": "Nibble",
+        "intent": "Attack",
+        "damage": 4,
+        "hits": 1,
+        "block": 0,
+        "weight": 1,
+        "maxConsecutive": 2
+      }
+    ]
+  },
+  {
+    "id": "jaw_worm",
+    "name": "大颚虫",
+    "tier": "Normal",
+    "minHp": 40,
+    "maxHp": 44,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_jawworm",
+    "scale": 1.0,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "cultist",
+    "name": "邪教徒",
+    "tier": "Normal",
+    "minHp": 48,
+    "maxHp": 54,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_cultist",
+    "scale": 1.0,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "red_louse",
+    "name": "红虱",
+    "tier": "Normal",
+    "minHp": 10,
+    "maxHp": 15,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_red_louse",
+    "scale": 0.85,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "green_louse",
+    "name": "绿虱",
+    "tier": "Normal",
+    "minHp": 11,
+    "maxHp": 17,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_green_louse",
+    "scale": 0.85,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "acid_slime_m",
+    "name": "中型酸液史莱姆",
+    "tier": "Normal",
+    "minHp": 28,
+    "maxHp": 32,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_acid_slime_m",
+    "scale": 0.95,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "acid_slime_l",
+    "name": "大型酸液史莱姆",
+    "tier": "Normal",
+    "minHp": 65,
+    "maxHp": 69,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_acid_slime_l",
+    "scale": 1.1,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "spike_slime_m",
+    "name": "中型尖刺史莱姆",
+    "tier": "Normal",
+    "minHp": 28,
+    "maxHp": 32,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_spike_slime_m",
+    "scale": 0.95,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "spike_slime_l",
+    "name": "大型尖刺史莱姆",
+    "tier": "Normal",
+    "minHp": 64,
+    "maxHp": 70,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_spike_slime_l",
+    "scale": 1.1,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "fungi_beast",
+    "name": "真菌兽",
+    "tier": "Normal",
+    "minHp": 22,
+    "maxHp": 28,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_fungibeast",
+    "scale": 0.95,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "looter",
+    "name": "强盗",
+    "tier": "Normal",
+    "minHp": 44,
+    "maxHp": 48,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_looter",
+    "scale": 1.0,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "gremlin_nob",
+    "name": "地精大块头",
+    "tier": "Elite",
+    "minHp": 82,
+    "maxHp": 86,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_gremlin_nob",
+    "scale": 1.1,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "lagavulin",
+    "name": "乐加维林",
+    "tier": "Elite",
+    "minHp": 109,
+    "maxHp": 111,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_lagavulin",
+    "scale": 1.1,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "sentry",
+    "name": "哨卫",
+    "tier": "Elite",
+    "minHp": 38,
+    "maxHp": 42,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_sentry",
+    "scale": 0.95,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "slime_boss",
+    "name": "史莱姆老大",
+    "tier": "Boss",
+    "minHp": 140,
+    "maxHp": 140,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_slime",
+    "scale": 1.15,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "the_guardian",
+    "name": "守护者",
+    "tier": "Boss",
+    "minHp": 240,
+    "maxHp": 240,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_guardian",
+    "scale": 1.15,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "hexaghost",
+    "name": "六火亡魂",
+    "tier": "Boss",
+    "minHp": 250,
+    "maxHp": 250,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_hexaghost",
+    "scale": 1.15,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "crab_spider",
+    "name": "蟹螯蛛",
+    "tier": "Normal",
+    "minHp": 38,
+    "maxHp": 44,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_crab_spider",
+    "scale": 0.95,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "coral_swarm",
+    "name": "珊瑚虫群",
+    "tier": "Elite",
+    "minHp": 86,
+    "maxHp": 94,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_coral_swarm",
+    "scale": 1.08,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "blue_slaver",
+    "name": "蓝衣奴隶贩",
+    "tier": "Normal",
+    "minHp": 46,
+    "maxHp": 50,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_blue_slaver",
+    "scale": 1.0,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "red_slaver",
+    "name": "红衣奴隶贩",
+    "tier": "Normal",
+    "minHp": 46,
+    "maxHp": 50,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_red_slaver",
+    "scale": 1.0,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "mad_gremlin",
+    "name": "疯狂地精",
+    "tier": "Normal",
+    "minHp": 20,
+    "maxHp": 24,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_mad_gremlin",
+    "scale": 0.85,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "shield_gremlin",
+    "name": "护盾地精",
+    "tier": "Normal",
+    "minHp": 12,
+    "maxHp": 15,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_shield_gremlin",
+    "scale": 0.86,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "gremlin_wizard",
+    "name": "地精法师",
+    "tier": "Normal",
+    "minHp": 23,
+    "maxHp": 25,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_gremlin_wizard",
+    "scale": 0.88,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin"
+  },
+  {
+    "id": "byrd",
+    "name": "异鸟",
+    "tier": "Normal",
+    "minHp": 25,
+    "maxHp": 31,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_byrdonis",
+    "scale": 0.78,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      178,
+      224,
+      255
+    ]
+  },
+  {
+    "id": "chosen",
+    "name": "天选者",
+    "tier": "Normal",
+    "minHp": 95,
+    "maxHp": 99,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_cultist",
+    "scale": 1.08,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      178,
+      196,
+      255
+    ]
+  },
+  {
+    "id": "shelled_parasite",
+    "name": "带壳寄生虫",
+    "tier": "Normal",
+    "minHp": 68,
+    "maxHp": 72,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_shrinker_beetle",
+    "scale": 1.08,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      190,
+      148
+    ]
+  },
+  {
+    "id": "spheric_guardian",
+    "name": "球形守护者",
+    "tier": "Normal",
+    "minHp": 20,
+    "maxHp": 20,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_cubex_construct",
+    "scale": 1.05,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      145,
+      220,
+      255
+    ]
+  },
+  {
+    "id": "snake_plant",
+    "name": "蛇花",
+    "tier": "Normal",
+    "minHp": 75,
+    "maxHp": 79,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_vine_shambler",
+    "scale": 1.06,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      156,
+      245,
+      168
+    ]
+  },
+  {
+    "id": "centurion",
+    "name": "百夫长",
+    "tier": "Normal",
+    "minHp": 76,
+    "maxHp": 80,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_blue_slaver",
+    "scale": 1.1,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      240,
+      185,
+      120
+    ]
+  },
+  {
+    "id": "mystic",
+    "name": "秘术师",
+    "tier": "Normal",
+    "minHp": 48,
+    "maxHp": 56,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_gremlin_wizard",
+    "scale": 1.05,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      162,
+      216,
+      255
+    ]
+  },
+  {
+    "id": "snecko",
+    "name": "异蛇",
+    "tier": "Normal",
+    "minHp": 114,
+    "maxHp": 120,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_terror_eel",
+    "scale": 1.08,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      145,
+      250,
+      152
+    ]
+  },
+  {
+    "id": "gremlin_leader",
+    "name": "地精首领",
+    "tier": "Elite",
+    "minHp": 140,
+    "maxHp": 148,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_gremlin_nob",
+    "scale": 1.12,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      158,
+      132
+    ]
+  },
+  {
+    "id": "book_of_stabbing",
+    "name": "凌迟之书",
+    "tier": "Elite",
+    "minHp": 160,
+    "maxHp": 164,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_snapping_jaxfruit",
+    "scale": 1.08,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      225,
+      138,
+      162
+    ]
+  },
+  {
+    "id": "taskmaster",
+    "name": "工头奴隶主",
+    "tier": "Elite",
+    "minHp": 54,
+    "maxHp": 60,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_red_slaver",
+    "scale": 1.12,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      166,
+      145
+    ]
+  },
+  {
+    "id": "bronze_orb",
+    "name": "青铜宝珠",
+    "tier": "Normal",
+    "minHp": 52,
+    "maxHp": 58,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_sentry",
+    "scale": 0.85,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      245,
+      198,
+      118
+    ]
+  },
+  {
+    "id": "bronze_automaton",
+    "name": "青铜机械傀儡",
+    "tier": "Boss",
+    "minHp": 300,
+    "maxHp": 300,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_guardian",
+    "scale": 1.2,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      245,
+      196,
+      115
+    ]
+  },
+  {
+    "id": "the_champ",
+    "name": "第一勇士",
+    "tier": "Boss",
+    "minHp": 420,
+    "maxHp": 420,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_ceremonial_beast",
+    "scale": 1.18,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      182,
+      126
+    ]
+  },
+  {
+    "id": "torch_head",
+    "name": "火炬头",
+    "tier": "Normal",
+    "minHp": 38,
+    "maxHp": 40,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_mad_gremlin",
+    "scale": 0.86,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      155,
+      255,
+      175
+    ]
+  },
+  {
+    "id": "the_collector",
+    "name": "收藏家",
+    "tier": "Boss",
+    "minHp": 282,
+    "maxHp": 282,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_kin_priest",
+    "scale": 1.18,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      168,
+      245,
+      185
+    ]
+  },
+  {
+    "id": "orb_walker",
+    "name": "球体行者",
+    "tier": "Normal",
+    "minHp": 90,
+    "maxHp": 96,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_cubex_construct",
+    "scale": 1.08,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      152,
+      188
+    ]
+  },
+  {
+    "id": "spiker",
+    "name": "尖刺造物",
+    "tier": "Normal",
+    "minHp": 42,
+    "maxHp": 56,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_sentry",
+    "scale": 0.94,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      204,
+      132
+    ]
+  },
+  {
+    "id": "repulsor",
+    "name": "斥力造物",
+    "tier": "Normal",
+    "minHp": 29,
+    "maxHp": 35,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_fogmog",
+    "scale": 0.92,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      142,
+      208,
+      255
+    ]
+  },
+  {
+    "id": "exploder",
+    "name": "自爆造物",
+    "tier": "Normal",
+    "minHp": 30,
+    "maxHp": 30,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_red_louse",
+    "scale": 1.02,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      126,
+      126
+    ]
+  },
+  {
+    "id": "writhing_mass",
+    "name": "扭曲肉块",
+    "tier": "Normal",
+    "minHp": 160,
+    "maxHp": 160,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_coral_swarm",
+    "scale": 1.15,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      208,
+      140,
+      255
+    ]
+  },
+  {
+    "id": "darkling",
+    "name": "小黑",
+    "tier": "Normal",
+    "minHp": 48,
+    "maxHp": 56,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_crab_spider",
+    "scale": 0.92,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      138,
+      142,
+      196
+    ]
+  },
+  {
+    "id": "transient",
+    "name": "瞬息者",
+    "tier": "Normal",
+    "minHp": 999,
+    "maxHp": 999,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_bygone_effigy",
+    "scale": 1.15,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      164,
+      178,
+      242
+    ]
+  },
+  {
+    "id": "giant_head",
+    "name": "巨首",
+    "tier": "Elite",
+    "minHp": 500,
+    "maxHp": 500,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_waterfall_giant",
+    "scale": 1.18,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      192,
+      168,
+      240
+    ]
+  },
+  {
+    "id": "nemesis",
+    "name": "天罚使",
+    "tier": "Elite",
+    "minHp": 185,
+    "maxHp": 185,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_hexaghost",
+    "scale": 1.08,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      165,
+      245,
+      172
+    ]
+  },
+  {
+    "id": "dagger_minion",
+    "name": "魔剑匕首",
+    "tier": "Normal",
+    "minHp": 20,
+    "maxHp": 25,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_sneaky_gremlin",
+    "scale": 0.82,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      175,
+      248,
+      195
+    ]
+  },
+  {
+    "id": "reptomancer",
+    "name": "蛇女召唤师",
+    "tier": "Elite",
+    "minHp": 180,
+    "maxHp": 190,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_red_slaver",
+    "scale": 1.14,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      168,
+      242,
+      155
+    ]
+  },
+  {
+    "id": "awakened_one",
+    "name": "觉醒者",
+    "tier": "Boss",
+    "minHp": 300,
+    "maxHp": 300,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_byrdonis",
+    "scale": 1.24,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      152,
+      216,
+      255
+    ]
+  },
+  {
+    "id": "time_eater",
+    "name": "时光吞噬者",
+    "tier": "Boss",
+    "minHp": 456,
+    "maxHp": 456,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_fogmog",
+    "scale": 1.24,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      198,
+      158,
+      255
+    ]
+  },
+  {
+    "id": "donu",
+    "name": "多努",
+    "tier": "Boss",
+    "minHp": 250,
+    "maxHp": 250,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_boss_slime",
+    "scale": 1.1,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      255,
+      198,
+      125
+    ]
+  },
+  {
+    "id": "deca",
+    "name": "德卡",
+    "tier": "Boss",
+    "minHp": 250,
+    "maxHp": 250,
+    "ascMinHp": 0,
+    "ascMaxHp": 0,
+    "sprite": "enemy_bygone_effigy",
+    "scale": 1.1,
+    "act": 0,
+    "actIds": [],
+    "isMinion": false,
+    "isEventOnly": true,
+    "aiMode": "builtin",
+    "tint": [
+      142,
+      208,
+      255
+    ]
+  }
 ]

@@ -2,6 +2,7 @@
 #include "core/model/CombatActions.h"
 #include "core/model/CombatEngine.h"
 #include <algorithm>
+#include <cctype>
 #include <sstream>
 #include <unordered_map>
 
@@ -84,7 +85,51 @@ constexpr PowerMapEntry kPowerTable[] = {
     {"Fading", PowerId::Fading},
     {"Explosive", PowerId::Explosive},
     {"Hex", PowerId::Hex},
-    {"Intangible", PowerId::Intangible}
+    {"Intangible", PowerId::Intangible},
+    {"Focus", PowerId::Focus},
+    {"Aim", PowerId::Aim},
+    {"Impaled", PowerId::Impaled},
+    {"Vigor", PowerId::Vigor},
+    {"Buffer", PowerId::Buffer},
+    {"EchoForm", PowerId::EchoForm},
+    {"CreativeAI", PowerId::CreativeAI},
+    {"Electrodynamics", PowerId::Electrodynamics},
+    {"StaticDischarge", PowerId::StaticDischarge},
+    {"Loop", PowerId::Loop},
+    {"Storm", PowerId::Storm},
+    {"Heatsinks", PowerId::Heatsinks},
+    {"HelloWorld", PowerId::HelloWorld},
+    {"MachineLearning", PowerId::MachineLearning},
+    {"BiasedCognition", PowerId::BiasedCognition},
+    {"LockOn", PowerId::LockOn},
+    {"Plating", PowerId::Plating},
+    {"ElemPyro", PowerId::ElemPyro},
+    {"ElemHydro", PowerId::ElemHydro},
+    {"ElemCryo", PowerId::ElemCryo},
+    {"ElemElectro", PowerId::ElemElectro},
+    {"ElemDendro", PowerId::ElemDendro},
+    {"ElemQuicken", PowerId::ElemQuicken},
+    {"ElemFrozen", PowerId::ElemFrozen},
+    {"ElemBurning", PowerId::ElemBurning},
+    {"ElemFreezeImmune", PowerId::ElemFreezeImmune},
+    {"ElementalMastery", PowerId::ElementalMastery},
+    {"LumineSwirlVuln", PowerId::LumineSwirlVuln},
+    {"LumineDoubleSwirl", PowerId::LumineDoubleSwirl},
+    {"LumineGeoFortify", PowerId::LumineGeoFortify},
+    {"LumineElectroBurst", PowerId::LumineElectroBurst},
+    {"LumineResoundingThunder", PowerId::LumineResoundingThunder},
+    {"LumineDendroMastery", PowerId::LumineDendroMastery},
+    {"LuminePyroThreshold", PowerId::LuminePyroThreshold},
+    {"LuminePyroRefund", PowerId::LuminePyroRefund},
+    {"LumineCryoMastery", PowerId::LumineCryoMastery},
+    {"LumineReactionBlock", PowerId::LumineReactionBlock},
+    {"LumineLotusLamp", PowerId::LumineLotusLamp},
+    {"LuminePyroInfusion", PowerId::LuminePyroInfusion},
+    {"LumineRockRetain", PowerId::LumineRockRetain},
+    {"LuminePureLotus", PowerId::LuminePureLotus},
+    {"LuminePrimordialPower", PowerId::LuminePrimordialPower},
+    {"LumineStarResonance", PowerId::LumineStarResonance},
+    {"LumineDoubleElem", PowerId::LumineDoubleElem}
 };
 
 PileDestination parseDest(const std::string& s) {
@@ -142,6 +187,67 @@ bool DeveloperApi::parsePowerId(const std::string& name, PowerId& out) {
     return false;
 }
 
+bool DeveloperApi::parsePowerIdFlexible(const std::string& raw, PowerId& out) {
+    if (parsePowerId(raw, out)) return true;
+    auto norm = [](const std::string& s) {
+        std::string r;
+        r.reserve(s.size());
+        for (char ch : s) {
+            if (ch == '_' || ch == '-' || ch == ' ') continue;
+            r.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+        }
+        return r;
+    };
+    const std::string key = norm(raw);
+    if (key.empty()) return false;
+    for (const auto& entry : kPowerTable) {
+        if (key == norm(entry.name)) {
+            out = entry.id;
+            return true;
+        }
+    }
+    struct AliasEntry { const char* alias; PowerId id; };
+    static constexpr AliasEntry kAliases[] = {
+        {"str", PowerId::Strength},
+        {"dex", PowerId::Dexterity},
+        {"vuln", PowerId::Vulnerable},
+        {"vul", PowerId::Vulnerable},
+        {"wk", PowerId::Weak},
+        {"frl", PowerId::Frail},
+        {"psn", PowerId::Poison},
+        {"art", PowerId::Artifact},
+        {"thn", PowerId::Thorns},
+        {"int", PowerId::Intangible},
+        {"rit", PowerId::Ritual},
+        {"bar", PowerId::Barricade},
+        {"met", PowerId::Metallicize},
+        {"foc", PowerId::Focus},
+        {"buf", PowerId::Buffer},
+        {"dm", PowerId::Doom},
+        {"pl", PowerId::Plating},
+        {"pa", PowerId::PlatedArmor},
+        {"enr", PowerId::Enrage},
+        {"cur", PowerId::Curiosity},
+        {"slp", PowerId::Sleeping},
+        {"tw", PowerId::TimeWarp},
+        {"losestr", PowerId::LoseStrengthEot},
+        {"losestrength", PowerId::LoseStrengthEot},
+        {"gainstr", PowerId::GainStrengthEot},
+        {"gainstrength", PowerId::GainStrengthEot},
+        {"ntb", PowerId::NextTurnBlock},
+        {"nte", PowerId::NextTurnEnergy},
+        {"ntd", PowerId::NextTurnDraw},
+        {"nts", PowerId::NextTurnStars},
+    };
+    for (const auto& al : kAliases) {
+        if (key == al.alias) {
+            out = al.id;
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string DeveloperApi::powerIdKey(PowerId id) {
     for (const auto& entry : kPowerTable) {
         if (entry.id == id) return entry.name;
@@ -162,6 +268,8 @@ bool DeveloperApi::parseIntentType(const std::string& name, IntentType& out) {
     if (name == "Sleep")        { out = IntentType::Sleep; return true; }
     if (name == "Escape")       { out = IntentType::Escape; return true; }
     if (name == "Unknown")      { out = IntentType::Unknown; return true; }
+    if (name == "Summon")       { out = IntentType::Summon; return true; }
+    if (name == "Stun")         { out = IntentType::Stun; return true; }
     return false;
 }
 
@@ -251,9 +359,11 @@ bool DeveloperApi::executeDeclarativeCardEffects(CombatEngine& engine,
                 engine.actions().emplaceBottom<RandomEnemyDamageAction>(val, actorId);
             }
         } else if (ef.op == "block") {
-            const int blk = ef.useCardStat ? engine.previewBlockFor(actorId, card) : val;
-            if (blk > 0) {
-                engine.actions().emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), blk, resolvedAlly);
+            if (!(ef.useCardStat && card.baseBlock() > 0 && resolvedAlly == actorId)) {
+                const int blk = ef.useCardStat ? engine.previewBlockFor(actorId, card) : val;
+                if (blk > 0) {
+                    engine.actions().emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), blk, resolvedAlly);
+                }
             }
         } else if (ef.op == "draw") {
             engine.actions().emplaceBottom<DrawCardsAction>(val, actorId);
@@ -267,26 +377,58 @@ bool DeveloperApi::executeDeclarativeCardEffects(CombatEngine& engine,
             engine.actions().emplaceBottom<SummonOstyAction>(val, resolvedAlly);
         } else if (ef.op == "forge") {
             engine.actions().emplaceBottom<ForgeAction>(val, actorId);
-        } else if (ef.op == "add_temp_card") {
+        } else if (ef.op == "add_temp_card" || ef.op == "add_card") {
             if (!ef.param.empty()) {
+                const int cnt = std::max(1, val > 0 ? val : hits);
                 engine.actions().emplaceBottom<AddTempCardAction>(
-                    ef.param, parseDest(ef.dest), card.upgraded && val > 0, std::max(1, hits), actorId);
+                    ef.param, parseDest(ef.dest), false, cnt, actorId);
             }
         } else if (ef.op == "lose_hp") {
             engine.actions().emplaceBottom<DamageAction>(
                 MonsterInstanceId::invalid(), val, DamageType::HpLoss, true, true, MonsterInstanceId::invalid(), actorId);
-        } else if (ef.op == "discard_random") {
+        } else if (ef.op == "discard_random" || ef.op == "discard_hand") {
             engine.actions().emplaceBottom<DiscardRandomHandAction>(std::max(1, val), actorId);
-        } else if (ef.op == "exhaust_random") {
+        } else if (ef.op == "exhaust_random" || ef.op == "exhaust_hand") {
             engine.actions().emplaceBottom<ExhaustRandomHandAction>(std::max(1, val), actorId);
         } else if (ef.op == "upgrade_hand") {
             engine.actions().emplaceBottom<UpgradeHandAction>(val != 0 || card.upgraded, actorId);
-        } else if (ef.op == "apply_power_self") {
+        } else if (ef.op == "channel_orb") {
+            OrbType ot = OrbType::Lightning;
+            parseOrbType(ef.param, ot);
+            const int cnt = std::max(1, val > 0 ? val : 1);
+            for (int i = 0; i < cnt; ++i) {
+                engine.actions().emplaceBottom<ChannelOrbAction>(ot, actorId);
+            }
+        } else if (ef.op == "evoke_orb") {
+            engine.actions().emplaceBottom<EvokeOrbAction>(std::max(1, val > 0 ? val : 1), actorId);
+        } else if (ef.op == "add_orb_slot") {
+            engine.actions().emplaceBottom<AddOrbSlotAction>(val > 0 ? val : 1, actorId);
+        } else if (ef.op == "shoot_arrow") {
+            const int dmg = ef.useCardStat ? card.baseDamage() : val;
+            engine.actions().emplaceBottom<ShootArrowAction>(target, std::max(0, dmg), actorId);
+        } else if (ef.op == "dislodge_arrow") {
+            engine.actions().emplaceBottom<DislodgeArrowsAction>(target, actorId);
+        } else if (ef.op == "gain_arrow") {
+            engine.actions().emplaceBottom<GainArrowAction>(val > 0 ? val : 1, actorId);
+        } else if (ef.op == "gain_gold") {
+            engine.actions().emplaceBottom<GainGoldAction>(val, actorId);
+        } else if (ef.op == "osty_attack") {
+            const int ostyBonus = actor ? actor->ostyHp : 0;
+            engine.actions().emplaceBottom<DamageAction>(
+                target, std::max(0, val + ostyBonus), DamageType::Normal, false, false, MonsterInstanceId::invalid(), actorId);
+        } else if (ef.op == "scry_top" || ef.op == "enchant_card") {
+            // Safe placeholder dispatch until dedicated overlay selection
+            if (ef.op == "scry_top" && val > 0) {
+                engine.actions().emplaceBottom<DrawCardsAction>(std::min(1, val), actorId);
+            }
+        } else if (ef.op == "apply_power_self" || ef.op == "apply_self_power") {
             PowerId pid{};
             if (parsePowerId(ef.param, pid)) {
                 engine.actions().emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), pid, val, false, resolvedAlly);
+            } else if (!ef.param.empty()) {
+                engine.actions().emplaceBottom<ApplyCustomPowerAction>(true, MonsterInstanceId::invalid(), ef.param, val, false, resolvedAlly);
             }
-        } else if (ef.op == "apply_power_target") {
+        } else if (ef.op == "apply_power_target" || ef.op == "apply_power") {
             PowerId pid{};
             if (parsePowerId(ef.param, pid)) {
                 if (pid == PowerId::Poison) {
@@ -294,6 +436,8 @@ bool DeveloperApi::executeDeclarativeCardEffects(CombatEngine& engine,
                 } else {
                     engine.actions().emplaceBottom<ApplyPowerAction>(false, target, pid, val, false, actorId);
                 }
+            } else if (!ef.param.empty()) {
+                engine.actions().emplaceBottom<ApplyCustomPowerAction>(false, target, ef.param, val, true, actorId);
             }
         } else if (ef.op == "apply_power_all") {
             PowerId pid{};
@@ -305,6 +449,11 @@ bool DeveloperApi::executeDeclarativeCardEffects(CombatEngine& engine,
                     } else {
                         engine.actions().emplaceBottom<ApplyPowerAction>(false, m.uid, pid, val, false, actorId);
                     }
+                }
+            } else if (!ef.param.empty()) {
+                for (const auto& m : engine.monsters()) {
+                    if (!m.isAlive()) continue;
+                    engine.actions().emplaceBottom<ApplyCustomPowerAction>(false, m.uid, ef.param, val, true, actorId);
                 }
             }
         }
@@ -361,7 +510,24 @@ void DeveloperApi::executeDeclarativeRelicTriggers(const RelicDef& def,
             PowerId pid{};
             if (parsePowerId(tr.param, pid)) {
                 engine->actions().emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), pid, tr.value, false, player.uid);
+            } else if (!tr.param.empty()) {
+                engine->actions().emplaceBottom<ApplyCustomPowerAction>(true, MonsterInstanceId::invalid(), tr.param, tr.value, false, player.uid);
             }
+        } else if (tr.op == "channel_orb") {
+            OrbType ot = OrbType::Lightning;
+            parseOrbType(tr.param, ot);
+            const int cnt = std::max(1, tr.value > 0 ? tr.value : 1);
+            for (int i = 0; i < cnt; ++i) {
+                engine->actions().emplaceBottom<ChannelOrbAction>(ot, player.uid);
+            }
+        } else if (tr.op == "evoke_orb") {
+            engine->actions().emplaceBottom<EvokeOrbAction>(std::max(1, tr.value > 0 ? tr.value : 1), player.uid);
+        } else if (tr.op == "add_orb_slot") {
+            engine->actions().emplaceBottom<AddOrbSlotAction>(tr.value > 0 ? tr.value : 1, player.uid);
+        } else if (tr.op == "gain_arrow") {
+            engine->actions().emplaceBottom<GainArrowAction>(tr.value > 0 ? tr.value : 1, player.uid);
+        } else if (tr.op == "gain_gold") {
+            engine->actions().emplaceBottom<GainGoldAction>(tr.value, player.uid);
         } else if (tr.op == "apply_power_all") {
             PowerId pid{};
             if (parsePowerId(tr.param, pid)) {

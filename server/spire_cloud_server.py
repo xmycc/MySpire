@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MySpire standalone cloud multiplayer relay server (Protocol v2 — Host-Authoritative).
+MySpire standalone cloud multiplayer relay server (Protocol v3 — Host-Authoritative).
 
 Zero-dependency Python 3 asyncio server compatible with the MySpire TCP framing
 protocol: 4-byte big-endian unsigned length prefix + UTF-8 JSON.
@@ -37,7 +37,7 @@ from typing import Dict, List, Optional, Tuple
 
 MAX_FRAME_BYTES = 2 * 1024 * 1024
 MAX_PLAYERS_PER_ROOM = 4
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LEN = 6
 
@@ -558,7 +558,7 @@ class SpireCloudServer:
                 room.members[assigned_id] = MemberState(
                     player_id=assigned_id,
                     display_name=display_name,
-                    hero_class=(assigned_id - 1) % 4,
+                    hero_class=(assigned_id - 1) % 7,
                     connected=True,
                     ready=False,
                 )
@@ -649,7 +649,7 @@ class SpireCloudServer:
                     member = room.members.get(session.player_id)
                     hero = msg.get("hero")
                     if member and not member.ready and isinstance(hero, int):
-                        member.hero_class = max(0, min(3, hero))
+                        member.hero_class = max(0, min(6, hero))
                         room.bump_lobby_version()
                         outgoing.append((all_sessions, {"type": "lobby_state", "lobby": room.to_lobby_wire()}))
 

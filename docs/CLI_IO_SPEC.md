@@ -1,6 +1,6 @@
 # `spire_cli` 纯命令行输入输出规范
 
-本文档逐项对应 [CliApp.h](file:///e:/testspire2/cli/CliApp.h)、[CliApp.cpp](file:///e:/testspire2/cli/CliApp.cpp) 与 [cli_main.cpp](file:///e:/testspire2/cli/cli_main.cpp) 的实际实现。`spire_cli` 是无 Cocos2d-x 依赖的纯 C++17 独立入口，与图形版共用同一套 `spire_core` 底层逻辑、存档格式与联机协议 v2。
+本文档逐项对应 [CliApp.h](file:///e:/testspire2/cli/CliApp.h)、[CliApp.cpp](file:///e:/testspire2/cli/CliApp.cpp) 与 [cli_main.cpp](file:///e:/testspire2/cli/cli_main.cpp) 的实际实现。`spire_cli` 是无 Cocos2d-x 依赖的纯 C++17 独立入口，与图形版共用同一套 `spire_core` 底层逻辑、存档格式与联机协议 v3。
 
 ---
 
@@ -15,6 +15,7 @@
 
 ```text
 spire_cli [--data <dir>] [--save <path>] [--new <hero> [seed]]
+          [--act <overgrowth|underdocks|auto>] [--asc <0..10>] [--god]
           [--load [path]] [--exec "<cmds>"] [-q|--quiet]
           [--no-prompt] [--auto-poll] [-h|--help]
 ```
@@ -24,6 +25,9 @@ spire_cli [--data <dir>] [--save <path>] [--new <hero> [seed]]
 | `--data <dir>` | 指定数据目录（含 `cards.json`） | 按顺序自动探测（见 1.3） |
 | `--save <path>` | 覆盖默认存档路径（供 `l` / `w` 指令缺省使用） | `save_run.json` |
 | `--new [hero] [seed]` | 启动后立刻执行 `n [hero] [seed]`；仅消费非 `-` 开头的后续参数（最多 2 个） | 不自动开局（处于 `MENU`） |
+| `--act <overgrowth\|underdocks\|auto>` | 指定第一幕分支（配合 `--new` 传入 `n ... --act ...`） | `auto`（按种子随机） |
+| `--asc <0..10>` | 指定进阶等级 `0..10`（配合 `--new` 传入 `n ... --asc ...`） | `0` |
+| `--god` | 启动时直接开启上帝模式（等价于首行执行 `god on`，仅限单机） | `false` |
 | `--load [path]` | 启动后立刻执行 `l [path]`；仅消费非 `-` 开头的后续参数（最多 1 个）；与 `--new` 同时指定时 `--new` 优先 | 不自动读档 |
 | `--exec "<cmds>"` | 执行单行指令串（支持 `;` 串联）后直接退出 | 进入交互循环 |
 | `-q` / `--quiet` | 静默模式：关闭行尾自动 `S ...` 状态快照，并关闭进入交互模式时的首帧状态/欢迎行输出 | `false` |
@@ -69,7 +73,9 @@ spire_cli [--data <dir>] [--save <path>] [--new <hero> [seed]]
 | 铁甲战士 | `0` / `i` / `ironclad` | `Ironclad` |
 | 静谧猎手 | `1` / `s` / `silent` | `Silent` |
 | 亡灵契约师 | `2` / `n` / `necro` / `necrobinder` | `Necrobinder` |
-| 星穹摄政王 | `3` / `r` / `regent` | `Regent` |
+| 储君 | `3` / `r` / `regent` | `Regent` |
+| 故障机器人 | `4` / `d` / `defect` | `Defect` |
+| 弄臣 | `5` / `f` / `fool` | `Fool` |
 
 ### 2.3 实体寻址规则
 
@@ -93,7 +99,7 @@ spire_cli [--data <dir>] [--save <path>] [--new <hero> [seed]]
 
 | 指令与别名 | 参数 | 上下文约束与行为 | 变更状态 |
 | --- | --- | --- | --- |
-| `n` / `new` | `[hero] [seed]` | 关闭已有联机连接，清空挂起选牌，开新单机局（默认 `Ironclad` + `steady_clock` 派生 48 位种子）。输出 `OK new <Class> seed=<seed>` | 是 |
+| `n` / `new` | `[hero] [seed] [--act overgrowth\|underdocks\|auto] [--asc 0-10]` | 关闭已有联机连接，清空挂起选牌，开新单机局（默认 `Ironclad` + `steady_clock` 派生 48 位种子；`seed` 支持纯数字及字母数字字符串，与图形版 `SeedCodec::parseSeedString` 完全一致）。输出 `OK new <Class> seed=<seed> act=<actId> asc=<asc>` | 是 |
 | `l` / `load` | `[path]` | 关闭已有联机连接，读取存档（缺省 `opt_.savePath`），调用 `prepareLoadedRoom()` 与 `flushSoloCombat()`。输出 `OK load <path>` | 是 |
 | `w` / `save` | `[path]` | 保存当前局到 `<path>`（缺省 `opt_.savePath`）。输出 `OK save <path>` | 否 |
 | `x` / `abandon` | 无 | 通过 `CommandDispatcher` / 联机通道发送 `AbandonRun`，进入 `Defeat` | 是 |
@@ -140,10 +146,10 @@ spire_cli [--data <dir>] [--save <path>] [--new <hero> [seed]]
 | 指令 | 参数 | 说明 | 变更状态 |
 | --- | --- | --- | --- |
 | `s` / `st` / `state` | 无 | 若已联机先 `pollMultiplayer(&out)`，再输出完整压缩状态（`dumpState`） | 否（读指令） |
-| `ls` | `[d\|c\|dr\|ds\|ex\|r\|p\|m]` | 列出明细：缺省时战斗中为 `c`（手牌含描述），其余阶段为 `d`（牌组含描述）。各键含义：`d`/`deck` 牌组、`c`/`h`/`hand` 手牌、`dr`/`draw` 抽牌堆、`ds`/`discard` 弃牌堆、`ex`/`exhaust` 消耗堆、`r`/`relic` 遗物、`p`/`pot` 药水、`m`/`map` 全地图拓扑 | 否（读指令） |
+| `ls` | `[d\|c\|dr\|ds\|ex\|r\|p\|m\|ach]` | 列出明细：缺省时战斗中为 `c`（手牌含描述），其余阶段为 `d`（牌组含描述）。各键含义：`d`/`deck` 牌组、`c`/`h`/`hand` 手牌、`dr`/`draw` 抽牌堆、`ds`/`discard` 弃牌堆、`ex`/`exhaust` 消耗堆、`r`/`relic` 遗物、`p`/`pot` 药水、`m`/`map` 全地图拓扑、`ach`/`achievements` 成就解锁进度（`ACH unlocked/total`） | 否（读指令） |
 | `cat` | `<defId>` | 按优先级在 `ContentDatabase` 中依次检索卡牌 → 怪物 → 遗物 → 药水 → 事件，输出 1 行紧凑定义 | 否（读指令） |
 
-### 3.5 联机（协议 v2 / 房主权威）
+### 3.5 联机（协议 v3 / 房主权威）
 
 | 指令 | 参数与默认值 | 说明 |
 | --- | --- | --- |
@@ -153,12 +159,45 @@ spire_cli [--data <dir>] [--save <path>] [--new <hero> [seed]]
 | `mp cloud create` | `[name=CLIHost] [host:port=47.111.227.221:27555] [seed=随机]` | 创建云端公开房间，成功输出 `OK cloud code=<6位码> seed=<seed>` |
 | `mp cloud join` | `<code> [name=CLIClient] [host:port=47.111.227.221:27555]` | 按房间号加入云端房间，成功输出 `OK cloud_join code=<6位码> P<id>` |
 | `mp char` | 无 | 房主从等待房间进入选角阶段（需连接人数 > 1） |
-| `mp hero` | `<0-3\|i\|s\|n\|r\|...>` | 选择本地角色（未确认前有效） |
+| `mp hero` | `<0-5\|i\|s\|n\|r\|d\|f\|...>` | 选择本地角色（未确认前有效） |
 | `mp rdy` | `[0\|1]`（缺省 `1`） | 设置选角确认状态 |
 | `mp start` | `[seed=0]` | 房主开局（`seed=0` 使用大厅种子）并立即 `pollMultiplayer` 广播初始全量快照 |
 | `mp poll` | 无 | 执行一次网络轮询（处理事件/快照/拒绝回执）并打印当前状态或大厅状态 |
 | `mp sync` | 无 | 客户端主动发送 `sync_request` 请求全量状态快照 |
 | `mp dc` | 无 | 断开联机、清理队友列表、重置为单机 `MainMenu`，输出 `OK dc` |
+
+### 3.6 上帝模式（`god` / `gm`，仅单机）
+
+开启方式：启动参数 `--god`，或局内执行 `god on`（别名 `gm`）。联机模式下所有变更性上帝指令返回 `ERR god_solo_only`。
+
+| 指令 | 参数 | 说明 |
+| --- | --- | --- |
+| `god` | 无 / `on\|1` / `off\|0` | 查询或开关上帝模式（`GOD on\|off custom=<0\|1>`） |
+| `god ls` | `<card\|mon\|rel\|pot\|evt\|pw> [substr]` | 按子串检索 `ContentDatabase` ID 与中文名（最多显示 40 条） |
+| `god rel` / `relic` / `r` | `<relicId\|*random\|clear> [-rm]` | 直接获得、移除或清空遗物；战内获得时立即触发该遗物 `onCombatStart` 效果 |
+| `god card` / `c` | `<cardId>[+] [count=1] [hand\|draw\|top\|discard\|deck]` | 直接获取任意牌（`+` 为升级，`count` 1~20）；战外固定入牌组，战内默认入 `hand` |
+| `god pot` / `p` | `<potionId\|clear> [-f]` | 直接获得或清空药水（`-f` 在槽满时自动扩容） |
+| `god gold` / `g` | `<val\|+delta\|-delta>` | 设定或增减金币 |
+| `god hp` | `<val> [maxHp]` | 设定当前生命（可选同时修改最大生命） |
+| `god stars` / `st` | `<val\|+delta\|-delta>` | 设定或增减星辰 |
+| `god osty` | `<hp> [maxHp]` | 设定奥斯提生命与上限（`hp <= 0` 时清空为 `0/0`） |
+| `god arrow` / `arr` | `<cur> [max]` | 设定弄臣箭矢数量与上限 |
+| `god evt` / `event` | `[eventId\|rand] [choiceIdx\|choiceId] [deckIdx]` | **仅战外**：省略选项进入指定/随机事件（或先古 ID）；传入选项时原地直接结算该选项效果（需选牌时支持内联 `deckIdx` 或两步 `k`） |
+| `god eff` / `effect` | `"<effectExpr>" [deckIdx]` | **仅战外**：直接执行任意 `EventModel` 效果串（含 `;` 的复合表达式请用双引号包裹，如 `god eff "gain_gold:100;grant_specific_relic:vajra"`） |
+| `god arena` / `combat` / `custom` | `<monId[@hp]> [...] [--elite] [--boss]` | 进入自定义战斗关卡（可选指定 HP）；胜后无奖励并返回进入前阶段 |
+| `god exit` / `leave` | 无 | 立即退出自定义关卡并返回进入前阶段 |
+| `god e` / `en` / `energy` | `<val\|+delta\|-delta \| max <val>>` | **战内**：设定/增减当前能量，或修改能量上限 |
+| `god buff` / `debuff` | `<power> <amt\|=amt>` | **战内**：对玩家增减/设定（`=amt` 绕过人工制品直设，`0` 移除）任意内置 `PowerId`（含缩写 `str`/`dex`/`vuln`/`wk`/`psn` 等）或 STS2 自定义能力 |
+| `god pw` | `<p\|idx\|#uid\|all> <power> <amt\|=amt>` | **战内**：统一能力控制入口（`p` 玩家、`idx`/`#uid`/`all` 怪物） |
+| `god mpw` / `mbuff` / `mdebuff` | `<idx\|#uid\|all> <power> <amt\|=amt>` | **战内**：对指定或全部存活怪物增减/设定 buff/debuff |
+| `god spawn` / `sp` | `<monsterId> [hp]` | **战内**：动态生成任意敌人并初始化其 AI 与意图 |
+| `god kill` / `k` | `<idx\|#uid\|all>` | **战内**：瞬间击杀指定或全部敌人（穿透不灭/唤醒并正常结算） |
+| `god intent` / `int` | `<idx\|#uid> <kind> ... [--lock]` | **战内**：强制覆盖怪物意图（`atk <dmg> [hits]`、`atkdef <dmg> <blk> [hits]`、`atkdeb <dmg> <pw> <amt> [hits]`、`atkbuf <dmg> <pw> <amt> [hits]`、`def <blk>`、`defbuf <blk> <pw> <amt>`、`buf <pw> <amt>`、`deb <pw> <amt>`、`sdeb <pw> <amt>`、`status <cardId> [cnt] [dmg]`、`slp`、`stun`、`unk`、`esc`、`move <idx>`、`lock`、`unlock`、`roll`）；`--lock` 锁定跨回合不重掷 |
+| `god orb` | `<lightning\|frost\|dark\|plasma\|glass\|clear> [count=1]` | **战内**：清空充能球或直接引导指定充能球（槽位为 0 时自动扩容至 3） |
+| `god orbslot` | `<n>` | **战内**：直接设定充能球槽位上限（`0..10`） |
+| `god blk` / `block` | `<p\|idx\|#uid\|all> <val>` | **战内**：直接设定玩家或怪物当前格挡 |
+| `god mhp` | `<idx\|#uid\|all> <hp> [maxHp]` | **战内**：直接设定存活怪物当前生命（可选同时修改上限） |
+| `god clear` | `<hand\|draw\|discard\|exhaust\|all>` | **战内**：清空指定牌堆 |
 
 ---
 
@@ -194,6 +233,9 @@ EV <tok1> <tok2> ...
 | `rdy:P<id>:<0\|1>` | 联机队友结束回合标记变化 | 联机 |
 | `down:P<id>` / `rev:P<id>:<hp>` | 玩家倒地 / 战后复活至 `<hp>` | 单机 & 联机 |
 | `pick=<req>` | 触发本地战斗选牌，需选 `<req>` 张 | 单机 & 联机 |
+| `rel:<relicId>` | 遗物触发 | 单机 |
+| `orb_ch:<type>` / `orb_evk:<type>` | 充能球引导 / 激发 | 单机 & 联机 |
+| `shot:<cur>/<max>` / `dislodge:<cur>/<max>` | 箭矢射出 / 拔出 | 单机 & 联机 |
 | `end=<WIN\|LOSE>` | 联机战斗结算结果 | 联机 |
 
 ### 4.3 `dumpState` 状态行逐字段定义
@@ -201,14 +243,20 @@ EV <tok1> <tok2> ...
 #### A. 首行全局摘要 `S`（局内任意阶段均输出）
 
 ```text
-S ph=<CODE> a=<act> f=<floor>/16 [v=<stateVersion>] | P<id> <Class> hp=<hp>/<max> b=<blk> [e=<e>/<maxE>] [st=<stars>] [osty=<hp>/<max>] g=<gold> pot=<n>/<max> rel=<id1,id2(cnt),...>
+S ph=<CODE> a=<act> act=<actId> f=<floor>/16 [asc=<n>] [anc=<id>] [v=<stateVersion>] [god=1] [custom=1] | P<id> <Class> hp=<hp>/<max> b=<blk> [e=<e>/<maxE>] [st=<stars>] [osty=<hp>/<max>] [forge=<n>] [orbs=<n>/<max>[L,F,D(v),P,G(v)]] [arr=<cur>/<max> [aim=<v>]] g=<gold> pot=<n>/<max> rel=<id1,id2(cnt),...>
 ```
 
 - `ph` 阶段码：`MENU`、`NEOW`、`MAP`、`CMB`、`RWD`、`RST`、`SHP`、`TRS`、`EVT`、`WIN`、`LOSE`。
+- `act=<actId>`：`overgrowth` / `underdocks` / `hive` / `glory`。
+- `asc=<n>`：仅 `ascensionLevel > 0` 时输出。
+- `anc=<id>`：当前先古 ID（如 `neow`）。
 - `v=<stateVersion>`：仅联机模式输出，单调递增。
+- `god=1` / `custom=1`：分别在开启上帝模式、处于自定义战斗关卡时输出。
 - `e=<e>/<maxE>`：仅 `CMB` 输出。
 - `st=<stars>`：仅 `Regent` 或 `stars > 0` 时输出。
 - `osty=<hp>/<max>`：仅 `ostyHp > 0 || ostyMaxHp > 0` 时输出。
+- `orbs=<n>/<max>[...]`：仅 `Defect` 或存在充能球槽时输出（`L` 闪电、`F` 冰霜、`D(v)` 黑暗、`P` 等离子、`G(v)` 琉璃）。
+- `arr=<cur>/<max>` / `aim=<v>`：仅 `Fool` 或持有箭矢时输出；怪物行在 `impaledArrows > 0` 时附加 `imp=<n>`。
 - `rel=`：逗号分隔遗物 `defId`；有计数器的遗物附加 `(counter)`，无遗物时为空。
 
 #### B. 联机队伍行 `PT`（仅联机局内输出）
@@ -229,7 +277,7 @@ MP ph=<DC|WAIT|CHAR|GAME> lv=<lobbyVersion> me=P<id> seed=<seed> <code=<6位码>
 
 ```text
 T=<turn> st=<PI|WC|V|D|EX> pile=<draw>/<discard>/<exhaust> played=<n> [pw=<k:v,...>] [lim=<forced|choker|ringing>]
-E <i>:<defId> hp=<hp>/<max> b=<blk> int=<intent> [pw=<k:v,...>]
+E <i>:<defId> hp=<hp>/<max> b=<blk> int=<intent>[L] [imp=<n>] [pw=<k:v,...>]
 H 0:<defId>[+](<cost>[+<stars>*],<tgt>[,d<dmg>][,b<blk>])[!] ...
 [POT 0:<defId>(<tgt>) ...]
 [PICK n=<req> p=<disc|exh|upg|h2top|d2top> | 0:<defId>[+](<cost>) ...]
@@ -260,7 +308,7 @@ H 0:<defId>[+](<cost>[+<stars>*],<tgt>[,d<dmg>][,b<blk>])[!] ...
 
 | 阶段 | 输出格式 | 说明 |
 | --- | --- | --- |
-| `MAP` | `MAP a=<act> boss=<bossId> cur=F<floor> \| NEXT 0:#<id>(<room>,c<col>) ...`<br>（联机附加）`VOTES P1:#<id> P2:- ...` | 房间码：`M` 普通怪、`E` 精英、`R` 篝火、`$` 商店、`T` 宝箱、`?` 事件、`B` 首领 |
+| `MAP` | `MAP a=<act> act=<actId> boss=<bossId> cur=F<floor> \| NEXT 0:#<id>(<room>,c<col>) ...`<br>（联机附加）`VOTES P1:#<id> P2:- ...` | 房间码：`M` 普通怪、`E` 精英、`R` 篝火、`$` 商店、`T` 宝箱、`?` 事件、`B` 首领 |
 | `NEOW` / `EVT` | `EVT id=<id> t=<title>`<br>未完成：`<i>:<choiceId>[!]:<label>`（逐行，`!` 表示条件不满足）<br>已完成：`DONE <summary>`<br>挂起选牌时附加：`PICK_DECK op=<upg\|rm\|tr> \| 0:<defId>[+](<cost>) ...` | — |
 | `RWD` | `RWD [g=<gold>] [r=<relic>] [x=<extra>] [p=<pot>] [cards=0:<id>[+],...] [rdy=<n>/<req>]` | 仅输出未领取且存在的奖励项 |
 | `RST` | `RST done=<0\|1> heal=+<amt> [sum=<summary>]`（挂起锻造时附加 `PICK_DECK`） | — |
@@ -369,10 +417,10 @@ mp sync
 
 ### 5.4 本机多进程通过云服务器联机（支持跨端混排）
 
-同一台电脑上可以同时启动 **2～4 个 `spire_cli` 进程**，通过阿里云中继服务器（默认 `47.111.227.221:27555`，协议 v2）直接联机，也可以与桌面图形版 `SlayTheSpireCpp.exe` 或 Android `v2.4.x` 客户端混排游玩。
+同一台电脑上可以同时启动 **2～4 个 `spire_cli` 进程**，通过阿里云中继服务器（默认 `47.111.227.221:27555`，协议 v3）直接联机，也可以与桌面图形版 `SlayTheSpireCpp.exe` 或 Android `v3.0.x` 客户端混排游玩。
 
 - **无本机端口冲突**：云端中继模式下，房主与客户端均为向 `47.111.227.221:27555` 发起的**出站 TCP 连接**，由操作系统自动分配不同的本地临时端口。
-- **协议与数据完全一致**：CLI 与图形版共用 `spire_core`、`protocolVersion: 2` 以及 `contentFingerprint()`（`contentHash`）校验。
+- **协议与数据完全一致**：CLI 与图形版共用 `spire_core`、`protocolVersion: 3` 以及 `contentFingerprint()`（`contentHash`）校验。
 
 #### 双终端实操示例
 ```text

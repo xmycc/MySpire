@@ -1,4 +1,5 @@
 #include "core/model/StatusInspector.h"
+#include "core/model/ContentDatabase.h"
 #include "core/model/DamageCalculator.h"
 #include <algorithm>
 #include <sstream>
@@ -54,6 +55,25 @@ void collectPowerLists(const PowerCollection& powers,
                         inst.id != PowerId::Unawakened);
         entry.description = StatusInspector::describePower(inst.id, inst.amount, ownerIsPlayer, player);
         if (debuff) {
+            outDebuffs.push_back(std::move(entry));
+        } else {
+            outBuffs.push_back(std::move(entry));
+        }
+    }
+
+    // Dynamic STS2 custom string-keyed powers (loaded from powers.json)
+    for (const auto& kv : powers.customEntries()) {
+        if (kv.second == 0) continue;
+        const auto* pdef = ContentDatabase::instance().findPower(kv.first);
+        StatusEntry entry;
+        entry.id = PowerId::Strength;
+        entry.iconKey = pdef && !pdef->icon.empty() ? pdef->icon : "power_strength";
+        entry.name = pdef && !pdef->name.empty() ? pdef->name : kv.first;
+        entry.amount = kv.second;
+        entry.isDebuff = pdef ? pdef->isDebuff : false;
+        entry.showAmount = !pdef || pdef->stackType != "flag";
+        entry.description = pdef ? pdef->desc : kv.first;
+        if (entry.isDebuff) {
             outDebuffs.push_back(std::move(entry));
         } else {
             outBuffs.push_back(std::move(entry));
@@ -193,6 +213,60 @@ std::string StatusInspector::describePower(PowerId id, int amount, bool ownerIsP
             return "【减益】每当你打出一张非攻击牌时，将 " + std::to_string(amount) + " 张【晕眩】洗入抽牌堆。";
         case PowerId::Intangible:
             return "受到的所有伤害与生命流失降低为 1 点（剩余 " + std::to_string(amount) + " 回合）。";
+        case PowerId::ElemPyro:
+            return "【元素附着 · 火】不会随回合衰减。可触发蒸发、融化、超载、燃烧、扩散、结晶与烈绽放。";
+        case PowerId::ElemHydro:
+            return "【元素附着 · 水】不会随回合衰减。可触发蒸发、感电、冻结、绽放、扩散与结晶。";
+        case PowerId::ElemCryo:
+            return "【元素附着 · 冰】不会随回合衰减。可触发融化、超导、冻结、扩散与结晶。";
+        case PowerId::ElemElectro:
+            return "【元素附着 · 雷】不会随回合衰减。可触发超载、感电、超导、原激化、扩散、结晶与超绽放。";
+        case PowerId::ElemDendro:
+            return "【元素附着 · 草】不会随回合衰减。可触发燃烧、原激化与绽放。";
+        case PowerId::ElemQuicken:
+            return "【原激化】剩余 " + std::to_string(amount) + " 回合。雷攻击触发超激化、草攻击触发蔓激化附加额外基础伤害。";
+        case PowerId::ElemFrozen:
+            return "【冻结】普通/精英跳过本回合行动；首领伤害降低 50%。受到岩元素或重击触发碎冰！";
+        case PowerId::ElemBurning:
+            return "【燃烧】回合开始受到 " + std::to_string(amount) + " 点火焰伤害并维持火附着，随后层数减半。";
+        case PowerId::ElemFreezeImmune:
+            return "【寒抗】免疫再次冻结（剩余 " + std::to_string(amount) + " 回合；每个怪物每 2 回合至多冻结 1 次）。";
+        case PowerId::ElementalMastery:
+            return "提升所有元素反应效果：增幅反应 +" + std::to_string(amount * 5) + "% 倍率；剧变/激化/结晶 +" + std::to_string(amount) + " 数值。";
+        case PowerId::LumineSwirlVuln:
+            return "【能力】每次触发扩散时，对受影响敌人施加 " + std::to_string(amount) + " 层易伤。";
+        case PowerId::LumineDoubleSwirl:
+            return "本回合下一次扩散将额外触发 1 次。";
+        case PowerId::LumineGeoFortify:
+            return "【能力】每次触发结晶时，额外获得 " + std::to_string(amount) + " 点格挡与下回合格挡。";
+        case PowerId::LumineElectroBurst:
+            return "【能力】每打出一张攻击牌，对随机敌人造成 " + std::to_string(amount) + " 点雷伤并附着 1U 雷。";
+        case PowerId::LumineResoundingThunder:
+            return "【能力】每打出 0 费牌或衍生牌，对随机敌人造成 " + std::to_string(amount) + " 点雷伤并附着 1U 雷。";
+        case PowerId::LumineDendroMastery:
+            return "【能力】每回合开始获得 " + std::to_string(amount) + " 点元素精通。";
+        case PowerId::LuminePyroThreshold:
+            return "【能力】回合结束对全体敌人造成 " + std::to_string(amount) + " 点火伤并附着 1U 火。";
+        case PowerId::LuminePyroRefund:
+            return "【能力】每回合前 " + std::to_string(amount) + " 次触发火反应时回复 1 能量并抽 1 张牌。";
+        case PowerId::LumineCryoMastery:
+            return "【能力】每次触发冰反应时获得 " + std::to_string(amount) + " 点元素精通与 " + std::to_string(amount * 4) + " 点格挡。";
+        case PowerId::LumineReactionBlock:
+            return "【能力】每触发 1 次元素反应，获得 " + std::to_string(amount) + " 点格挡。";
+        case PowerId::LumineLotusLamp:
+            return "【能力】每回合开始全体附着 1U 草并 +" + std::to_string(amount) + " 精通；触发水/火/雷反应后幻变造成范围草伤。";
+        case PowerId::LuminePyroInfusion:
+            return "【能力】你的无属性攻击转为火元素且伤害 +" + std::to_string(amount) + "。";
+        case PowerId::LumineRockRetain:
+            return "【能力】回合开始保留至多 " + std::to_string(amount) + " 点格挡，结晶额外获得 2 层多层护甲。";
+        case PowerId::LuminePureLotus:
+            return "【能力】草原核上限提升至 7；每生成 1 枚草原核获得 " + std::to_string(amount) + " 格挡并造成草伤。";
+        case PowerId::LuminePrimordialPower:
+            return "【能力】每回合开始获得 " + std::to_string(amount) + " 点元素精通，且元素反应效果提高 50%。";
+        case PowerId::LumineStarResonance:
+            return "【能力】触发元素反应时抽 1 张牌（每回合限 " + std::to_string(1 + amount) + " 次）。";
+        case PowerId::LumineDoubleElem:
+            return "本回合接下来的 " + std::to_string(amount) + " 张元素牌额外打出 1 次。";
         case PowerId::Count:
             break;
     }

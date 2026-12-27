@@ -15,6 +15,9 @@ std::string UserSettings::serializeToJson() const {
     w.Key("fastMode"); w.Bool(fastMode);
     w.Key("screenShake"); w.Bool(screenShake);
     w.Key("showHoverTooltip"); w.Bool(showHoverTooltip);
+    w.Key("bgmVolume"); w.Double(static_cast<double>(bgmVolume));
+    w.Key("sfxVolume"); w.Double(static_cast<double>(sfxVolume));
+    w.Key("audioMuted"); w.Bool(audioMuted);
     w.Key("cloudServer"); w.String(cloudServer.c_str());
     w.EndObject();
     return sb.GetString();
@@ -37,6 +40,19 @@ bool UserSettings::deserializeFromJson(const std::string& jsonText) {
     }
     if (doc.HasMember("showHoverTooltip") && doc["showHoverTooltip"].IsBool()) {
         showHoverTooltip = doc["showHoverTooltip"].GetBool();
+    }
+    if (doc.HasMember("bgmVolume") && doc["bgmVolume"].IsNumber()) {
+        bgmVolume = static_cast<float>(doc["bgmVolume"].GetDouble());
+        if (bgmVolume < 0.0f) bgmVolume = 0.0f;
+        if (bgmVolume > 1.0f) bgmVolume = 1.0f;
+    }
+    if (doc.HasMember("sfxVolume") && doc["sfxVolume"].IsNumber()) {
+        sfxVolume = static_cast<float>(doc["sfxVolume"].GetDouble());
+        if (sfxVolume < 0.0f) sfxVolume = 0.0f;
+        if (sfxVolume > 1.0f) sfxVolume = 1.0f;
+    }
+    if (doc.HasMember("audioMuted") && doc["audioMuted"].IsBool()) {
+        audioMuted = doc["audioMuted"].GetBool();
     }
     if (doc.HasMember("cloudServer") && doc["cloudServer"].IsString()) {
         cloudServer = doc["cloudServer"].GetString();

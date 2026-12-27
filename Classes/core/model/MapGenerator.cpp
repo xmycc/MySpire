@@ -1,4 +1,5 @@
 #include "core/model/MapGenerator.h"
+#include "core/model/ContentDatabase.h"
 #include <algorithm>
 #include <array>
 #include <set>
@@ -60,9 +61,25 @@ SpireMap MapGenerator::generateAct1(RngStream& rng) {
 }
 
 SpireMap MapGenerator::generateAct(int actNumber, RngStream& rng) {
+    ActId aid = ActId::Overgrowth;
+    if (actNumber == 2) aid = ActId::Hive;
+    else if (actNumber >= 3) aid = ActId::Glory;
+    return generateActById(aid, rng, 0);
+}
+
+SpireMap MapGenerator::generateActById(ActId actId, RngStream& rng, int ascensionLevel) {
     SpireMap map;
-    map.actNumber = std::clamp(actNumber, 1, 3);
-    if (map.actNumber == 2) {
+    map.actId = actId;
+    map.actNumber = actNumberForActId(actId);
+    const int F = actNormalFloors(actId);
+    map.normalFloors = F;
+
+    // Pick boss from official STS2 encounters table when loaded, otherwise fallback to built-ins
+    auto bossEncs = ContentDatabase::instance().encountersByActAndPool(actId, "boss");
+    if (!bossEncs.empty()) {
+        const auto* picked = bossEncs[static_cast<std::size_t>(rng.nextInt(0, static_cast<int>(bossEncs.size()) - 1))];
+        map.actBossId = picked->id;
+    } else if (map.actNumber == 2) {
         const std::string bosses[3] = {"bronze_automaton", "the_champ", "the_collector"};
         map.actBossId = bosses[rng.nextInt(0, 2)];
     } else if (map.actNumber == 3) {
@@ -76,11 +93,10 @@ SpireMap MapGenerator::generateAct(int actNumber, RngStream& rng) {
         map.actBossId = bosses[rng.nextInt(0, 5)];
     }
 
-    // Grid of active nodes [floor 0..14][col 0..6] -> edges to next floor columns
-    constexpr int F = SpireMap::kNormalFloors;
+    // Grid of active nodes [floor 0..F-1][col 0..6] -> edges to next floor columns
     constexpr int C = SpireMap::kColumns;
-    std::array<std::array<bool, C>, F> active{};
-    std::vector<std::vector<std::vector<int>>> edges(F - 1, std::vector<std::vector<int>>(C));
+    std::vector<std::array<bool, C>> active(static_cast<std::size_t>(F), std::array<bool, C>{});
+    std::vector<std::vector<std::vector<int>>> edges(static_cast<std::size_t>(F - 1), std::vector<std::vector<int>>(C));
 
     int firstStart = -1;
     for (int path = 0; path < 6; ++path) {
@@ -113,7 +129,7 @@ SpireMap MapGenerator::generateAct(int actNumber, RngStream& rng) {
     }
 
     // Assign node IDs
-    std::array<std::array<MapNodeId, C>, F> idGrid{};
+    std::vector<std::array<MapNodeId, C>> idGrid(static_cast<std::size_t>(F), std::array<MapNodeId, C>{});
     IdGenerator<MapNodeTag> idGen(1);
     for (int fl = 0; fl < F; ++fl) {
         for (int col = 0; col < C; ++col) {
@@ -171,31 +187,32 @@ SpireMap MapGenerator::generateAct(int actNumber, RngStream& rng) {
         return false;
     };
 
-    // Assign room types obeying Slay the Spire constraints
+    // Assign room types obeying Slay the Spire 2 constraints (A1 boosts elite spawn rate)
+    const int treasureFloor = std::max(5, (F + 1) / 2 + 1);
+    const int eliteCap = (ascensionLevel >= 1) ? 89 : 83;
     for (auto& node : map.nodes) {
-        if (node.floor == 16) {
+        if (node.floor == SpireMap::kBossFloor) {
             node.type = RoomType::Boss;
         } else if (node.floor == 1) {
             node.type = RoomType::Monster;
-        } else if (node.floor == 9) {
+        } else if (node.floor == treasureFloor) {
             node.type = RoomType::Treasure;
-        } else if (node.floor == 15) {
+        } else if (node.floor == F) {
             node.type = RoomType::Rest;
         } else {
             for (int attempt = 0; attempt < 16; ++attempt) {
                 const int roll = rng.nextInt(0, 99);
                 RoomType candidate = RoomType::Monster;
-                if (roll < 45) candidate = RoomType::Monster;
-                else if (roll < 67) candidate = RoomType::Event;
-                else if (roll < 83) candidate = RoomType::Elite;
-                else if (roll < 93) candidate = RoomType::Rest;
+                if (roll < 43) candidate = RoomType::Monster;
+                else if (roll < 65) candidate = RoomType::Event;
+                else if (roll < eliteCap) candidate = RoomType::Elite;
+                else if (roll < 95) candidate = RoomType::Rest;
                 else candidate = RoomType::Shop;
 
-                // Act 1 rules: no Elites/Rest on Floors 1..5, no Rest on Floor 14, no consecutive Elite/Shop/Rest
                 if (node.floor <= 5 && (candidate == RoomType::Elite || candidate == RoomType::Rest)) {
                     candidate = (roll % 2 == 0) ? RoomType::Monster : RoomType::Event;
                 }
-                if (node.floor == 14 && candidate == RoomType::Rest) {
+                if (node.floor == F - 1 && candidate == RoomType::Rest) {
                     candidate = RoomType::Monster;
                 }
                 if ((candidate == RoomType::Elite || candidate == RoomType::Shop || candidate == RoomType::Rest) &&
@@ -209,7 +226,7 @@ SpireMap MapGenerator::generateAct(int actNumber, RngStream& rng) {
     }
 
     // Assign pairwise-distinct encounterId per floor so the same floor never repeats encounters
-    for (int fl = 1; fl <= SpireMap::kNormalFloors; ++fl) {
+    for (int fl = 1; fl <= F; ++fl) {
         std::vector<MapNode*> monsterNodes;
         std::vector<MapNode*> eliteNodes;
         for (auto& n : map.nodes) {

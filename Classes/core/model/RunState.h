@@ -13,6 +13,7 @@
 #include "core/model/ShopModel.h"
 #include "core/multiplayer/CoopCoordinator.h"
 #include "core/multiplayer/IMultiplayerTransport.h"
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -44,6 +45,7 @@ struct CombatEntrySnapshot {
     bool isElite = false;
     bool isBoss = false;
     std::vector<SavedMonsterSpec> monsters;
+    ScopedRngSnapshot rngSnapshot;
 };
 
 /**
@@ -193,6 +195,18 @@ public:
     void setCurrentNodeId(MapNodeId id) noexcept { currentNodeId_ = id; }
     int currentAct() const noexcept { return currentAct_; }
     void setCurrentAct(int act) noexcept { currentAct_ = std::clamp(act, 1, kMaxActs); }
+    ActId currentActId() const noexcept { return currentActId_; }
+    void setCurrentActId(ActId aid) noexcept { currentActId_ = aid; currentAct_ = actNumberForActId(aid); }
+    void setAct1BranchPreference(bool fixed, ActId pref = ActId::Overgrowth) noexcept {
+        useFixedAct1Branch_ = fixed;
+        act1BranchPref_ = (pref == ActId::Underdocks) ? ActId::Underdocks : ActId::Overgrowth;
+    }
+    bool useFixedAct1Branch() const noexcept { return useFixedAct1Branch_; }
+    ActId act1BranchPref() const noexcept { return act1BranchPref_; }
+    int ascensionLevel() const noexcept { return ascensionLevel_; }
+    void setAscensionLevel(int asc) noexcept { ascensionLevel_ = std::clamp(asc, 0, 10); }
+    const std::string& activeAncientId() const noexcept { return activeAncientId_; }
+    void setActiveAncientId(std::string id) { activeAncientId_ = std::move(id); }
     bool isPendingActTransition() const noexcept { return pendingActTransition_; }
     void setPendingActTransition(bool pending) noexcept { pendingActTransition_ = pending; }
     int totalFloor() const noexcept { return (currentAct_ - 1) * SpireMap::kBossFloor + currentFloor_; }
@@ -263,10 +277,16 @@ public:
 
     // Helper to build a combat encounter for tests or rooms
     std::vector<Monster> buildEncounter(RoomType type, int floor, int preferredEncounterId = -1);
+    Monster createMonsterInstance(const std::string& defId, std::uint32_t uidVal, int overrideHp = -1);
     void startCustomCombat(std::vector<Monster> monsters, bool isElite = false, bool isBoss = false);
+    void startCustomArenaCombat(std::vector<Monster> monsters, bool isElite = false, bool isBoss = false);
+    bool exitCustomArena();
+    bool isCustomArena() const noexcept { return isCustomArena_; }
+    RunPhase customArenaReturnPhase() const noexcept { return customArenaReturnPhase_; }
 
 private:
     void setupStateMachine();
+    const EventDef* buildAncientEventForCurrentAct();
     Monster makeMonster(const std::string& defId, std::uint32_t uidVal);
 
     Player player_;
@@ -277,6 +297,11 @@ private:
     SpireMap map_;
     MapNodeId currentNodeId_;
     int currentAct_ = 1;
+    ActId currentActId_ = ActId::Overgrowth;
+    bool useFixedAct1Branch_ = false;
+    ActId act1BranchPref_ = ActId::Overgrowth;
+    int ascensionLevel_ = 0;
+    std::string activeAncientId_ = "neow";
     bool pendingActTransition_ = false;
     int currentFloor_ = 0;
     RoomType currentRoomType_ = RoomType::Monster;
@@ -288,8 +313,11 @@ private:
     CombatRewards pendingRewards_;
     ShopInventory activeShop_;
     const EventDef* activeEvent_ = nullptr;
+    EventDef dynamicAncientEvent_;
     std::string activeEventId_;
     CombatEntrySnapshot combatSnapshot_;
+    bool isCustomArena_ = false;
+    RunPhase customArenaReturnPhase_ = RunPhase::MapScreen;
     bool restActionTaken_ = false;
     bool treasureOpened_ = false;
     bool eventResolved_ = false;

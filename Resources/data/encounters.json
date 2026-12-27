@@ -1,0 +1,852 @@
+[
+  {
+    "id": "overgrowth_easy_nibbit",
+    "actId": "overgrowth",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "nibbit"
+    ]
+  },
+  {
+    "id": "overgrowth_easy_slimes",
+    "actId": "overgrowth",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "leaf_slime_s",
+      "leaf_slime_m",
+      "twig_slime_s"
+    ]
+  },
+  {
+    "id": "overgrowth_easy_shrinker_beetle",
+    "actId": "overgrowth",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "shrinker_beetle"
+    ]
+  },
+  {
+    "id": "overgrowth_easy_fuzzy_wurm",
+    "actId": "overgrowth",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "fuzzy_wurm_crawler"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_inklets",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "inklet",
+      "inklet",
+      "inklet"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_mawler",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "mawler"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_nibbits",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "nibbit",
+      "nibbit"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_ruby_raiders",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "axe_ruby_raider",
+      "assassin_ruby_raider",
+      "brute_ruby_raider"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_slime_swarm",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "leaf_slime_m",
+      "twig_slime_m",
+      "leaf_slime_s",
+      "twig_slime_s"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_shroom_and_slime",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "leaf_slime_m",
+      "flyconid"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_flora",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "snapping_jaxfruit",
+      "flyconid"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_fogmog",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "fogmog"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_cubex_construct",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "cubex_construct"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_vine_shambler",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "vine_shambler"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_crawlers",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "shrinker_beetle",
+      "fuzzy_wurm_crawler"
+    ]
+  },
+  {
+    "id": "overgrowth_hard_strangler_friend",
+    "actId": "overgrowth",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "slithering_strangler",
+      "snapping_jaxfruit"
+    ]
+  },
+  {
+    "id": "overgrowth_elite_bygone_effigy",
+    "actId": "overgrowth",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "bygone_effigy"
+    ]
+  },
+  {
+    "id": "overgrowth_elite_byrdonis",
+    "actId": "overgrowth",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "byrdonis"
+    ]
+  },
+  {
+    "id": "overgrowth_elite_phrog_parasite",
+    "actId": "overgrowth",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "phrog_parasite"
+    ]
+  },
+  {
+    "id": "overgrowth_boss_ceremonial_beast",
+    "actId": "overgrowth",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "ceremonial_beast"
+    ]
+  },
+  {
+    "id": "overgrowth_boss_the_kin",
+    "actId": "overgrowth",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "kin_follower",
+      "kin_follower",
+      "kin_priest"
+    ]
+  },
+  {
+    "id": "overgrowth_boss_vantom",
+    "actId": "overgrowth",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "vantom"
+    ]
+  },
+  {
+    "id": "overgrowth_event_dense_vegetation",
+    "actId": "overgrowth",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "wriggler",
+      "wriggler",
+      "wriggler",
+      "wriggler"
+    ]
+  },
+  {
+    "id": "underdocks_easy_corpse_slugs",
+    "actId": "underdocks",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "corpse_slug",
+      "corpse_slug"
+    ]
+  },
+  {
+    "id": "underdocks_easy_seapunk",
+    "actId": "underdocks",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "seapunk"
+    ]
+  },
+  {
+    "id": "underdocks_easy_sludge_spinner",
+    "actId": "underdocks",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "sludge_spinner"
+    ]
+  },
+  {
+    "id": "underdocks_easy_toadpoles",
+    "actId": "underdocks",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "toadpole",
+      "toadpole"
+    ]
+  },
+  {
+    "id": "underdocks_hard_many_corpse_slugs",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "corpse_slug",
+      "corpse_slug",
+      "corpse_slug"
+    ]
+  },
+  {
+    "id": "underdocks_hard_cultists",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "calcified_cultist",
+      "damp_cultist"
+    ]
+  },
+  {
+    "id": "underdocks_hard_living_fog",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "living_fog"
+    ]
+  },
+  {
+    "id": "underdocks_hard_fossil_stalker",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "fossil_stalker"
+    ]
+  },
+  {
+    "id": "underdocks_hard_gremlin_merc",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "gremlin_merc"
+    ]
+  },
+  {
+    "id": "underdocks_hard_haunted_ship",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "haunted_ship"
+    ]
+  },
+  {
+    "id": "underdocks_hard_punch_construct",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "punch_construct"
+    ]
+  },
+  {
+    "id": "underdocks_hard_sewer_clam",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "sewer_clam"
+    ]
+  },
+  {
+    "id": "underdocks_hard_wildlife",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "calcified_cultist",
+      "seapunk"
+    ]
+  },
+  {
+    "id": "underdocks_hard_two_tailed_rats",
+    "actId": "underdocks",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "two_tailed_rat",
+      "two_tailed_rat",
+      "two_tailed_rat"
+    ]
+  },
+  {
+    "id": "underdocks_elite_skulking_colony",
+    "actId": "underdocks",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "skulking_colony"
+    ]
+  },
+  {
+    "id": "underdocks_elite_phantasmal_gardener",
+    "actId": "underdocks",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "phantasmal_gardener",
+      "phantasmal_gardener",
+      "phantasmal_gardener",
+      "phantasmal_gardener"
+    ]
+  },
+  {
+    "id": "underdocks_elite_terror_eel",
+    "actId": "underdocks",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "terror_eel"
+    ]
+  },
+  {
+    "id": "underdocks_boss_waterfall_giant",
+    "actId": "underdocks",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "waterfall_giant"
+    ]
+  },
+  {
+    "id": "underdocks_boss_soul_fysh",
+    "actId": "underdocks",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "soul_fysh"
+    ]
+  },
+  {
+    "id": "underdocks_boss_lagavulin_matriarch",
+    "actId": "underdocks",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "lagavulin_matriarch"
+    ]
+  },
+  {
+    "id": "underdocks_event_punch_off",
+    "actId": "underdocks",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "punch_construct",
+      "punch_construct"
+    ]
+  },
+  {
+    "id": "hive_easy_bowlbugs",
+    "actId": "hive",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "bowlbug_rock",
+      "bowlbug_egg"
+    ]
+  },
+  {
+    "id": "hive_easy_exoskeletons",
+    "actId": "hive",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "exoskeleton",
+      "exoskeleton",
+      "exoskeleton"
+    ]
+  },
+  {
+    "id": "hive_easy_thieving_hopper",
+    "actId": "hive",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "thieving_hopper"
+    ]
+  },
+  {
+    "id": "hive_easy_tunneler",
+    "actId": "hive",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "tunneler"
+    ]
+  },
+  {
+    "id": "hive_hard_bowlbug_swarm",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "bowlbug_rock",
+      "bowlbug_egg",
+      "bowlbug_silk"
+    ]
+  },
+  {
+    "id": "hive_hard_chompers",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "chomper",
+      "chomper"
+    ]
+  },
+  {
+    "id": "hive_hard_many_exoskeletons",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "exoskeleton",
+      "exoskeleton",
+      "exoskeleton",
+      "exoskeleton"
+    ]
+  },
+  {
+    "id": "hive_hard_hunter_killer",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "hunter_killer"
+    ]
+  },
+  {
+    "id": "hive_hard_louse_progenitor",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "louse_progenitor"
+    ]
+  },
+  {
+    "id": "hive_hard_mytes",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "myte",
+      "myte"
+    ]
+  },
+  {
+    "id": "hive_hard_ovicopter",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "ovicopter"
+    ]
+  },
+  {
+    "id": "hive_hard_slumber_party",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "bowlbug_rock",
+      "bowlbug_silk",
+      "slumbering_beetle"
+    ]
+  },
+  {
+    "id": "hive_hard_spiny_toad",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "spiny_toad"
+    ]
+  },
+  {
+    "id": "hive_hard_the_obscura",
+    "actId": "hive",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "the_obscura"
+    ]
+  },
+  {
+    "id": "hive_elite_decimillipede",
+    "actId": "hive",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "decimillipede_segment",
+      "decimillipede_segment",
+      "decimillipede_segment"
+    ]
+  },
+  {
+    "id": "hive_elite_entomancer",
+    "actId": "hive",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "entomancer"
+    ]
+  },
+  {
+    "id": "hive_elite_infested_prism",
+    "actId": "hive",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "infested_prism"
+    ]
+  },
+  {
+    "id": "hive_boss_the_insatiable",
+    "actId": "hive",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "the_insatiable"
+    ]
+  },
+  {
+    "id": "hive_boss_knowledge_demon",
+    "actId": "hive",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "knowledge_demon"
+    ]
+  },
+  {
+    "id": "hive_boss_kaiser_crab",
+    "actId": "hive",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "crusher",
+      "rocket"
+    ]
+  },
+  {
+    "id": "hive_event_lantern_key",
+    "actId": "hive",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "mysterious_knight"
+    ]
+  },
+  {
+    "id": "hive_event_fake_merchant",
+    "actId": "hive",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "fake_merchant"
+    ]
+  },
+  {
+    "id": "glory_easy_devoted_sculptor",
+    "actId": "glory",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "devoted_sculptor"
+    ]
+  },
+  {
+    "id": "glory_easy_scrolls_of_biting",
+    "actId": "glory",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "scroll_of_biting",
+      "scroll_of_biting",
+      "scroll_of_biting"
+    ]
+  },
+  {
+    "id": "glory_easy_turret_operator",
+    "actId": "glory",
+    "pool": "easy",
+    "weight": 1,
+    "monsters": [
+      "living_shield",
+      "turret_operator"
+    ]
+  },
+  {
+    "id": "glory_hard_axebot",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "axebot"
+    ]
+  },
+  {
+    "id": "glory_hard_construct_menagerie",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "punch_construct",
+      "cubex_construct",
+      "cubex_construct"
+    ]
+  },
+  {
+    "id": "glory_hard_fabricator",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "fabricator"
+    ]
+  },
+  {
+    "id": "glory_hard_frog_knight",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "frog_knight"
+    ]
+  },
+  {
+    "id": "glory_hard_globe_head",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "globe_head"
+    ]
+  },
+  {
+    "id": "glory_hard_owl_magistrate",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "owl_magistrate"
+    ]
+  },
+  {
+    "id": "glory_hard_many_scrolls",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "scroll_of_biting",
+      "scroll_of_biting",
+      "scroll_of_biting",
+      "scroll_of_biting"
+    ]
+  },
+  {
+    "id": "glory_hard_slimed_berserker",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "slimed_berserker"
+    ]
+  },
+  {
+    "id": "glory_hard_lost_and_forgotten",
+    "actId": "glory",
+    "pool": "hard",
+    "weight": 1,
+    "monsters": [
+      "the_lost",
+      "the_forgotten"
+    ]
+  },
+  {
+    "id": "glory_elite_knight_gang",
+    "actId": "glory",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "flail_knight",
+      "spectral_knight",
+      "magi_knight"
+    ]
+  },
+  {
+    "id": "glory_elite_mecha_knight",
+    "actId": "glory",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "mecha_knight"
+    ]
+  },
+  {
+    "id": "glory_elite_soul_nexus",
+    "actId": "glory",
+    "pool": "elite",
+    "weight": 1,
+    "monsters": [
+      "soul_nexus"
+    ]
+  },
+  {
+    "id": "glory_boss_queen",
+    "actId": "glory",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "queen",
+      "torch_head_amalgam"
+    ]
+  },
+  {
+    "id": "glory_boss_test_subject",
+    "actId": "glory",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "test_subject"
+    ]
+  },
+  {
+    "id": "glory_boss_aeonglass",
+    "actId": "glory",
+    "pool": "boss",
+    "weight": 1,
+    "monsters": [
+      "aeonglass"
+    ]
+  },
+  {
+    "id": "glory_event_fake_merchant",
+    "actId": "glory",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "fake_merchant"
+    ]
+  },
+  {
+    "id": "glory_event_battle_friend_v1",
+    "actId": "glory",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "battle_friend_v1"
+    ]
+  },
+  {
+    "id": "glory_event_battle_friend_v2",
+    "actId": "glory",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "battle_friend_v2"
+    ]
+  },
+  {
+    "id": "glory_event_battle_friend_v3",
+    "actId": "glory",
+    "pool": "event",
+    "weight": 1,
+    "monsters": [
+      "battle_friend_v3"
+    ]
+  }
+]

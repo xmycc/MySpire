@@ -1,6 +1,8 @@
 #include "scenes/CombatScene.h"
 #include "core/model/ContentDatabase.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/AchievementsOverlay.h"
+#include "ui/AudioManager.h"
 #include "ui/CardAnimEffects.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/RewardOverlay.h"
@@ -19,8 +21,26 @@ std::string heroSlashVfxKey(CharacterClass cls) {
         case CharacterClass::Silent:      return "vfx_slash_poison";
         case CharacterClass::Necrobinder: return "vfx_slash_necro";
         case CharacterClass::Regent:      return "vfx_slash_astral";
+        case CharacterClass::Defect:      return "vfx_slash_astral";
+        case CharacterClass::Fool:        return "vfx_slash_poison";
+        case CharacterClass::Lumine:      return "vfx_slash_astral";
     }
     return "vfx_slash_fire";
+}
+
+std::string orbSfxForType(OrbType t) {
+    switch (t) {
+        case OrbType::Lightning: return "defect_lightning";
+        case OrbType::Frost:     return "defect_frost";
+        case OrbType::Dark:      return "defect_dark";
+        case OrbType::Plasma:    return "defect_plasma";
+        case OrbType::Glass:     return "defect_frost";
+    }
+    return "defect_lightning";
+}
+
+bool fileExistsCombat(const std::string& path) {
+    return FileUtils::getInstance()->isFileExist(path);
 }
 
 } // namespace
@@ -42,11 +62,32 @@ bool CombatScene::init() {
     arenaLayer_ = Node::create();
     addChild(arenaLayer_, 0);
 
-    auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_combat.png", Size(1280, 720), Color4B(18, 22, 34, 255));
+    std::string arenaBgPath = "images/bg/bg_combat.png";
+    Color3B arenaBgTint = Color3B::WHITE;
+    switch (run.currentActId()) {
+        case ActId::Overgrowth:
+            if (fileExistsCombat("images/bg/bg_combat_overgrowth.png")) arenaBgPath = "images/bg/bg_combat_overgrowth.png";
+            else arenaBgTint = Color3B(236, 240, 226);
+            break;
+        case ActId::Underdocks:
+            if (fileExistsCombat("images/bg/bg_combat_underdocks.png")) arenaBgPath = "images/bg/bg_combat_underdocks.png";
+            else arenaBgTint = Color3B(182, 214, 228);
+            break;
+        case ActId::Hive:
+            if (fileExistsCombat("images/bg/bg_combat_hive.png")) arenaBgPath = "images/bg/bg_combat_hive.png";
+            else arenaBgTint = Color3B(212, 226, 245);
+            break;
+        case ActId::Glory:
+            if (fileExistsCombat("images/bg/bg_combat_glory.png")) arenaBgPath = "images/bg/bg_combat_glory.png";
+            else arenaBgTint = Color3B(215, 194, 246);
+            break;
+    }
+    auto* bg = UiTheme::makeSpriteOrFallback(arenaBgPath, Size(1280, 720), Color4B(18, 22, 34, 255));
     bg->setPosition(Vec2(640.0f, 360.0f));
-    if (run.currentAct() == 2) bg->setColor(Color3B(212, 226, 245));
-    else if (run.currentAct() == 3) bg->setColor(Color3B(215, 194, 246));
+    bg->setColor(arenaBgTint);
     arenaLayer_->addChild(bg, 0);
+
+    AudioManager::instance().onSceneEntered(RunPhase::InCombat, run.currentActId(), ce->isElite(), ce->isBoss());
 
     hudBar_ = TopHudBar::create(run);
     hudBar_->setOnDeckClicked([this, &run]() {
@@ -122,6 +163,21 @@ bool CombatScene::init() {
     } else if (localP.characterClass == CharacterClass::Regent) {
         orbPrefix = "images/ui/energy_orb_regent";
         glowCol = Color3B(108, 210, 255);
+    } else if (localP.characterClass == CharacterClass::Defect) {
+        orbPrefix = fileExistsCombat("images/ui/energy_orb_defect_bg.png")
+                        ? "images/ui/energy_orb_defect"
+                        : "images/ui/energy_orb_regent";
+        glowCol = Color3B(88, 232, 255);
+    } else if (localP.characterClass == CharacterClass::Fool) {
+        orbPrefix = fileExistsCombat("images/ui/energy_orb_fool_bg.png")
+                        ? "images/ui/energy_orb_fool"
+                        : "images/ui/energy_orb_silent";
+        glowCol = Color3B(255, 208, 96);
+    } else if (localP.characterClass == CharacterClass::Lumine) {
+        orbPrefix = fileExistsCombat("images/ui/energy_orb_lumine_bg.png")
+                        ? "images/ui/energy_orb_lumine"
+                        : "images/ui/energy_orb_regent";
+        glowCol = Color3B(188, 228, 255);
     }
 
     energyOrbRoot_ = Node::create();
@@ -410,6 +466,7 @@ bool CombatScene::init() {
                 }
                 turnHintLabel_->setString(reason);
                 turnHintLabel_->setColor(theme::kRedText);
+                AudioManager::instance().playSfx("ui_error");
                 const Vec2 cardWorld = cn->getParent() ? cn->getParent()->convertToWorldSpace(cn->getPosition()) : pos;
                 spawnRejectHint(cardWorld + Vec2(0.0f, 118.0f), reason);
                 return true;
@@ -669,7 +726,11 @@ bool CombatScene::init() {
             arrow_->show(hudBar_->potionSlotWorldPos(pendingPotionSlot_), pos, hoveredMonsterUid_.isValid());
         } else if (!draggingCard_) {
             auto* cardNode = handView_->hitTestCard(pos);
-            handView_->setHoveredCard(cardNode ? cardNode->cardUid() : CardInstanceId::invalid());
+            const CardInstanceId nextHover = cardNode ? cardNode->cardUid() : CardInstanceId::invalid();
+            if (nextHover != handView_->hoveredCard() && nextHover.isValid()) {
+                AudioManager::instance().playSfx("card_hover");
+            }
+            handView_->setHoveredCard(nextHover);
         }
     };
 
@@ -708,6 +769,7 @@ bool CombatScene::init() {
             nextIdx = (idx + step + n) % n;
         }
         handView_->setHoveredCard(hand[static_cast<std::size_t>(nextIdx)].uid);
+        AudioManager::instance().playSfx("card_hover");
         e->stopPropagation();
     };
 
@@ -725,7 +787,8 @@ bool CombatScene::init() {
         syncCoopPartyStatusAndEndTurn();
         ensureLocalCardChoiceOverlay();
     }
-    showTurnBanner(std::string(actNameCn(run.currentAct())) + " · 第 " + std::to_string(run.currentFloor()) + " 层 - 第 1 回合", theme::kGoldText);
+    showTurnBanner(std::string(actIdNameCn(run.currentActId())) + " · 第 " + std::to_string(run.currentFloor()) + " 层 - 第 1 回合", theme::kGoldText);
+    AudioManager::instance().playSfx("turn_start");
     scheduleUpdate();
     return true;
 }
@@ -764,6 +827,7 @@ void CombatScene::subscribeEvents() {
         auto* engine = SceneNavigator::instance().run().combat();
         const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
         if (!engine || ev.playerId != myId || !vfxLayer_) return;
+        AudioManager::instance().playSfx("card_shuffle");
         const bool fast = SceneNavigator::instance().settings().fastMode;
         CardAnimEffects::playDeckShuffleEffect(
             vfxLayer_,
@@ -784,6 +848,9 @@ void CombatScene::subscribeEvents() {
     subscriptions_.push_back(bus.subscribe<CardDrawnEvent>([this](const CardDrawnEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
         if (!engine || ev.playerId != SceneNavigator::instance().run().localPlayerId() || !handView_) return;
+        if (ev.batchIndex == 0 || ev.batchTotal <= 2) {
+            AudioManager::instance().playSfx("card_draw");
+        }
         const bool fast = SceneNavigator::instance().settings().fastMode;
         const float extraDelay = ev.afterShuffle ? (fast ? 0.16f : 0.28f) : 0.0f;
         handView_->queueIncomingCardAnim(ev.cardUid, ev.sourceZone, ev.batchIndex, ev.batchTotal, extraDelay);
@@ -845,6 +912,7 @@ void CombatScene::subscribeEvents() {
     subscriptions_.push_back(bus.subscribe<CardUpgradedInCombatEvent>([this](const CardUpgradedInCombatEvent& ev) {
         auto* engine = SceneNavigator::instance().run().combat();
         if (!engine || ev.playerId != SceneNavigator::instance().run().localPlayerId()) return;
+        if (ev.batchIndex == 0) AudioManager::instance().playSfx("card_upgrade");
         const bool fast = SceneNavigator::instance().settings().fastMode;
         if (ev.zone == CardZone::Hand && handView_) {
             if (auto* cn = handView_->findCardNode(ev.cardUid)) {
@@ -877,10 +945,12 @@ void CombatScene::subscribeEvents() {
     subscriptions_.push_back(bus.subscribe<TurnChangedEvent>([this](const TurnChangedEvent& ev) {
         if (ev.isPlayerTurn) {
             showTurnBanner("玩家回合 (" + std::to_string(ev.turnNumber) + ")", theme::kBlueText);
+            if (ev.turnNumber > 1) AudioManager::instance().playSfx("turn_start");
             endTurnBtn_->setEnabled(true);
             endTurnBtn_->setOpacity(255);
         } else {
             showTurnBanner("敌人回合", theme::kRedText);
+            AudioManager::instance().playSfx("turn_end");
             endTurnBtn_->setEnabled(false);
             endTurnBtn_->setOpacity(130);
         }
@@ -893,6 +963,21 @@ void CombatScene::subscribeEvents() {
         const PlayerId myId = runRef.localPlayerId();
         Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
         const CharacterClass cls = actor ? actor->characterClass : CharacterClass::Ironclad;
+
+        AudioManager::instance().playSfx("card_play");
+        if (ev.exhausted) {
+            AudioManager::instance().playSfx("card_exhaust");
+        }
+        if (const auto* cdef = ContentDatabase::instance().findCard(ev.cardId)) {
+            if (cdef->sly) AudioManager::instance().playSfx("card_sly");
+            if (cdef->shoot) AudioManager::instance().playSfx("fool_shoot");
+            else if (cdef->dislodge) AudioManager::instance().playSfx("fool_dislodge");
+        }
+        if (ev.cardType == CardType::Attack) {
+            if (cls == CharacterClass::Defect) AudioManager::instance().playSfx("atk_magic");
+            else if (ev.isAoe) AudioManager::instance().playSfx("atk_heavy");
+            else AudioManager::instance().playSfx("atk_slash");
+        }
 
         if (ev.playerId == myId && vfxLayer_ && handView_) {
             Vec2 destPos(640.0f, 410.0f);
@@ -995,12 +1080,17 @@ void CombatScene::subscribeEvents() {
         auto* engine = SceneNavigator::instance().run().combat();
         Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
         const std::string heroVfx = actor ? heroSlashVfxKey(actor->characterClass) : std::string("vfx_slash_fire");
+        if (blockBroken) {
+            AudioManager::instance().playSfx("block_break");
+        }
         if (ev.targetIsPlayer) {
+            if (ev.amount > 0) AudioManager::instance().playSfx("hit_player");
             if (auto* hNode = findHeroNode(ev.playerId)) {
                 hNode->playHitEffect(ev.amount, ev.blocked, blockBroken, "vfx_monster_claw");
             }
             if (ev.amount >= 8) shakeScreen(7.0f);
         } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+            if (ev.amount > 0) AudioManager::instance().playSfx("hit_enemy");
             mn->playHitEffect(ev.amount, ev.blocked, blockBroken, heroVfx);
             if (ev.amount >= 10) shakeScreen(5.0f);
         }
@@ -1008,6 +1098,7 @@ void CombatScene::subscribeEvents() {
     }));
 
     subscriptions_.push_back(bus.subscribe<BlockGainedEvent>([this](const BlockGainedEvent& ev) {
+        if (ev.amount > 0) AudioManager::instance().playSfx("block_gain");
         if (ev.targetIsPlayer) {
             if (auto* hNode = findHeroNode(ev.playerId)) hNode->playBlockGainEffect(ev.amount);
         } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
@@ -1026,6 +1117,7 @@ void CombatScene::subscribeEvents() {
     }));
 
     subscriptions_.push_back(bus.subscribe<HealedEvent>([this](const HealedEvent& ev) {
+        if (ev.amount > 0) AudioManager::instance().playSfx("heal");
         if (ev.targetIsPlayer) {
             if (auto* hNode = findHeroNode(ev.playerId)) {
                 hNode->spawnFloatingText("+" + std::to_string(ev.amount) + " 生命", theme::kGreenText);
@@ -1039,6 +1131,9 @@ void CombatScene::subscribeEvents() {
             ((ev.power == PowerId::Strength || ev.power == PowerId::Dexterity) && ev.delta < 0)) {
             if (ev.power != PowerId::LoseStrengthEot && ev.power != PowerId::GainStrengthEot) {
                 const bool debuff = isDebuffPower(ev.power) || ev.delta < 0;
+                if (ev.power == PowerId::Doom) AudioManager::instance().playSfx("necro_doom");
+                else if (ev.power == PowerId::Poison) AudioManager::instance().playSfx("silent_poison");
+                else AudioManager::instance().playSfx(debuff ? "debuff_apply" : "buff_apply");
                 const std::string lbl = (ev.delta > 0 ? "+" : "") + std::to_string(ev.delta) + " " + powerNameCn(ev.power);
                 if (ev.targetIsPlayer) {
                     if (auto* hNode = findHeroNode(ev.playerId)) hNode->playPowerPulse(debuff, lbl);
@@ -1053,6 +1148,7 @@ void CombatScene::subscribeEvents() {
     subscriptions_.push_back(bus.subscribe<StarChangedEvent>([this](const StarChangedEvent& ev) {
         const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
         if (ev.playerId != myId) return;
+        AudioManager::instance().playSfx("regent_star");
         updateHeroCompanionVisuals();
         auto* engine = SceneNavigator::instance().run().combat();
         if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_), myId);
@@ -1061,9 +1157,59 @@ void CombatScene::subscribeEvents() {
     subscriptions_.push_back(bus.subscribe<OstyChangedEvent>([this](const OstyChangedEvent& ev) {
         const PlayerId myId = SceneNavigator::instance().run().localPlayerId();
         if (ev.playerId != myId) return;
+        AudioManager::instance().playSfx("necro_osty");
         updateHeroCompanionVisuals();
         auto* engine = SceneNavigator::instance().run().combat();
         if (engine) handView_->syncWithEngine(*engine, engine->findMonster(hoveredMonsterUid_), myId);
+    }));
+
+    subscriptions_.push_back(bus.subscribe<OrbChangedEvent>([this](const OrbChangedEvent& ev) {
+        AudioManager::instance().playSfx(ev.isEvoke ? "defect_evoke" : "defect_channel");
+        AudioManager::instance().playSfx(orbSfxForType(ev.orbType));
+        if (auto* hNode = findHeroNode(ev.playerId)) {
+            hNode->playOrbPulse(ev.orbType, ev.isEvoke);
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<ArrowChangedEvent>([this](const ArrowChangedEvent& ev) {
+        if (ev.isDislodge) {
+            AudioManager::instance().playSfx("fool_dislodge");
+        } else if (ev.impaledOnTarget > 0) {
+            AudioManager::instance().playSfx("fool_impale");
+        } else {
+            AudioManager::instance().playSfx("fool_shoot");
+        }
+        if (ev.targetMonster.isValid()) {
+            if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                mn->playArrowPulse(ev.isDislodge);
+            }
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<ElementalReactionEvent>([this](const ElementalReactionEvent& ev) {
+        AudioManager::instance().playSfx("atk_magic");
+        if (ev.targetMonster.isValid()) {
+            if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                mn->playReactionEffect(ev.reaction);
+            }
+        }
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<DendroCoresChangedEvent>([this](const DendroCoresChangedEvent&) {
+        syncAllNodes();
+    }));
+
+    subscriptions_.push_back(bus.subscribe<SfxTriggerEvent>([](const SfxTriggerEvent& ev) {
+        if (!ev.sfxId.empty()) {
+            AudioManager::instance().playSfx(ev.sfxId);
+        }
+    }));
+
+    subscriptions_.push_back(bus.subscribe<AchievementUnlockedEvent>([this](const AchievementUnlockedEvent& ev) {
+        AchievementsOverlay::showUnlockToast(this, ev.title, ev.desc);
     }));
 
     subscriptions_.push_back(bus.subscribe<MonsterIntentChangedEvent>([this](const MonsterIntentChangedEvent&) {
@@ -1076,6 +1222,7 @@ void CombatScene::subscribeEvents() {
     }));
 
     subscriptions_.push_back(bus.subscribe<MonsterDiedEvent>([this](const MonsterDiedEvent& ev) {
+        AudioManager::instance().playSfx("death_enemy");
         if (auto* mn = findMonsterNode(ev.monsterUid)) {
             mn->playDeathEffect();
         }
@@ -1083,6 +1230,7 @@ void CombatScene::subscribeEvents() {
     }));
 
     subscriptions_.push_back(bus.subscribe<PotionUsedEvent>([this](const PotionUsedEvent& ev) {
+        AudioManager::instance().playSfx("potion_use");
         if (ev.playerId != SceneNavigator::instance().run().localPlayerId()) {
             if (auto* hNode = findHeroNode(ev.playerId)) {
                 const auto* pdef = ContentDatabase::instance().findPotion(ev.potionId);
@@ -1325,12 +1473,16 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
         case NetVisualEventKind::TurnChanged:
             if (ev.boolA) {
                 showTurnBanner("玩家回合 (" + std::to_string(ev.intA) + ")", theme::kBlueText);
+                AudioManager::instance().playSfx("turn_start");
             } else {
                 showTurnBanner("敌人回合", theme::kRedText);
+                AudioManager::instance().playSfx("turn_end");
             }
             syncCoopPartyStatusAndEndTurn();
             break;
         case NetVisualEventKind::CardPlayStarted: {
+            AudioManager::instance().playSfx("card_play");
+            if (ev.boolA) AudioManager::instance().playSfx("card_exhaust");
             Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
             const CharacterClass cls = actor ? actor->characterClass : CharacterClass::Ironclad;
             if (ev.playerId == myId && vfxLayer_ && handView_) {
@@ -1389,6 +1541,7 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             break;
         case NetVisualEventKind::CardDrawn:
             if (ev.playerId == myId && handView_) {
+                if (ev.intB == 0 || ev.intC <= 2) AudioManager::instance().playSfx("card_draw");
                 const float extraDelay = ev.boolB ? (fast ? 0.16f : 0.28f) : 0.0f;
                 handView_->queueIncomingCardAnim(ev.cardUid, static_cast<CardZone>(ev.intA), ev.intB, ev.intC, extraDelay);
             }
@@ -1444,6 +1597,7 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             break;
         case NetVisualEventKind::DeckShuffled:
             if (ev.playerId == myId && vfxLayer_) {
+                AudioManager::instance().playSfx("card_shuffle");
                 CardAnimEffects::playDeckShuffleEffect(
                     vfxLayer_, Vec2(1216.0f, 72.0f), Vec2(64.0f, 72.0f), ev.intA, fast,
                     [this]() {
@@ -1489,20 +1643,24 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             break;
         case NetVisualEventKind::DamageDealt: {
             const bool blockBroken = (ev.intB > 0 && ev.intA > 0);
+            if (blockBroken) AudioManager::instance().playSfx("block_break");
             Player* actor = engine ? engine->findPlayer(ev.playerId) : nullptr;
             const std::string heroVfx = actor ? heroSlashVfxKey(actor->characterClass) : std::string("vfx_slash_fire");
             if (ev.boolA) {
+                if (ev.intA > 0) AudioManager::instance().playSfx("hit_player");
                 if (auto* hNode = findHeroNode(ev.playerId)) {
                     hNode->playHitEffect(ev.intA, ev.intB, blockBroken, "vfx_monster_claw");
                 }
                 if (ev.intA >= 8) shakeScreen(7.0f);
             } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
+                if (ev.intA > 0) AudioManager::instance().playSfx("hit_enemy");
                 mn->playHitEffect(ev.intA, ev.intB, blockBroken, heroVfx);
                 if (ev.intA >= 10) shakeScreen(5.0f);
             }
             break;
         }
         case NetVisualEventKind::BlockGained:
+            if (ev.intA > 0) AudioManager::instance().playSfx("block_gain");
             if (ev.boolA) {
                 if (auto* hNode = findHeroNode(ev.playerId)) hNode->playBlockGainEffect(ev.intA);
             } else if (auto* mn = findMonsterNode(ev.targetMonster)) {
@@ -1517,6 +1675,7 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             }
             break;
         case NetVisualEventKind::Healed:
+            if (ev.intA > 0) AudioManager::instance().playSfx("heal");
             if (ev.boolA) {
                 if (auto* hNode = findHeroNode(ev.playerId)) {
                     hNode->spawnFloatingText("+" + std::to_string(ev.intA) + " 生命", theme::kGreenText);
@@ -1529,6 +1688,7 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             if ((delta > 0 || ((pid == PowerId::Strength || pid == PowerId::Dexterity) && delta < 0)) &&
                 pid != PowerId::LoseStrengthEot && pid != PowerId::GainStrengthEot) {
                 const bool debuff = isDebuffPower(pid) || delta < 0;
+                AudioManager::instance().playSfx(debuff ? "debuff_apply" : "buff_apply");
                 const std::string lbl = (delta > 0 ? "+" : "") + std::to_string(delta) + " " + powerNameCn(pid);
                 if (ev.boolA) {
                     if (auto* hNode = findHeroNode(ev.playerId)) hNode->playPowerPulse(debuff, lbl);
@@ -1539,6 +1699,7 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             break;
         }
         case NetVisualEventKind::MonsterDied:
+            AudioManager::instance().playSfx("death_enemy");
             if (auto* mn = findMonsterNode(ev.targetMonster)) {
                 mn->playDeathEffect();
             }
@@ -1547,6 +1708,7 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             rebuildMonsters();
             break;
         case NetVisualEventKind::PotionUsed:
+            AudioManager::instance().playSfx("potion_use");
             if (ev.playerId != myId) {
                 if (auto* hNode = findHeroNode(ev.playerId)) {
                     if (const auto* pdef = ContentDatabase::instance().findPotion(ev.strA)) {
@@ -1585,6 +1747,7 @@ void CombatScene::playCoopVisualEvent(const NetVisualEvent& ev) {
             syncCoopPartyStatusAndEndTurn();
             break;
         case NetVisualEventKind::CombatEnded:
+            AudioManager::instance().playBgm(ev.boolA ? "bgm_victory" : "bgm_defeat", false);
             showTurnBanner(ev.boolA ? "战斗胜利！" : "队伍覆灭...", ev.boolA ? theme::kGoldText : theme::kRedText);
             break;
         case NetVisualEventKind::RelicTriggered:
@@ -1904,6 +2067,7 @@ void CombatScene::update(float dt) {
         combatEndHandled_ = true;
         cancelSelection();
         const bool victory = engine->isVictory();
+        AudioManager::instance().playBgm(victory ? "bgm_victory" : "bgm_defeat", false);
         if (run.phase() == RunPhase::InCombat) {
             run.finishCombat(victory);
         }
@@ -2148,6 +2312,7 @@ bool CombatScene::tryPlayCard(CardInstanceId uid, MonsterInstanceId target, Play
             }
         }
         spawnRejectHint(popupPos, text);
+        AudioManager::instance().playSfx("ui_error");
     };
 
     if (!engine || engine->isCombatOver()) return false;

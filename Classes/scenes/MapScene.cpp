@@ -1,6 +1,7 @@
 #include "scenes/MapScene.h"
 #include "core/model/ContentDatabase.h"
 #include "scenes/SceneNavigator.h"
+#include "ui/AudioManager.h"
 #include "ui/DeckViewerOverlay.h"
 #include "ui/RewardOverlay.h"
 #include "ui/TopHudBar.h"
@@ -47,9 +48,15 @@ bool MapScene::init() {
 
     auto* bg = UiTheme::makeSpriteOrFallback("images/bg/bg_map.png", Size(1280, 720), Color4B(40, 32, 24, 255));
     bg->setPosition(Vec2(640.0f, 360.0f));
-    if (run.currentAct() == 2) bg->setColor(Color3B(212, 228, 242));
-    else if (run.currentAct() == 3) bg->setColor(Color3B(214, 198, 244));
+    switch (run.currentActId()) {
+        case ActId::Overgrowth: bg->setColor(Color3B(236, 240, 224)); break;
+        case ActId::Underdocks: bg->setColor(Color3B(188, 214, 228)); break;
+        case ActId::Hive:       bg->setColor(Color3B(212, 228, 242)); break;
+        case ActId::Glory:      bg->setColor(Color3B(214, 198, 244)); break;
+    }
     addChild(bg, 0);
+
+    AudioManager::instance().onSceneEntered(RunPhase::MapScreen, run.currentActId(), false, false);
 
     auto* hud = TopHudBar::create(run);
     hud->setOnDeckClicked([this, &run]() {
@@ -65,17 +72,36 @@ bool MapScene::init() {
     addChild(hud, 20);
 
     // Legend sidebar on right
-    auto* legendPanel = UiTheme::makePanel(Size(218.0f, 405.0f));
-    legendPanel->setPosition(Vec2(1158.0f, 348.0f));
+    auto* legendPanel = UiTheme::makePanel(Size(220.0f, 456.0f));
+    legendPanel->setPosition(Vec2(1158.0f, 344.0f));
     addChild(legendPanel, 4);
 
-    auto* legHdr = UiTheme::makeLabel(actNameCn(run.currentAct()), 19.0f, theme::kGoldText);
-    legHdr->setDimensions(196.0f, 28.0f);
+    auto* legHdr = UiTheme::makeLabel(actIdNameCn(run.currentActId()), 18.0f, theme::kGoldText);
+    legHdr->setDimensions(198.0f, 26.0f);
     legHdr->setHorizontalAlignment(TextHAlignment::CENTER);
     legHdr->setVerticalAlignment(TextVAlignment::CENTER);
     legHdr->setOverflow(Label::Overflow::SHRINK);
-    legHdr->setPosition(Vec2(1158.0f, 520.0f));
+    legHdr->setPosition(Vec2(1158.0f, 544.0f));
     addChild(legHdr, 5);
+
+    const int ascLv = run.ascensionLevel();
+    auto* metaDraw = DrawNode::create();
+    metaDraw->drawSolidRect(Vec2(1062.0f, 502.0f), Vec2(1254.0f, 526.0f),
+                            ascLv >= 8 ? Color4F(0.28f, 0.08f, 0.10f, 0.88f) : Color4F(0.10f, 0.12f, 0.18f, 0.88f));
+    metaDraw->drawRect(Vec2(1062.0f, 502.0f), Vec2(1254.0f, 526.0f),
+                       ascLv > 0 ? Color4F(0.90f, 0.70f, 0.28f, 0.85f) : Color4F(0.45f, 0.48f, 0.56f, 0.70f));
+    addChild(metaDraw, 4);
+
+    const std::string metaStr = "进阶 A" + std::to_string(ascLv) + "  ·  第 " +
+                                std::to_string(run.currentFloor()) + "/" +
+                                std::to_string(SpireMap::kBossFloor) + " 层";
+    auto* metaLbl = UiTheme::makeLabel(metaStr, 13.5f, ascLv >= 8 ? theme::kRedText : (ascLv > 0 ? theme::kGoldText : theme::kCreamText));
+    metaLbl->setDimensions(186.0f, 22.0f);
+    metaLbl->setHorizontalAlignment(TextHAlignment::CENTER);
+    metaLbl->setVerticalAlignment(TextVAlignment::CENTER);
+    metaLbl->setOverflow(Label::Overflow::SHRINK);
+    metaLbl->setPosition(Vec2(1158.0f, 514.0f));
+    addChild(metaLbl, 5);
 
     const RoomType legendTypes[] = {
         RoomType::Monster, RoomType::Elite, RoomType::Rest,
@@ -84,47 +110,47 @@ bool MapScene::init() {
     auto* medDraw = DrawNode::create();
     addChild(medDraw, 4);
     for (int i = 0; i < 7; ++i) {
-        const float y = 474.0f - i * 42.0f;
-        medDraw->drawSolidCircle(Vec2(1090.0f, y), 16.0f, 0.0f, 20, Color4F(0.86f, 0.76f, 0.58f, 0.94f));
-        medDraw->drawCircle(Vec2(1090.0f, y), 16.0f, 0.0f, 20, false, Color4F(0.45f, 0.34f, 0.20f, 0.90f));
+        const float y = 472.0f - i * 40.0f;
+        medDraw->drawSolidCircle(Vec2(1090.0f, y), 15.0f, 0.0f, 20, Color4F(0.86f, 0.76f, 0.58f, 0.94f));
+        medDraw->drawCircle(Vec2(1090.0f, y), 15.0f, 0.0f, 20, false, Color4F(0.45f, 0.34f, 0.20f, 0.90f));
 
         const std::string lpath = (legendTypes[i] == RoomType::Boss)
                                       ? roomIconPath(RoomType::Boss, run.map().actBossId)
                                       : roomIconPath(legendTypes[i]);
         auto* ic = UiTheme::makeSpriteOrFallback(lpath, Size(32, 32), Color4B::WHITE);
-        ic->setScale((legendTypes[i] == RoomType::Boss) ? 0.24f : 0.40f);
+        ic->setScale((legendTypes[i] == RoomType::Boss) ? 0.23f : 0.38f);
         ic->setPosition(Vec2(1090.0f, y));
         addChild(ic, 5);
 
-        auto* lb = UiTheme::makeLabel(roomTypeNameCn(legendTypes[i]), 16.0f, theme::kCreamText);
+        auto* lb = UiTheme::makeLabel(roomTypeNameCn(legendTypes[i]), 15.5f, theme::kCreamText);
         lb->setAnchorPoint(Vec2(0.0f, 0.5f));
         lb->setPosition(Vec2(1118.0f, y));
         addChild(lb, 5);
     }
 
     const auto* bossDef = ContentDatabase::instance().findMonster(run.map().actBossId);
-    auto* bossLbl = UiTheme::makeLabel("首领：" + (bossDef ? bossDef->name : run.map().actBossId), 15.5f, theme::kRedText);
+    auto* bossLbl = UiTheme::makeLabel("首领：" + (bossDef ? bossDef->name : run.map().actBossId), 15.0f, theme::kRedText);
     bossLbl->setDimensions(196.0f, 26.0f);
     bossLbl->setHorizontalAlignment(TextHAlignment::CENTER);
     bossLbl->setVerticalAlignment(TextVAlignment::CENTER);
     bossLbl->setOverflow(Label::Overflow::SHRINK);
-    bossLbl->setPosition(Vec2(1158.0f, 174.0f));
+    bossLbl->setPosition(Vec2(1158.0f, 190.0f));
     addChild(bossLbl, 5);
 
     Label* voteStatusLbl = nullptr;
     Label* voteRosterLbl = nullptr;
     if (run.isMultiplayer()) {
-        voteStatusLbl = UiTheme::makeLabel("路线投票: 0/" + std::to_string(run.requiredRoomReadyCount()) + " (需一致)", 13.0f, theme::kBlueText);
+        voteStatusLbl = UiTheme::makeLabel("路线投票: 0/" + std::to_string(run.requiredRoomReadyCount()) + " (需一致)", 12.5f, theme::kBlueText);
         voteStatusLbl->setDimensions(198.0f, 34.0f);
         voteStatusLbl->setHorizontalAlignment(TextHAlignment::CENTER);
         voteStatusLbl->setVerticalAlignment(TextVAlignment::CENTER);
         voteStatusLbl->setOverflow(Label::Overflow::SHRINK);
-        voteStatusLbl->setPosition(Vec2(1158.0f, 128.0f));
+        voteStatusLbl->setPosition(Vec2(1158.0f, 152.0f));
         addChild(voteStatusLbl, 5);
 
-        voteRosterLbl = UiTheme::makeLabel("", 12.0f, theme::kCreamText, TextHAlignment::LEFT, 198.0f);
+        voteRosterLbl = UiTheme::makeLabel("", 11.5f, theme::kCreamText, TextHAlignment::LEFT, 198.0f);
         voteRosterLbl->setAnchorPoint(Vec2(0.5f, 1.0f));
-        voteRosterLbl->setPosition(Vec2(1158.0f, 108.0f));
+        voteRosterLbl->setPosition(Vec2(1158.0f, 134.0f));
         addChild(voteRosterLbl, 5);
     }
 
@@ -253,6 +279,7 @@ bool MapScene::init() {
             const MapNodeId targetId = n.id;
             const std::string rName = roomTypeNameCn(n.type);
             btn->addClickEventListener([&run, targetId](Ref*) {
+                AudioManager::instance().playSfx("ui_map_step");
                 if (run.isMultiplayer()) {
                     const auto& votes = run.mapVote().votes();
                     const auto it = votes.find(run.localPlayerId().value());

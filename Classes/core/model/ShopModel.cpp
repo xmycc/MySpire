@@ -136,6 +136,9 @@ int ShopModel::currentRemovalCost(const RunState& run) {
     if (run.player().hasRelic("smiling_mask")) {
         return 50;
     }
+    if (run.ascensionLevel() >= 6) {
+        return 100 + 50 * run.shopRemovalsUsed();
+    }
     return 75 + 25 * run.shopRemovalsUsed();
 }
 
@@ -185,6 +188,9 @@ int ShopModel::currentRemovalCostForPlayer(const RunState& run, PlayerId pid) {
     const Player* p = run.findPlayerById(pid);
     if (!p) p = &run.player();
     if (p->hasRelic("smiling_mask")) return 50;
+    if (run.ascensionLevel() >= 6) {
+        return 100 + 50 * run.shopRemovalsUsedForPlayer(pid);
+    }
     return 75 + 25 * run.shopRemovalsUsedForPlayer(pid);
 }
 

@@ -43,6 +43,66 @@ struct MonsterMoveSpec {
     bool buffAllMonsters = false;
     bool blockAllMonsters = false;
     int healAllies = 0;
+    std::string summonId;
+    int summonCount = 0;
+};
+
+struct PotionEffectSpec {
+    std::string op;
+    int value = 0;
+    std::string param;
+};
+
+struct PowerDef {
+    std::string id;
+    std::string enName;
+    std::string name;
+    std::string category = "Common";
+    bool isDebuff = false;
+    std::string stackType = "amount"; // amount | duration | flag
+    std::string hook = "passive";
+    std::string icon = "power_strength";
+    std::string desc;
+};
+
+struct AncientBoonDef {
+    std::string id;
+    std::string relicId;
+    std::string label;
+    std::string effect;
+    std::string cost;
+    bool multiplayerOnly = false;
+    bool singlePlayerOnly = false;
+};
+
+struct AncientDef {
+    std::string id;
+    std::string enName;
+    std::string name;
+    std::string subtitle;
+    std::string quote;
+    std::vector<std::string> acts;
+    std::string fallbackImage = "event_neow";
+    std::vector<AncientBoonDef> boons;
+};
+
+struct EncounterDef {
+    std::string id;
+    std::string actId = "overgrowth";
+    std::string pool = "easy"; // easy | hard | elite | boss | event
+    std::vector<std::string> monsters;
+    int weight = 100;
+};
+
+struct AchievementDef {
+    std::string id;
+    std::string enName;
+    std::string title;
+    std::string desc;
+    std::string category = "Combat";
+    std::string triggerKey;
+    int targetValue = 1;
+    bool secret = false;
 };
 
 struct RelicTriggerSpec {
@@ -73,10 +133,26 @@ struct CardDef {
     bool exhaust = false;
     bool upgradedExhaust = false;
     bool ethereal = false;
+    bool upgradedEthereal = false;
     bool innate = false;
+    bool upgradedInnate = false;
     bool retain = false;
+    bool upgradedRetain = false;
     bool xCost = false;
+    bool xStarCost = false;
+    bool sly = false;
+    bool eternal = false;
+    bool shoot = false;
+    bool dislodge = false;
+    int replay = 0;
+    int upgradedReplay = 0;
+    bool noUpgrade = false;
     bool multiplayerOnly = false;
+    bool hasBeta = false;
+    ElementType element = ElementType::None;
+    int elementGauge = 0;
+    bool heavyHit = false;
+    std::string enchantmentDefault;
     std::string art;
     std::string desc;
     std::string upgradedDesc;
@@ -89,9 +165,15 @@ struct MonsterDef {
     MonsterTier tier = MonsterTier::Normal;
     int minHp = 20;
     int maxHp = 20;
+    int ascMinHp = 0;
+    int ascMaxHp = 0;
     std::string sprite;
     float scale = 1.0f;
     int act = 1;
+    std::vector<std::string> actIds;
+    std::string summonId;
+    bool isMinion = false;
+    bool isEventOnly = false;
     std::array<int, 3> tint{255, 255, 255};
     std::string aiMode = "builtin";
     std::vector<MonsterStartPowerSpec> startPowers;
@@ -103,7 +185,10 @@ struct RelicDef {
     std::string name;
     RelicTier tier = RelicTier::Common;
     std::string relicClass = "All";
+    bool ancientUpgrade = false;
+    std::string upgradedFrom;
     bool multiplayerOnly = false;
+    bool singlePlayerOnly = false;
     std::string icon;
     std::string desc;
     std::vector<RelicTriggerSpec> triggers;
@@ -113,10 +198,12 @@ struct PotionDef {
     std::string id;
     std::string name;
     PotionRarity rarity = PotionRarity::Common;
+    std::string potionClass = "All";
     TargetType target = TargetType::Self;
     std::string icon;
     int value = 0;
     std::string desc;
+    std::vector<PotionEffectSpec> effects;
 };
 
 struct EventChoiceDef {
@@ -132,6 +219,7 @@ struct EventDef {
     std::string body;
     std::string image;
     int act = 0; // 0 = any act
+    std::vector<std::string> actIds;
     std::vector<EventChoiceDef> choices;
 };
 
@@ -167,12 +255,24 @@ public:
     const RelicDef* findRelic(const std::string& id) const;
     const PotionDef* findPotion(const std::string& id) const;
     const EventDef* findEvent(const std::string& id) const;
+    const PowerDef* findPower(const std::string& id) const;
+    const AncientDef* findAncient(const std::string& id) const;
+    const EncounterDef* findEncounter(const std::string& id) const;
+    const AchievementDef* findAchievement(const std::string& id) const;
 
     const std::vector<CardDef>& allCards() const noexcept { return cards_.all(); }
     const std::vector<MonsterDef>& allMonsters() const noexcept { return monsters_.all(); }
     const std::vector<RelicDef>& allRelics() const noexcept { return relics_.all(); }
     const std::vector<PotionDef>& allPotions() const noexcept { return potions_.all(); }
     const std::vector<EventDef>& allEvents() const noexcept { return events_; }
+    const std::vector<PowerDef>& allPowers() const noexcept { return powers_.all(); }
+    const std::vector<AncientDef>& allAncients() const noexcept { return ancients_; }
+    const std::vector<EncounterDef>& allEncounters() const noexcept { return encounters_; }
+    const std::vector<AchievementDef>& allAchievements() const noexcept { return achievements_; }
+
+    std::vector<const EncounterDef*> encountersByActAndPool(ActId actId, const std::string& pool) const;
+    std::vector<const AncientDef*> ancientsForAct(ActId actId) const;
+    std::vector<const EventDef*> eventsForAct(ActId actId) const;
 
     std::vector<const CardDef*> cardsByRarity(CardRarity rarity,
                                               CharacterClass heroClass = CharacterClass::Ironclad,
@@ -189,12 +289,19 @@ private:
 
     bool loadEventsFile(const std::string& path, std::string* outError, bool upsertMode = false);
     bool loadEventsJsonString(const std::string& jsonText, std::string* outError, bool upsertMode = false);
+    bool loadAncientsJsonString(const std::string& jsonText, std::string* outError);
+    bool loadEncountersJsonString(const std::string& jsonText, std::string* outError);
+    bool loadAchievementsJsonString(const std::string& jsonText, std::string* outError);
 
     GenericTable<std::string, CardDef> cards_;
     GenericTable<std::string, MonsterDef> monsters_;
     GenericTable<std::string, RelicDef> relics_;
     GenericTable<std::string, PotionDef> potions_;
+    GenericTable<std::string, PowerDef> powers_;
     std::vector<EventDef> events_;
+    std::vector<AncientDef> ancients_;
+    std::vector<EncounterDef> encounters_;
+    std::vector<AchievementDef> achievements_;
     std::string dataDir_;
     std::string externalModsDir_;
     TextReaderFn reader_;

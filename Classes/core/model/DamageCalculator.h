@@ -17,6 +17,9 @@ struct DamageCalcContext {
     bool defenderHasPaperPhrog = false;       // If player is attacking with Paper Phrog
     bool attackerWeakWithPaperKrane = false;  // If player has Paper Krane against a Weak monster
     bool attackerFlankingBonus = false;       // If monster has Flanking from an ally
+    int elementalFlatBonus = 0;               // Aggravate / Spread additive base damage
+    float elementalAmpMult = 1.0f;            // Vaporize / Melt multiplicative bonus
+    bool attackerFrozenBoss = false;          // Frozen Boss deals 50% reduced damage
 };
 
 struct BlockCalcContext {
@@ -50,6 +53,13 @@ public:
                                           const Player& player);
 
     static int computePlayerBlock(int baseBlock, const Player& player);
+
+    // Computes Genshin-style amplifying (Vaporize/Melt) and catalyze (Aggravate/Spread) bonuses
+    static void computeElementalDamageBonus(ElementType elem,
+                                            const Player& player,
+                                            const Monster* target,
+                                            int& outFlat,
+                                            float& outMult);
 
     // Live card preview numbers (handles Body Slam, Perfected Strike, Heavy Blade, Unleash, Sovereign Blade, etc.)
     static int previewCardDamage(const CardInstance& card,

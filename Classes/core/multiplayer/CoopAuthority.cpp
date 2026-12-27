@@ -271,6 +271,31 @@ VisualEventRecorder::VisualEventRecorder(TypedEventBus& bus) {
         n.delaySec = 0.0f;
         events_.push_back(std::move(n));
     }));
+
+    subs_.push_back(bus.subscribe<OrbChangedEvent>([this](const OrbChangedEvent& ev) {
+        NetVisualEvent n;
+        n.kind = NetVisualEventKind::OrbChanged;
+        n.playerId = ev.playerId;
+        n.intA = static_cast<int>(ev.orbType);
+        n.intB = ev.slot;
+        n.intC = ev.value;
+        n.boolA = ev.isEvoke;
+        n.delaySec = 0.05f;
+        events_.push_back(std::move(n));
+    }));
+
+    subs_.push_back(bus.subscribe<ArrowChangedEvent>([this](const ArrowChangedEvent& ev) {
+        NetVisualEvent n;
+        n.kind = NetVisualEventKind::ArrowChanged;
+        n.playerId = ev.playerId;
+        n.targetMonster = ev.targetMonster;
+        n.intA = ev.arrows;
+        n.intB = ev.maxArrows;
+        n.intC = ev.impaledOnTarget;
+        n.boolA = ev.isDislodge;
+        n.delaySec = 0.05f;
+        events_.push_back(std::move(n));
+    }));
 }
 
 std::vector<NetVisualEvent> VisualEventRecorder::takeEvents() {

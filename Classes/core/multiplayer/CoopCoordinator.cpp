@@ -8,6 +8,7 @@
 #include "json/stringbuffer.h"
 #include "json/writer.h"
 #include <algorithm>
+#include <map>
 
 namespace spire {
 
@@ -273,7 +274,7 @@ bool MapVoteSession::hasDisagreement() const {
 
 MapNodeId MapVoteSession::resolveTarget(const std::vector<MapNodeId>& reachableCandidates, RngStream& rng) const {
     if (reachableCandidates.empty()) return MapNodeId::invalid();
-    std::unordered_map<std::uint32_t, int> counts;
+    std::map<std::uint32_t, int> counts;
     for (const auto& kv : votes_) {
         if (std::find(reachableCandidates.begin(), reachableCandidates.end(), kv.second) != reachableCandidates.end()) {
             counts[kv.second.value()] += 1;
@@ -356,7 +357,7 @@ bool TreasureRpsDraft::submitRps(PlayerId playerId, RpsMove move) {
 
 bool TreasureRpsDraft::needsRpsTiebreak() const {
     if (resolved_) return false;
-    std::unordered_map<int, int> counts;
+    std::map<int, int> counts;
     for (const auto& kv : pickedIndex_) {
         if (awarded_.find(kv.first) == awarded_.end()) {
             counts[kv.second] += 1;
@@ -381,7 +382,7 @@ bool TreasureRpsDraft::tryResolve(const std::vector<std::string>& fallbackRelics
     }
 
     // Group remaining undecided players by picked relic index
-    std::unordered_map<int, std::vector<PlayerId>> contenders;
+    std::map<int, std::vector<PlayerId>> contenders;
     for (PlayerId pid : players_) {
         if (awarded_.find(pid.value()) != awarded_.end()) continue;
         contenders[pickedIndex_[pid.value()]].push_back(pid);

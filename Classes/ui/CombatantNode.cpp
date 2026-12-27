@@ -112,13 +112,20 @@ bool CombatantNode::initCommon(const std::string& spriteKey, float scale, const 
     if (animSpec) {
         if (auto* idleFrame = SpriteAnimLibrary::instance().buildIdleFrame(*animSpec)) {
             sprite_ = Sprite::createWithSpriteFrame(idleFrame);
-            baseScale_ = scale * (212.0f / std::max(120.0f, animSpec->frameH));
+            if (!isMonster_) {
+                baseScale_ = scale * 0.94f * (256.0f / std::max(120.0f, animSpec->frameH));
+            } else {
+                baseScale_ = scale * (212.0f / std::max(120.0f, animSpec->frameH));
+            }
         }
     }
     if (!sprite_) {
         hasSpriteSheet_ = false;
         const std::string spritePath = "images/sprites/" + spriteKey_ + ".png";
         sprite_ = UiTheme::makeSpriteOrFallback(spritePath, Size(180, 220), Color4B(140, 60, 70, 255));
+        if (!isMonster_) {
+            baseScale_ = scale * (224.0f / std::max(120.0f, sprite_->getContentSize().height));
+        }
     }
 
     sprite_->setAnchorPoint(Vec2(0.5f, 0.0f));
@@ -142,6 +149,28 @@ bool CombatantNode::initCommon(const std::string& spriteKey, float scale, const 
         ostyBadgeLabel_->setPosition(Vec2(0.0f, bodySize_.height + 26.0f));
         ostyBadgeLabel_->setVisible(false);
         addChild(ostyBadgeLabel_, 8);
+
+        orbRow_ = Node::create();
+        orbRow_->setPosition(Vec2(0.0f, bodySize_.height + 52.0f));
+        orbRow_->setVisible(false);
+        addChild(orbRow_, 9);
+        auto orbBob = Sequence::create(MoveBy::create(1.4f, Vec2(0.0f, 4.0f)), MoveBy::create(1.4f, Vec2(0.0f, -4.0f)), nullptr);
+        orbRow_->runAction(RepeatForever::create(orbBob));
+
+        foolHudNode_ = Node::create();
+        foolHudNode_->setPosition(Vec2(0.0f, bodySize_.height + 26.0f));
+        foolHudNode_->setVisible(false);
+        addChild(foolHudNode_, 9);
+
+        lumineHudNode_ = Node::create();
+        lumineHudNode_->setPosition(Vec2(0.0f, bodySize_.height + 28.0f));
+        lumineHudNode_->setVisible(false);
+        addChild(lumineHudNode_, 9);
+    } else {
+        impaledBadgeNode_ = Node::create();
+        impaledBadgeNode_->setPosition(Vec2(114.0f, -18.0f));
+        impaledBadgeNode_->setVisible(false);
+        addChild(impaledBadgeNode_, 9);
     }
 
     // 2x Supersampled Sculpted Pill HP Bar below feet
@@ -228,6 +257,179 @@ void CombatantNode::syncHero(const Player& player) {
             ostyBadgeLabel_->setVisible(false);
         }
     }
+
+    // Defect Orb Slots above hero
+    if (orbRow_) {
+        const int slots = std::max(player.maxOrbSlots, static_cast<int>(player.orbs.size()));
+        if (slots > 0) {
+            orbRow_->setVisible(true);
+            orbRow_->removeAllChildren();
+            const int focus = player.powers().get(PowerId::Focus);
+            const float spacing = (slots > 6) ? 34.0f : 42.0f;
+            const float startX = -((slots - 1) * spacing) * 0.5f;
+            const float radius = (slots > 6) ? 14.0f : 16.5f;
+
+            for (int i = 0; i < slots; ++i) {
+                const float ox = startX + i * spacing;
+                auto* draw = DrawNode::create();
+                const bool filled = (i < static_cast<int>(player.orbs.size()));
+                if (!filled) {
+                    draw->drawSolidCircle(Vec2(ox, 0.0f), radius, 0.0f, 20, Color4F(0.08f, 0.10f, 0.16f, 0.72f));
+                    draw->drawCircle(Vec2(ox, 0.0f), radius, 0.0f, 20, false, Color4F(0.45f, 0.58f, 0.76f, 0.72f));
+                    orbRow_->addChild(draw, 0);
+                } else {
+                    const OrbInstance& orb = player.orbs[static_cast<std::size_t>(i)];
+                    Color4F coreCol(1.0f, 0.88f, 0.28f, 0.94f);
+                    Color4F rimCol(1.0f, 0.95f, 0.62f, 0.98f);
+                    Color3B textCol(255, 246, 175);
+                    std::string tag = "电";
+                    int passiveVal = 0;
+                    int evokeVal = 0;
+                    switch (orb.type) {
+                        case OrbType::Lightning:
+                            coreCol = Color4F(0.92f, 0.76f, 0.14f, 0.92f);
+                            rimCol  = Color4F(1.0f, 0.94f, 0.45f, 0.98f);
+                            textCol = Color3B(255, 248, 180);
+                            tag = "电";
+                            passiveVal = std::max(0, 3 + focus);
+                            evokeVal   = std::max(0, 8 + focus);
+                            break;
+                        case OrbType::Frost:
+                            coreCol = Color4F(0.20f, 0.68f, 0.92f, 0.92f);
+                            rimCol  = Color4F(0.72f, 0.95f, 1.0f, 0.98f);
+                            textCol = Color3B(206, 246, 255);
+                            tag = "冰";
+                            passiveVal = std::max(0, 2 + focus);
+                            evokeVal   = std::max(0, 5 + focus);
+                            break;
+                        case OrbType::Dark:
+                            coreCol = Color4F(0.42f, 0.16f, 0.66f, 0.95f);
+                            rimCol  = Color4F(0.82f, 0.50f, 1.0f, 0.98f);
+                            textCol = Color3B(236, 204, 255);
+                            tag = "暗";
+                            passiveVal = orb.value > 0 ? orb.value : 6;
+                            evokeVal   = passiveVal;
+                            break;
+                        case OrbType::Plasma:
+                            coreCol = Color4F(0.96f, 0.42f, 0.18f, 0.94f);
+                            rimCol  = Color4F(1.0f, 0.80f, 0.42f, 0.98f);
+                            textCol = Color3B(255, 232, 188);
+                            tag = "等";
+                            passiveVal = 1;
+                            evokeVal   = 2;
+                            break;
+                        case OrbType::Glass:
+                            coreCol = Color4F(0.24f, 0.78f, 0.68f, 0.92f);
+                            rimCol  = Color4F(0.78f, 1.0f, 0.92f, 0.98f);
+                            textCol = Color3B(214, 255, 242);
+                            tag = "琉";
+                            passiveVal = orb.value > 0 ? orb.value : std::max(0, 4 + focus);
+                            evokeVal   = passiveVal * 2;
+                            break;
+                    }
+                    // Highlight next-to-evoke (slot 0) slightly larger
+                    const float rDraw = (i == 0) ? (radius + 2.5f) : radius;
+                    draw->drawSolidCircle(Vec2(ox, 0.0f), rDraw + 4.0f, 0.0f, 20, Color4F(coreCol.r, coreCol.g, coreCol.b, 0.24f));
+                    draw->drawSolidCircle(Vec2(ox, 0.0f), rDraw, 0.0f, 20, coreCol);
+                    draw->drawCircle(Vec2(ox, 0.0f), rDraw, 0.0f, 20, false, rimCol);
+                    orbRow_->addChild(draw, 0);
+
+                    auto* tLbl = UiTheme::makeLabel(tag, 10.5f, textCol);
+                    tLbl->setPosition(Vec2(ox, 6.0f));
+                    orbRow_->addChild(tLbl, 1);
+
+                    auto* vLbl = UiTheme::makeLabel(std::to_string(passiveVal), 11.0f, Color3B::WHITE);
+                    vLbl->setPosition(Vec2(ox, -6.5f));
+                    orbRow_->addChild(vLbl, 1);
+
+                    if (i == 0) {
+                        auto* evLbl = UiTheme::makeLabel("激" + std::to_string(evokeVal), 9.5f, rimCol.r > 0.8f ? theme::kGoldText : Color3B(188, 242, 255));
+                        evLbl->setPosition(Vec2(ox, -rDraw - 9.0f));
+                        orbRow_->addChild(evLbl, 1);
+                    }
+                }
+            }
+        } else {
+            orbRow_->setVisible(false);
+        }
+    }
+
+    // Fool Arrow & Aim HUD
+    if (foolHudNode_) {
+        const int aim = player.powers().get(PowerId::Aim);
+        const bool showFool = (player.characterClass == CharacterClass::Fool) ||
+                              (player.maxArrows > 0) || (player.arrows > 0) || (aim > 0);
+        if (showFool) {
+            foolHudNode_->setVisible(true);
+            foolHudNode_->removeAllChildren();
+            const float yBase = (ostyBadgeLabel_ && ostyBadgeLabel_->isVisible()) ? (bodySize_.height + 46.0f) : (bodySize_.height + 26.0f);
+            foolHudNode_->setPosition(Vec2(0.0f, yBase));
+
+            std::string txt = "箭矢 " + std::to_string(player.arrows);
+            if (player.maxArrows > 0) {
+                txt += "/" + std::to_string(player.maxArrows);
+            }
+            if (aim > 0) {
+                txt += "  ·  瞄准 +" + std::to_string(aim);
+            }
+            auto* lbl = UiTheme::makeLabel(txt, 12.5f, Color3B(255, 224, 132));
+            const float w = std::max(88.0f, lbl->getContentSize().width + 18.0f);
+            auto* bg = DrawNode::create();
+            bg->drawSolidRect(Vec2(-w * 0.5f, -11.0f), Vec2(w * 0.5f, 11.0f), Color4F(0.14f, 0.11f, 0.05f, 0.88f));
+            bg->drawRect(Vec2(-w * 0.5f, -11.0f), Vec2(w * 0.5f, 11.0f), Color4F(0.92f, 0.68f, 0.28f, 0.90f));
+            foolHudNode_->addChild(bg, 0);
+            foolHudNode_->addChild(lbl, 1);
+
+            if (orbRow_ && orbRow_->isVisible()) {
+                orbRow_->setPositionY(yBase + 36.0f);
+            }
+        } else {
+            foolHudNode_->setVisible(false);
+            if (orbRow_ && orbRow_->isVisible()) {
+                orbRow_->setPositionY(bodySize_.height + 52.0f);
+            }
+        }
+    }
+
+    // Lumine Elemental Mastery & Dendro Core HUD
+    if (lumineHudNode_) {
+        const int em = player.powers().get(PowerId::ElementalMastery);
+        const bool showLumine = (player.characterClass == CharacterClass::Lumine) || (em > 0) || (player.dendroCores > 0);
+        if (showLumine) {
+            lumineHudNode_->setVisible(true);
+            lumineHudNode_->removeAllChildren();
+            const float yBase = (foolHudNode_ && foolHudNode_->isVisible()) ? (foolHudNode_->getPositionY() + 26.0f)
+                              : (ostyBadgeLabel_ && ostyBadgeLabel_->isVisible()) ? (bodySize_.height + 46.0f)
+                              : (bodySize_.height + 28.0f);
+            lumineHudNode_->setPosition(Vec2(0.0f, yBase));
+
+            std::string txt = "精通 " + std::to_string(em) + "  ·  草核 " +
+                              std::to_string(player.dendroCores) + "/" + std::to_string(player.maxDendroCores);
+            auto* lbl = UiTheme::makeLabel(txt, 12.0f, Color3B(216, 248, 224));
+            const float w = std::max(118.0f, lbl->getContentSize().width + 20.0f);
+            auto* bg = DrawNode::create();
+            bg->drawSolidRect(Vec2(-w * 0.5f, -11.0f), Vec2(w * 0.5f, 11.0f), Color4F(0.06f, 0.14f, 0.12f, 0.88f));
+            bg->drawRect(Vec2(-w * 0.5f, -11.0f), Vec2(w * 0.5f, 11.0f), Color4F(0.56f, 0.92f, 0.72f, 0.90f));
+            lumineHudNode_->addChild(bg, 0);
+            lumineHudNode_->addChild(lbl, 1);
+
+            const int maxC = std::clamp(player.maxDendroCores, 1, 7);
+            const float pipSpacing = 14.0f;
+            const float startX = -((maxC - 1) * pipSpacing) * 0.5f;
+            auto* pips = DrawNode::create();
+            for (int i = 0; i < maxC; ++i) {
+                const float px = startX + i * pipSpacing;
+                const bool filled = (i < player.dendroCores);
+                pips->drawSolidCircle(Vec2(px, 19.0f), 4.6f, 0.0f, 14,
+                                      filled ? Color4F(0.45f, 0.96f, 0.36f, 0.96f) : Color4F(0.10f, 0.16f, 0.14f, 0.78f));
+                pips->drawCircle(Vec2(px, 19.0f), 4.6f, 0.0f, 14, false,
+                                 filled ? Color4F(0.86f, 1.0f, 0.72f, 0.98f) : Color4F(0.38f, 0.62f, 0.48f, 0.75f));
+            }
+            lumineHudNode_->addChild(pips, 2);
+        } else {
+            lumineHudNode_->setVisible(false);
+        }
+    }
     const bool isDown = !player.isAlive();
     if (isDown && !downed_) {
         downed_ = true;
@@ -260,6 +462,33 @@ void CombatantNode::syncMonster(const Monster& monster, const Player& player) {
     dying_ = false;
     setVisible(true);
     refreshHpAndPowers(monster.hp(), monster.maxHp(), monster.block(), monster.powers());
+
+    if (impaledBadgeNode_) {
+        if (monster.impaledArrows > 0) {
+            impaledBadgeNode_->setVisible(true);
+            impaledBadgeNode_->removeAllChildren();
+            auto* bg = DrawNode::create();
+            bg->drawSolidRect(Vec2(-24.0f, -13.0f), Vec2(28.0f, 13.0f), Color4F(0.28f, 0.10f, 0.06f, 0.92f));
+            bg->drawRect(Vec2(-24.0f, -13.0f), Vec2(28.0f, 13.0f), Color4F(1.0f, 0.62f, 0.26f, 0.96f));
+            // Stylized arrow tip icon
+            bg->drawSegment(Vec2(-18.0f, -5.0f), Vec2(-8.0f, 5.0f), 2.0f, Color4F(1.0f, 0.86f, 0.42f, 1.0f));
+            bg->drawSegment(Vec2(-8.0f, 5.0f), Vec2(-13.0f, 5.0f), 1.5f, Color4F(1.0f, 0.86f, 0.42f, 1.0f));
+            bg->drawSegment(Vec2(-8.0f, 5.0f), Vec2(-8.0f, 0.0f), 1.5f, Color4F(1.0f, 0.86f, 0.42f, 1.0f));
+            impaledBadgeNode_->addChild(bg, 0);
+
+            auto* lbl = UiTheme::makeLabel("×" + std::to_string(monster.impaledArrows), 12.5f, Color3B(255, 224, 152));
+            lbl->setPosition(Vec2(8.0f, 1.0f));
+            impaledBadgeNode_->addChild(lbl, 1);
+
+            if (monster.impaleHitCounter > 0) {
+                auto* hitLbl = UiTheme::makeLabel(std::to_string(monster.impaleHitCounter) + "/3", 9.5f, Color3B(255, 174, 118));
+                hitLbl->setPosition(Vec2(2.0f, -20.0f));
+                impaledBadgeNode_->addChild(hitLbl, 1);
+            }
+        } else {
+            impaledBadgeNode_->setVisible(false);
+        }
+    }
 
     if (intentBox_) {
         if (auto* tex = Director::getInstance()->getTextureCache()->addImage(intentIconPath(monster.intent.type))) {
@@ -755,6 +984,79 @@ void CombatantNode::playPowerPulse(bool isDebuff, const std::string& labelText) 
     if (!labelText.empty()) {
         spawnFloatingText(labelText, isDebuff ? theme::kRedText : theme::kGreenText, 18.0f, 24.0f);
     }
+}
+
+void CombatantNode::playOrbPulse(OrbType type, bool isEvoke) {
+    if (dying_) return;
+    Color4F col(1.0f, 0.88f, 0.30f, 0.92f);
+    Color3B txtCol(255, 242, 160);
+    switch (type) {
+        case OrbType::Lightning: col = Color4F(1.0f, 0.90f, 0.25f, 0.95f); txtCol = Color3B(255, 245, 160); break;
+        case OrbType::Frost:     col = Color4F(0.35f, 0.88f, 1.0f, 0.95f); txtCol = Color3B(190, 242, 255); break;
+        case OrbType::Dark:      col = Color4F(0.70f, 0.35f, 0.98f, 0.95f); txtCol = Color3B(226, 182, 255); break;
+        case OrbType::Plasma:    col = Color4F(1.0f, 0.56f, 0.24f, 0.95f); txtCol = Color3B(255, 214, 162); break;
+        case OrbType::Glass:     col = Color4F(0.45f, 0.98f, 0.85f, 0.95f); txtCol = Color3B(204, 255, 240); break;
+    }
+    auto* ring = DrawNode::create();
+    ring->setPosition(Vec2(0.0f, bodySize_.height + 52.0f));
+    ring->drawCircle(Vec2::ZERO, isEvoke ? 36.0f : 22.0f, 0.0f, 24, false, col);
+    addChild(ring, 18);
+    ring->runAction(Sequence::create(
+        Spawn::create(ScaleTo::create(0.28f, isEvoke ? 2.1f : 1.55f), FadeOut::create(0.28f), nullptr),
+        RemoveSelf::create(),
+        nullptr));
+    const std::string tag = (isEvoke ? "激发 " : "引导 ") + std::string(orbTypeNameCn(type));
+    spawnFloatingText(tag, txtCol, isEvoke ? 20.0f : 17.0f, 44.0f);
+}
+
+void CombatantNode::playArrowPulse(bool isDislodge) {
+    if (dying_) return;
+    if (impaledBadgeNode_ && impaledBadgeNode_->isVisible()) {
+        impaledBadgeNode_->stopAllActions();
+        impaledBadgeNode_->setScale(1.0f);
+        impaledBadgeNode_->runAction(Sequence::create(
+            ScaleTo::create(0.06f, 1.35f),
+            EaseBackOut::create(ScaleTo::create(0.16f, 1.0f)),
+            nullptr));
+    }
+    spawnImpactSparks(isDislodge ? Color4F(1.0f, 0.48f, 0.28f, 0.95f) : Color4F(1.0f, 0.82f, 0.34f, 0.92f),
+                      isDislodge ? 10 : 6, isDislodge ? 56.0f : 38.0f);
+    spawnFloatingText(isDislodge ? "拔矢!" : "穿刺!", Color3B(255, 212, 132), 18.0f, 18.0f);
+}
+
+void CombatantNode::playReactionEffect(ElementalReactionType reaction) {
+    if (dying_) return;
+    Color4F ringCol(1.0f, 0.85f, 0.45f, 0.95f);
+    Color3B txtCol(255, 232, 140);
+    switch (reaction) {
+        case ElementalReactionType::Vaporize:       ringCol = Color4F(1.0f, 0.52f, 0.20f, 0.95f); txtCol = Color3B(255, 180, 108); break;
+        case ElementalReactionType::Melt:           ringCol = Color4F(1.0f, 0.64f, 0.28f, 0.95f); txtCol = Color3B(255, 214, 140); break;
+        case ElementalReactionType::Overloaded:     ringCol = Color4F(1.0f, 0.34f, 0.58f, 0.96f); txtCol = Color3B(255, 142, 182); break;
+        case ElementalReactionType::ElectroCharged: ringCol = Color4F(0.76f, 0.46f, 1.0f, 0.95f); txtCol = Color3B(218, 178, 255); break;
+        case ElementalReactionType::Superconduct:   ringCol = Color4F(0.58f, 0.86f, 1.0f, 0.95f); txtCol = Color3B(188, 234, 255); break;
+        case ElementalReactionType::Swirl:          ringCol = Color4F(0.38f, 0.96f, 0.80f, 0.95f); txtCol = Color3B(162, 255, 228); break;
+        case ElementalReactionType::Crystallize:    ringCol = Color4F(0.98f, 0.82f, 0.30f, 0.95f); txtCol = Color3B(255, 236, 152); break;
+        case ElementalReactionType::Frozen:         ringCol = Color4F(0.45f, 0.90f, 1.0f, 0.96f); txtCol = Color3B(172, 240, 255); break;
+        case ElementalReactionType::Shatter:        ringCol = Color4F(0.86f, 0.94f, 1.0f, 0.96f); txtCol = Color3B(234, 246, 255); break;
+        case ElementalReactionType::Burning:        ringCol = Color4F(1.0f, 0.36f, 0.14f, 0.95f); txtCol = Color3B(255, 156, 108); break;
+        case ElementalReactionType::Quicken:        ringCol = Color4F(0.56f, 0.96f, 0.34f, 0.95f); txtCol = Color3B(194, 255, 152); break;
+        case ElementalReactionType::Aggravate:      ringCol = Color4F(0.82f, 0.44f, 1.0f, 0.96f); txtCol = Color3B(234, 174, 255); break;
+        case ElementalReactionType::Spread:         ringCol = Color4F(0.44f, 0.98f, 0.42f, 0.96f); txtCol = Color3B(178, 255, 168); break;
+        case ElementalReactionType::Bloom:          ringCol = Color4F(0.46f, 0.94f, 0.56f, 0.95f); txtCol = Color3B(178, 255, 194); break;
+        case ElementalReactionType::Hyperbloom:     ringCol = Color4F(0.58f, 0.98f, 0.48f, 0.96f); txtCol = Color3B(198, 255, 162); break;
+        case ElementalReactionType::Burgeon:        ringCol = Color4F(1.0f, 0.46f, 0.18f, 0.96f); txtCol = Color3B(255, 178, 102); break;
+    }
+    auto* ring = DrawNode::create();
+    ring->setPosition(Vec2(0.0f, bodySize_.height * 0.52f));
+    ring->drawCircle(Vec2::ZERO, 40.0f, 0.0f, 24, false, ringCol);
+    ring->drawCircle(Vec2::ZERO, 54.0f, 0.0f, 24, false, Color4F(ringCol.r, ringCol.g, ringCol.b, 0.48f));
+    addChild(ring, 19);
+    ring->runAction(Sequence::create(
+        Spawn::create(ScaleTo::create(0.32f, 1.65f), FadeOut::create(0.32f), nullptr),
+        RemoveSelf::create(),
+        nullptr));
+    spawnImpactSparks(ringCol, 8, 52.0f);
+    spawnFloatingText(std::string(reactionNameCn(reaction)) + "!", txtCol, 22.0f, 36.0f);
 }
 
 void CombatantNode::playDeathEffect() {

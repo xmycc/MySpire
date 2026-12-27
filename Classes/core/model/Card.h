@@ -16,6 +16,8 @@ struct CardInstance {
     int combatCostDelta = 0;   // E.g. Blood for Blood cost reduction in current combat
     int combatDamageBonus = 0; // E.g. Rampage scaling in current combat
     int tempTurnCost = -1;     // -1 = not overridden this turn
+    std::string enchantmentId; // STS2 card Enchantment ID (empty = none)
+    int replayCount = 0;       // Runtime extra Replay count (added to CardDef::replay)
 
     const CardDef* def() const;
 
@@ -30,6 +32,11 @@ struct CardInstance {
     bool isXCost() const;
     bool isInnate() const;
     bool isRetain() const;
+    bool isSly() const;
+    bool isEternal() const;
+    bool isShoot() const;
+    bool isDislodge() const;
+    int totalReplay() const;
     bool isPlayableType() const;
     bool isStrikeCard() const;
     bool canUpgrade() const;

@@ -1641,6 +1641,8 @@ public:
             PowerId pid{};
             if (DeveloperApi::parsePowerId(sp.power, pid)) {
                 self.powers().set(pid, sp.amount);
+            } else if (!sp.power.empty()) {
+                self.powers().setCustom(sp.power, sp.amount);
             }
         }
     }
@@ -1834,6 +1836,8 @@ void MonsterAIRegistry::initMonster(Monster& monster, CombatEngine& engine, RngS
             PowerId pid{};
             if (DeveloperApi::parsePowerId(sp.power, pid)) {
                 monster.powers().set(pid, sp.amount);
+            } else if (!sp.power.empty()) {
+                monster.powers().setCustom(sp.power, sp.amount);
             }
         }
     }

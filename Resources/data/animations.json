@@ -42,6 +42,49 @@
           "pingPong": false
         }
       }
+    },
+    "hero_lumine": {
+      "texture": "images/anims/hero_lumine_sheet.png",
+      "cols": 6,
+      "rows": 3,
+      "frameW": 256,
+      "frameH": 256,
+      "clips": {
+        "idle": {
+          "texture": "images/anims/hero_lumine_idle_18f_sheet.png",
+          "cols": 6,
+          "rows": 3,
+          "frameW": 256,
+          "frameH": 256,
+          "start": 0,
+          "count": 18,
+          "fps": 12.0,
+          "loop": true,
+          "pingPong": false
+        },
+        "attack": {
+          "start": 6,
+          "count": 6,
+          "fps": 10.0,
+          "loop": false,
+          "pingPong": false,
+          "hitFrame": 2
+        },
+        "cast": {
+          "start": 12,
+          "count": 4,
+          "fps": 7.5,
+          "loop": false,
+          "pingPong": false
+        },
+        "hit": {
+          "start": 16,
+          "count": 2,
+          "fps": 6.0,
+          "loop": false,
+          "pingPong": false
+        }
+      }
     }
   },
   "vfx": {

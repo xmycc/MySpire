@@ -30,9 +30,11 @@ std::vector<CardInstance> RewardGenerator::rollCardRewardChoicesForPlayer(RunSta
         if (guaranteeRare) {
             tier = CardRarity::Rare;
         } else {
-            // Slay the Spire rarity pity offset (per player)
-            const int rareChance = std::clamp(3 + run.cardRarityPityForPlayer(pid), 0, 40);
-            const int uncommonChance = 37;
+            // Slay the Spire rarity pity offset (per player) + Ascension 7 lowered odds
+            const int rareChance = (run.ascensionLevel() >= 7)
+                                       ? std::clamp(1 + run.cardRarityPityForPlayer(pid), 0, 25)
+                                       : std::clamp(3 + run.cardRarityPityForPlayer(pid), 0, 40);
+            const int uncommonChance = (run.ascensionLevel() >= 7) ? 30 : 37;
             const int roll = rng.nextInt(0, 99);
             if (roll < rareChance) {
                 tier = CardRarity::Rare;
@@ -63,7 +65,9 @@ std::vector<CardInstance> RewardGenerator::rollCardRewardChoicesForPlayer(RunSta
         CardInstance ci;
         ci.defId = chosen->id;
         if (!guaranteeRare && tier != CardRarity::Rare && run.currentAct() >= 2 && chosen->type != CardType::Curse) {
-            const int upgPct = (run.currentAct() >= 3) ? 50 : 25;
+            const int upgPct = (run.ascensionLevel() >= 7)
+                                   ? ((run.currentAct() >= 3) ? 25 : 12)
+                                   : ((run.currentAct() >= 3) ? 50 : 25);
             if (rng.nextInt(0, 99) < upgPct) {
                 ci.upgraded = true;
             }
@@ -92,6 +96,9 @@ CombatRewards RewardGenerator::generateCombatRewardsForPlayer(RunState& run, Pla
     }
     if (target->hasRelic("golden_idol")) {
         baseGold = static_cast<int>(std::round(baseGold * 1.25f));
+    }
+    if (run.ascensionLevel() >= 3) {
+        baseGold = std::max(1, static_cast<int>(std::round(baseGold * 0.75f)));
     }
     rw.gold = baseGold;
 

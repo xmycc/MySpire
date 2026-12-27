@@ -66,7 +66,8 @@ bool CardInstance::isExhaust() const {
 
 bool CardInstance::isEthereal() const {
     const auto* d = def();
-    return d ? d->ethereal : false;
+    if (!d) return false;
+    return upgraded ? (d->upgradedEthereal || d->ethereal) : d->ethereal;
 }
 
 bool CardInstance::isXCost() const {
@@ -79,12 +80,40 @@ bool CardInstance::isInnate() const {
         return true;
     }
     const auto* d = def();
-    return d ? d->innate : false;
+    if (!d) return false;
+    return upgraded ? (d->upgradedInnate || d->innate) : d->innate;
 }
 
 bool CardInstance::isRetain() const {
     const auto* d = def();
-    return d ? d->retain : false;
+    if (!d) return false;
+    return upgraded ? (d->upgradedRetain || d->retain) : d->retain;
+}
+
+bool CardInstance::isSly() const {
+    const auto* d = def();
+    return d ? d->sly : false;
+}
+
+bool CardInstance::isEternal() const {
+    const auto* d = def();
+    return d ? d->eternal : false;
+}
+
+bool CardInstance::isShoot() const {
+    const auto* d = def();
+    return d ? d->shoot : false;
+}
+
+bool CardInstance::isDislodge() const {
+    const auto* d = def();
+    return d ? d->dislodge : false;
+}
+
+int CardInstance::totalReplay() const {
+    const auto* d = def();
+    const int base = d ? (upgraded ? d->upgradedReplay : d->replay) : 0;
+    return std::max(0, base + replayCount);
 }
 
 bool CardInstance::isPlayableType() const {
@@ -96,6 +125,7 @@ bool CardInstance::isPlayableType() const {
 
 bool CardInstance::isStrikeCard() const {
     if (defId == "strike_r" || defId == "strike_g" || defId == "strike_n" || defId == "strike_reg" ||
+        defId == "strike_b" || defId == "strike_f" ||
         defId == "pommel_strike" || defId == "twin_strike" || defId == "wild_strike" ||
         defId == "perfected_strike" || defId == "sneaky_strike" ||
         defId == "blight_strike" || defId == "solar_strike") {
@@ -107,8 +137,8 @@ bool CardInstance::isStrikeCard() const {
 
 bool CardInstance::canUpgrade() const {
     const auto* d = def();
-    if (!d || upgraded) return false;
-    return d->type != CardType::Status && d->type != CardType::Curse;
+    if (!d || upgraded || d->noUpgrade) return false;
+    return d->type != CardType::Status && d->type != CardType::Curse && d->type != CardType::Quest;
 }
 
 void CardInstance::upgrade() {

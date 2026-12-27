@@ -86,7 +86,7 @@ foreach ($reqCrt in @("msvcp140.dll", "vcruntime140.dll")) {
 $StageResDir = Join-Path $StageAppDir "Resources"
 Copy-Item -Path (Join-Path $ReleaseBinDir "Resources") -Destination $StageResDir -Recurse -Force
 Get-ChildItem -Path $StageAppDir -Recurse -File |
-    Where-Object { $_.Name -match '^save_.*\.json$|^settings\.json$|\.tmp$|\.pyc$' } |
+    Where-Object { $_.Name -match '^save_.*\.json$|^settings\.json$|^achievements_state\.json$|^images\.zip$|\.tmp$|\.pyc$' } |
     Remove-Item -Force
 Get-ChildItem -Path $StageAppDir -Recurse -Directory -Filter "__pycache__" |
     Remove-Item -Recurse -Force
